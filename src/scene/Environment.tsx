@@ -1,74 +1,271 @@
-import { useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Environment as EnvMap, Sky } from '@react-three/drei'
+import { Sky, Stars } from '@react-three/drei'
 import * as THREE from 'three'
 import type { DeviceTier } from '../hooks/useDeviceTier'
 import { navLive } from '../navigation/graph'
+import { dayLive } from '../store/useDayNight'
+import { interiorLive, skyLive } from './skyColors'
+import { useDisposeOnUnmount } from './utils'
 
-const SUN: [number, number, number] = [-60, 9, -100]
-/** Direction the sunlight travels from (normalised later); low in the west for long golden-hour shadows. */
-const SUN_OFFSET = new THREE.Vector3(-32, 30, 16)
+/** Where the moon hangs: high in the south-east, so it lights the fronts the opening view looks at. */
+const MOON = new THREE.Vector3(0.42, 0.72, 0.55).normalize()
+const MOONLIGHT = new THREE.Color('#8fb0ff')
+const SUN_NOON = new THREE.Color('#fff3e0')
+const SUN_LOW = new THREE.Color('#ff9a4d')
+const LIGHT_DISTANCE = 95
+/** Shops are lit by their own lamps, so stepping inside after dark brings this warm light up. */
+const INDOOR = { sky: new THREE.Color('#ffd9b0'), ground: new THREE.Color('#8a5c3c'), hemi: 2.1, fill: new THREE.Color('#ffc895') }
 
-/** Golden-hour sky, haze and lighting. One shadow-casting sun, whose shadow box follows the camera. */
-export default function Environment({ tier }: { tier: DeviceTier }) {
-  const shadowSize = tier === 'desktop' ? 2048 : 1024
-  const sun = useRef<THREE.DirectionalLight>(null)
+const smooth = THREE.MathUtils.smoothstep
+
+const skyGradient = `
+  uniform vec3 uZenith;
+  uniform vec3 uHorizon;
+  vec3 gradient(float h) { return mix(uHorizon, uZenith, pow(smoothstep(0.0, 0.65, h), 0.75)); }`
+
+/**
+ * Sky dome laid over drei's <Sky>. Clear by day except for a band at the horizon that matches the
+ * fog; at night it covers the daytime sky completely and carries the moon.
+ */
+function makeDomeMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uZenith: { value: skyLive.zenith },
+      uHorizon: { value: skyLive.horizon },
+      uNight: { value: 0 },
+      uMoon: { value: MOON },
+    },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      ${skyGradient}
+      uniform float uNight;
+      uniform vec3 uMoon;
+      varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        vec3 c = gradient(d.y);
+        float m = dot(d, uMoon);
+        c += uNight * (vec3(0.9, 0.95, 1.1) * smoothstep(0.99955, 0.9997, m) + vec3(0.16, 0.2, 0.34) * pow(max(m, 0.0), 220.0));
+        gl_FragColor = vec4(c, max(uNight, 1.0 - smoothstep(0.02, 0.3, d.y)));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+  })
+}
+
+/** Adds an opacity control to drei's star material, which has none. */
+function addOpacity(points: THREE.Points) {
+  const material = points.material as THREE.ShaderMaterial
+  if (material.uniforms.uOpacity) return
+  material.uniforms.uOpacity = { value: 0 }
+  material.fragmentShader = material.fragmentShader
+    .replace('uniform float fade;', 'uniform float fade;\nuniform float uOpacity;')
+    .replace('vec4(vColor, opacity)', 'vec4(vColor, opacity * uOpacity)')
+  material.needsUpdate = true
+}
+
+/**
+ * Reflections for glass and metal: a tiny sky is baked into an environment map, again whenever the
+ * sun has moved enough to matter.
+ */
+function useSkyReflections() {
+  const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
-  const extent = useRef(0)
+  const bake = useMemo(() => {
+    const pmrem = new THREE.PMREMGenerator(gl)
+    const material = new THREE.ShaderMaterial({
+      uniforms: {
+        uZenith: { value: skyLive.zenith },
+        uHorizon: { value: skyLive.horizon },
+        uGround: { value: skyLive.hemiGround },
+        uSun: { value: new THREE.Vector3() },
+        uSunColor: { value: new THREE.Color() },
+      },
+      vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `
+        ${skyGradient}
+        uniform vec3 uGround;
+        uniform vec3 uSun;
+        uniform vec3 uSunColor;
+        varying vec3 vDir;
+        void main() {
+          vec3 d = normalize(vDir);
+          vec3 c = d.y > 0.0 ? gradient(d.y) * 1.25 : mix(uHorizon, uGround * 0.4, smoothstep(0.0, 0.25, -d.y));
+          c += uSunColor * pow(max(dot(d, uSun), 0.0), 40.0);
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+      side: THREE.BackSide,
+      depthWrite: false,
+    })
+    const geometry = new THREE.SphereGeometry(10, 32, 16)
+    const room = new THREE.Scene()
+    room.add(new THREE.Mesh(geometry, material))
+    return { pmrem, material, geometry, room, target: null as THREE.WebGLRenderTarget | null, altitude: Infinity, at: -1 }
+  }, [gl])
 
-  useFrame(() => {
-    const light = sun.current
+  useEffect(
+    () => () => {
+      scene.environment = null
+      bake.target?.dispose()
+      bake.material.dispose()
+      bake.geometry.dispose()
+      bake.pmrem.dispose()
+      bake.target = null
+      bake.altitude = Infinity
+    },
+    [bake, scene],
+  )
+
+  return (time: number, sunColor: THREE.Color) => {
+    if (Math.abs(dayLive.altitude - bake.altitude) < 1.5 || time - bake.at < 0.2) return
+    bake.altitude = dayLive.altitude
+    bake.at = time
+    const { x, y, z } = dayLive.sunDir
+    bake.material.uniforms.uSun.value.set(x, y, z)
+    bake.material.uniforms.uSunColor.value.copy(sunColor).multiplyScalar(3.5 * smooth(dayLive.altitude, -3, 4))
+    const next = bake.pmrem.fromScene(bake.room, 0, 0.1, 50, { size: 64 })
+    scene.environment = next.texture
+    bake.target?.dispose()
+    bake.target = next
+  }
+}
+
+/** Sky, fog and light for the time of day. One shadow-casting light plays the sun, then the moon. */
+export default function Environment({ tier }: { tier: DeviceTier }) {
+  const key = useRef<THREE.DirectionalLight>(null)
+  const fill = useRef<THREE.DirectionalLight>(null)
+  const hemi = useRef<THREE.HemisphereLight>(null)
+  const sky = useRef<THREE.Mesh>(null)
+  const dome = useRef<THREE.Group>(null)
+  const stars = useRef<THREE.Points>(null)
+  const extent = useRef(0)
+  const frame = useRef(0)
+  const scene = useThree((s) => s.scene)
+  const bakeReflections = useSkyReflections()
+
+  const own = useMemo(
+    () => ({ domeMaterial: makeDomeMaterial(), domeGeometry: new THREE.SphereGeometry(1100, 32, 24), fog: new THREE.Fog('#121B38', 160, 620) }),
+    [],
+  )
+  useDisposeOnUnmount({ a: own.domeMaterial, b: own.domeGeometry })
+  useEffect(() => {
+    scene.fog = own.fog
+    return () => {
+      scene.fog = null
+    }
+  }, [scene, own])
+
+  useFrame(({ clock, camera }) => {
+    const { dayFactor, altitude, golden, sunDir } = dayLive
+    const night = 1 - dayFactor
+    const indoor = interiorLive.inside * dayLive.glow
+
+    // Sun fades out as it sets; the moon fades in once it has gone, so the swap is never seen.
+    const light = key.current
     if (light) {
+      const sunUp = smooth(altitude, -1.5, 7)
+      const moonUp = smooth(-altitude, 3, 10)
+      const isSun = altitude > -2.2
       const fx = navLive.focusX
       const fz = navLive.focusZ
-      light.position.set(fx + SUN_OFFSET.x, SUN_OFFSET.y, fz + SUN_OFFSET.z)
+      const dx = isSun ? sunDir.x : MOON.x
+      const dz = isSun ? sunDir.z : MOON.z
+      // Keep a grazing sun just high enough for shadows to land inside the city.
+      const dy = isSun ? Math.max(sunDir.y, 0.16) : MOON.y
+      light.position.set(fx + dx * LIGHT_DISTANCE, dy * LIGHT_DISTANCE, fz + dz * LIGHT_DISTANCE)
       light.target.position.set(fx, 0, fz)
       light.target.updateMatrixWorld()
-      // Tight shadows at street level, a wider box from the air.
-      const want = navLive.street ? 32 : 70
-      if (want !== extent.current) {
-        extent.current = want
+      if (isSun) {
+        light.color.copy(SUN_LOW).lerp(SUN_NOON, smooth(altitude, 2, 28))
+        light.intensity = 3.1 * sunUp
+      } else {
+        light.color.copy(MOONLIGHT)
+        light.intensity = 0.55 * moonUp
+      }
+      if (light.castShadow) {
+        // Sharp shadows at street level, a wider box from the air. Redrawn on alternate frames.
+        const want = navLive.street ? 36 : 84
         const cam = light.shadow.camera
-        cam.left = cam.bottom = -want
-        cam.right = cam.top = want
-        cam.updateProjectionMatrix()
+        if (want !== extent.current) {
+          extent.current = want
+          cam.left = cam.bottom = -want
+          cam.right = cam.top = want
+          cam.updateProjectionMatrix()
+        }
+        light.shadow.autoUpdate = false
+        light.shadow.needsUpdate = frame.current++ % 2 === 0
       }
     }
-    const fog = scene.fog as THREE.Fog | null
-    if (fog) {
-      // Haze closes in at street level and opens up for the aerial view.
-      const near = navLive.street ? 45 : 190
-      const far = navLive.street ? 190 : 560
-      fog.near += (near - fog.near) * 0.05
-      fog.far += (far - fog.far) * 0.05
+
+    if (fill.current) {
+      fill.current.color.copy(MOONLIGHT).lerp(SUN_NOON, dayFactor).lerp(INDOOR.fill, indoor)
+      fill.current.intensity = 0.2 + dayFactor * 0.35 + indoor * 0.5
     }
+    if (hemi.current) {
+      hemi.current.color.copy(skyLive.hemiSky).lerp(INDOOR.sky, indoor)
+      hemi.current.groundColor.copy(skyLive.hemiGround).lerp(INDOOR.ground, indoor)
+      hemi.current.intensity = THREE.MathUtils.lerp(1 + dayFactor * 0.25, INDOOR.hemi, indoor)
+    }
+
+    if (sky.current) {
+      const u = (sky.current.material as THREE.ShaderMaterial).uniforms
+      u.sunPosition.value.set(sunDir.x, sunDir.y, sunDir.z)
+      u.rayleigh.value = 1.1 + golden * 1.6
+      u.turbidity.value = 3 + golden * 4
+      sky.current.visible = night < 0.995
+    }
+    own.domeMaterial.uniforms.uNight.value = night
+    dome.current?.position.copy(camera.position)
+    if (stars.current) {
+      addOpacity(stars.current)
+      const o = smooth(night, 0.45, 1)
+      ;(stars.current.material as THREE.ShaderMaterial).uniforms.uOpacity.value = o
+      stars.current.visible = o > 0.01
+    }
+
+    own.fog.color.copy(skyLive.horizon)
+    // Haze is closer at street level and thins out from the air.
+    const near = navLive.street ? 60 : 170
+    const far = navLive.street ? 420 : 640
+    own.fog.near += (near - own.fog.near) * 0.05
+    own.fog.far += (far - own.fog.far) * 0.05
+
+    if (light) bakeReflections(clock.elapsedTime, light.color)
+    scene.environmentIntensity = 0.75 + dayFactor * 0.1
   })
 
   return (
     <>
-      <Sky distance={4500} sunPosition={SUN} turbidity={7} rayleigh={2.6} mieCoefficient={0.006} mieDirectionalG={0.86} />
-      <fog attach="fog" args={['#eeae7a', 190, 560]} />
+      <Sky ref={sky as never} distance={4500} mieCoefficient={0.004} mieDirectionalG={0.82} />
+      <group ref={dome}>
+        <mesh geometry={own.domeGeometry} material={own.domeMaterial} renderOrder={-3} />
+        <group renderOrder={-2}>
+          <Stars ref={stars as never} radius={430} depth={50} count={tier === 'desktop' ? 1800 : 700} factor={13} saturation={0} fade speed={0.6} />
+        </group>
+      </group>
 
-      {/* Image-based lighting from the same sunset sky, for warm reflections on gold and marble. */}
-      <EnvMap frames={1} resolution={128} environmentIntensity={0.55}>
-        <Sky distance={4500} sunPosition={SUN} turbidity={7} rayleigh={2.6} mieCoefficient={0.006} mieDirectionalG={0.86} />
-      </EnvMap>
-
-      <hemisphereLight args={['#ffd2a0', '#6a3a1f', 0.85]} />
-      <ambientLight intensity={0.18} color="#ffcf9a" />
+      <hemisphereLight ref={hemi} />
       <directionalLight
-        ref={sun}
-        intensity={2.6}
-        color="#ffb26a"
-        castShadow={tier !== 'mobile'}
-        shadow-mapSize={[shadowSize, shadowSize]}
+        ref={key}
+        castShadow={tier === 'desktop'}
+        shadow-mapSize={[2048, 2048]}
         shadow-camera-near={1}
-        shadow-camera-far={120}
+        shadow-camera-far={230}
         shadow-bias={-0.0004}
-        shadow-normalBias={0.04}
+        shadow-normalBias={0.06}
       />
-      {/* Soft fill from the right so shop fronts facing away from the sun stay readable. */}
-      <directionalLight position={[30, 14, 12]} intensity={0.6} color="#ffc895" />
+      {/* Soft fill so fronts facing away from the sun or moon stay readable. */}
+      <directionalLight ref={fill} position={[30, 22, 40]} />
     </>
   )
 }

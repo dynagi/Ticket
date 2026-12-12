@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { CATEGORIES, FLAGSHIP, shopLocalToWorld } from '../data/categories'
+import { interiorLive } from './skyColors'
 
 const RANGE = 32
 
@@ -24,6 +25,7 @@ export default function InteriorLight() {
         best = p
       }
     }
+    interiorLive.inside = 1 - THREE.MathUtils.smoothstep(bestD, 5.5, 9)
     const want = bestD < RANGE ? 30 : 0
     if (l.position.distanceToSquared(best) > 1) {
       // Jump to the new shop while dark, then fade up.
