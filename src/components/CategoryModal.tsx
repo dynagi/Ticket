@@ -21,7 +21,6 @@ export default function CategoryModal() {
   }, [open])
 
   if (!category) return null
-  const isMovies = category.id === 'movies'
 
   return (
     <aside
@@ -49,7 +48,7 @@ export default function CategoryModal() {
           </svg>
         </button>
 
-        <p className="text-sm font-semibold text-gold">{isMovies ? 'Opening first' : 'Coming soon'}</p>
+        <p className="text-sm font-semibold text-gold">Coming soon</p>
         <h2 id="category-title" className="mt-1 font-display text-4xl leading-tight text-ivory">
           {category.name}
         </h2>
@@ -71,9 +70,7 @@ export default function CategoryModal() {
         </ol>
 
         <p className="mt-6 rounded-xl bg-ivory/5 px-4 py-3 text-sm leading-relaxed text-ivory/70">
-          {isMovies
-            ? 'Movie booking is the first shop we’re opening. This preview shows how it will work.'
-            : `${category.name} booking isn’t open yet. This preview shows how it will work.`}
+          {category.name} booking isn’t open yet. This preview shows how it will work.
         </p>
 
         <button

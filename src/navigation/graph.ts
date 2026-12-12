@@ -75,7 +75,8 @@ export const doorId = (id: CategoryId) => `D_${id}`
 export const insideId = (id: CategoryId) => `I_${id}`
 
 for (const c of CATEGORIES) {
-  const [dx, , dz] = shopLocalToWorld(c, [0, 0, FLAGSHIP.front + 3.5])
+  // The cinema is seen from across the street, where its whole front and the card over the door fit in view.
+  const [dx, , dz] = shopLocalToWorld(c, [0, 0, FLAGSHIP.front + (c.id === 'movies' ? 8.6 : 3.5)])
   // Just inside the arch, where the whole shop is in view.
   const [ix, , iz] = shopLocalToWorld(c, [0, 0, 4.4])
   add(doorId(c.id), dx, dz, { label: c.shopName })

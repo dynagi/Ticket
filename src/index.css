@@ -104,6 +104,9 @@
 :root[data-place='cinema'] {
   color-scheme: light;
 }
+:root[data-place='city'] body {
+  overflow: hidden;
+}
 :root[data-place='cinema'] body {
   background: #fff;
 }

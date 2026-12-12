@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { useThree } from '@react-three/fiber'
-import { useFrame } from '../scene/cityFrame'
+import { cityLive, useFrame } from '../scene/cityFrame'
 import gsap from 'gsap'
 import * as THREE from 'three'
-import { getCategory, shopPose, streetFrame } from '../data/categories'
+import { navigateTo } from '../app/navigator'
+import { FLAGSHIP, getCategory, shopLocalToWorld, shopPose, streetFrame } from '../data/categories'
 import { auraStore, useAura, type AuraState, type NavCommand } from '../store/useAuraStore'
 import { doorId, getNode, insideId, nearestNode, navLive, neighbours, shortestPath } from './graph'
 
@@ -12,6 +13,8 @@ const WALK_SPEED = 5.5
 const UP = new THREE.Vector3(0, 1, 0)
 /** Look slightly down inside a shop, so products on the floor and the back wall are both in view. */
 const SHOP_PITCH = -0.14
+/** Look up at the cinema's sign from across the street. */
+const CINEMA_PITCH = 0.25
 
 /** Aerial overview: a point over the city and the camera's offset from it (rotated by the user's orbit). Aimed high enough to show the skyline. */
 const OVERVIEW = {
@@ -209,6 +212,17 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
     return path
   }
 
+  const standAtCinema = () => {
+    kill()
+    const r = rig.current
+    const n = getNode(doorId('movies'))
+    r.pos.set(n.x, EYE, n.z)
+    r.yaw = shopPose(getCategory('movies')).rotationY
+    r.pitch = CINEMA_PITCH
+    r.bob = 0
+    r.control = 'look'
+  }
+
   const settleOverview = () => {
     const r = rig.current
     r.control = 'overview'
@@ -228,6 +242,11 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
 
     switch (cmd.type) {
       case 'intro': {
+        if (state.startAtCinema) {
+          standAtCinema()
+          set({ phase: 'idle', mode: 'walk', atNode: doorId('movies'), startAtCinema: false })
+          return
+        }
         const pose = overviewPose(0)
         await fly(pose.pos, pose.quat, 3.8, 'even')
         if (!alive()) return
@@ -247,6 +266,14 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
         const c = getCategory(cmd.id)
         const finalYaw = shopPose(c).rotationY
         set({ phase: 'moving', mode: 'walk' })
+        if (c.id === 'movies') {
+          if (inAir) await descend(doorId(c.id), finalYaw)
+          if (!alive()) return
+          await walk(inAir ? [doorId(c.id)] : route(doorId(c.id)), { finalYaw, finalPitch: CINEMA_PITCH })
+          if (!alive()) return
+          set({ phase: 'idle', atNode: doorId(c.id) })
+          return
+        }
         if (inAir) {
           await descend(doorId(c.id), finalYaw)
           if (!alive()) return
@@ -256,6 +283,43 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
         }
         if (!alive()) return
         set({ phase: 'focused', atNode: insideId(c.id) })
+        return
+      }
+      case 'enterCinema': {
+        const c = getCategory('movies')
+        set({ phase: 'moving' })
+        kill()
+        r.control = 'look'
+        if (!reduced.current) {
+          const inFront = new THREE.Vector3(...shopLocalToWorld(c, [0, 2.1, FLAGSHIP.front + 2.4]))
+          const through = new THREE.Vector3(...shopLocalToWorld(c, [0, 2.2, FLAGSHIP.front + 0.3]))
+          const curve = new THREE.CatmullRomCurve3([r.pos.clone(), inFront, through])
+          const { yaw, pitch } = r
+          const p = { u: 0 }
+          await new Promise<void>((resolve) => {
+            tween.current = gsap.to(p, {
+              u: 1,
+              duration: 1.9,
+              ease: 'power2.in',
+              onUpdate: () => {
+                curve.getPointAt(p.u, r.pos)
+                const k = Math.min(1, p.u * 2.5)
+                r.yaw = lerpAngle(yaw, shopPose(c).rotationY, k)
+                r.pitch = pitch + (0.04 - pitch) * k
+                if (p.u > 0.6 && !auraStore.get().curtain) set({ curtain: true })
+              },
+              onComplete: resolve,
+            })
+          })
+          if (!alive()) return
+        }
+        set({ curtain: true })
+        navigateTo('/cinema')
+        return
+      }
+      case 'atCinemaDoor': {
+        standAtCinema()
+        set({ phase: 'idle', mode: 'walk', selected: null, atNode: doorId('movies') })
         return
       }
       case 'exit': {
@@ -340,6 +404,7 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
     let lx = 0
     let ly = 0
     const onDown = (e: PointerEvent) => {
+      if (cityLive.paused) return
       down = true
       lx = e.clientX
       ly = e.clientY

@@ -1,88 +1,158 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
-import { useFrame } from '../cityFrame'
+import { Suspense, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { FLAGSHIP } from '../../data/categories'
+import { INVENTED_FILMS } from '../../data/cinema/films'
+import type { Movie } from '../../data/cinema/types'
+import { runClips, usePoster } from '../../cinema/clips'
+import { auraStore, useAura } from '../../store/useAuraStore'
 import { dayLive } from '../../store/useDayNight'
+import { useFrame } from '../cityFrame'
 import { useMats } from '../materials'
-import { Front, Roof, useShop } from '../MarketplaceBuilding'
-import { fillInstances, mat4, useDisposeOnUnmount } from '../utils'
+import { canvasTexture, redraw } from '../signage'
+import { archGeo, fillInstances, latheGeo, mat4, onionGeo } from '../utils'
+import CinemaCard from './CinemaCard'
+import { useOwned } from './kit'
 
-const BOARD = { w: 5.2, h: 1.4, y: 6.2, z: 2.1 }
+const { width: W, front: F, roof: ROOF, floor: FLOOR } = FLAGSHIP
+const DOOR = { w: 3.4, h: 4.3 }
+const SIGN = { w: 9.4, h: 1.7, y: 6.45, z: F + 0.32 }
+const POSTER: [number, number] = [1.8, 2.7]
 
-function bulbPositions() {
-  const out: [number, number, number][] = []
-  const hw = BOARD.w / 2 - 0.12
-  const hh = BOARD.h / 2 - 0.12
-  for (let i = 0; i <= 20; i++) {
-    const x = -hw + (i / 20) * hw * 2
-    out.push([x, BOARD.y + hh, BOARD.z + 0.17], [x, BOARD.y - hh, BOARD.z + 0.17])
+/** Front wall with an arched opening. */
+function makeWall() {
+  const hw = W / 2 + 0.1
+  const s = new THREE.Shape([new THREE.Vector2(-hw, 0), new THREE.Vector2(hw, 0), new THREE.Vector2(hw, 5.3), new THREE.Vector2(-hw, 5.3)])
+  const r = DOOR.w / 2
+  const hole = new THREE.Path()
+  hole.moveTo(-r, 0.01)
+  hole.lineTo(-r, DOOR.h - r)
+  hole.absarc(0, DOOR.h - r, r, Math.PI, 0, true)
+  hole.lineTo(r, 0.01)
+  hole.lineTo(-r, 0.01)
+  s.holes.push(hole)
+  return new THREE.ExtrudeGeometry(s, { depth: 0.45, bevelEnabled: false, curveSegments: 24 })
+}
+
+/** Glowing outline that follows the arch, `grow` metres outside it. */
+function makeArchTube(grow: number) {
+  const r = DOOR.w / 2 + grow
+  const pts = [new THREE.Vector3(-r, 0, 0)]
+  for (let i = 0; i <= 24; i++) {
+    const a = Math.PI - (i / 24) * Math.PI
+    pts.push(new THREE.Vector3(Math.cos(a) * r, DOOR.h - DOOR.w / 2 + Math.sin(a) * r, 0))
   }
-  for (let i = 1; i < 4; i++) {
-    const y = BOARD.y - hh + (i / 4) * hh * 2
-    out.push([-hw, y, BOARD.z + 0.17], [hw, y, BOARD.z + 0.17])
+  pts.push(new THREE.Vector3(r, 0, 0))
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.05), 90, 0.055, 8)
+}
+
+function bulbMatrices() {
+  const out: THREE.Matrix4[] = []
+  const hw = SIGN.w / 2 - 0.14
+  const hh = SIGN.h / 2 - 0.14
+  for (let i = 0; i <= 28; i++) {
+    const x = -hw + (i / 28) * hw * 2
+    out.push(mat4([x, SIGN.y + hh, SIGN.z + 0.17]), mat4([x, SIGN.y - hh, SIGN.z + 0.17]))
   }
+  for (let i = 1; i < 4; i++) for (const s of [-1, 1]) out.push(mat4([s * hw, SIGN.y - hh + (i / 4) * hh * 2, SIGN.z + 0.17]))
   return out
 }
 
-function Reel({ position, scale, speed }: { position: [number, number, number]; scale: number; speed: number }) {
-  const m = useMats()
-  const ref = useRef<THREE.Group>(null)
-  useFrame((_, dt) => {
-    if (ref.current) ref.current.rotation.z -= dt * speed
+/** A lit case with one of the films playing in it. */
+function PosterCase({ x, film, frame, edge }: { x: number; film: Movie; frame: THREE.Material; edge: THREE.Material }) {
+  const poster = usePoster(film, POSTER, true)
+  const ref = useRef<THREE.Mesh>(null)
+  const at = useMemo(() => new THREE.Vector3(), [])
+  useFrame(({ camera, clock }) => {
+    if (!ref.current) return
+    const u = poster.material.uniforms
+    u.uTime.value = clock.elapsedTime
+    u.uBright.value = 0.85 + dayLive.glow * 0.5
+    const d = ref.current.getWorldPosition(at).distanceTo(camera.position)
+    if (poster.clip) poster.clip.rank = auraStore.get().mode === 'walk' && d < 30 ? d : Infinity
   })
   return (
-    <group position={position} scale={scale}>
-      <group ref={ref}>
-        <mesh rotation-x={Math.PI / 2} material={m.iron}>
-          <cylinderGeometry args={[0.95, 0.95, 0.1, 32]} />
-        </mesh>
-        <mesh material={m.gold}>
-          <torusGeometry args={[0.95, 0.06, 8, 40]} />
-        </mesh>
-        {[0, 1, 2, 3, 4].map((i) => {
-          const a = (i / 5) * Math.PI * 2
-          return (
-            <mesh key={i} position={[Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0]} rotation-x={Math.PI / 2} material={m.shade}>
-              <cylinderGeometry args={[0.22, 0.22, 0.12, 16]} />
-            </mesh>
-          )
-        })}
-        <mesh rotation-x={Math.PI / 2} material={m.gold}>
-          <cylinderGeometry args={[0.16, 0.16, 0.16, 12]} />
-        </mesh>
-      </group>
-      <mesh position={[0, -0.9, -0.05]} material={m.iron}>
-        <boxGeometry args={[0.1, 1.2, 0.1]} />
+    <group position={[x, 2.5, F + 0.62]}>
+      <mesh position-z={0.04} material={frame} castShadow>
+        <boxGeometry args={[POSTER[0] + 0.36, POSTER[1] + 0.36, 0.2]} />
+      </mesh>
+      <mesh position-z={0.05} material={edge}>
+        <boxGeometry args={[POSTER[0] + 0.14, POSTER[1] + 0.14, 0.2]} />
+      </mesh>
+      <mesh ref={ref} position-z={0.165} material={poster.material}>
+        <planeGeometry args={POSTER} />
       </mesh>
     </group>
   )
 }
 
-/** Picture palace: a marquee of chasing bulbs, spinning film reels, searchlights and a red carpet. */
+/** Raj Mahal Talkies: purple marquee, gold dome, moving posters and a glowing doorway into the cinema. */
 export default function MoviesShop() {
   const m = useMats()
-  const { mats } = useShop()
+  const inCity = useAura((s) => s.inCity)
   const bulbs = useRef<THREE.InstancedMesh>(null)
   const beams = useRef<THREE.Group>(null)
-  const positions = useMemo(bulbPositions, [])
-  const matrices = useMemo(() => positions.map((p) => mat4(p)), [positions])
+  const matrices = useMemo(bulbMatrices, [])
 
-  const own = useMemo(
-    () => ({
-      bulb: new THREE.MeshBasicMaterial({ toneMapped: false }),
+  const own = useOwned(() => {
+    const sign = canvasTexture(1504, 272, (ctx, w, h) => {
+      const g = ctx.createLinearGradient(0, 0, 0, h)
+      g.addColorStop(0, '#6c3bff')
+      g.addColorStop(1, '#4b22d6')
+      ctx.fillStyle = g
+      ctx.fillRect(0, 0, w, h)
+      ctx.fillStyle = '#ffc83d'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.font = '800 128px Sora, system-ui, sans-serif'
+      ctx.fillText('RAJ MAHAL TALKIES', w / 2, h * 0.53, w - 150)
+    })
+    // The sign uses the cinema's own font, which the homepage doesn't otherwise load.
+    void import('@fontsource/sora/latin-800.css')
+      .then(() => document.fonts.load('800 64px Sora'))
+      .then(() => redraw(sign))
+      .catch(() => undefined)
+    return {
+      wallGeo: makeWall(),
+      tubeGeo: makeArchTube(0.1),
+      tubeGeo2: makeArchTube(0.36),
+      bulbGeo: new THREE.SphereGeometry(0.07, 8, 6),
+      wall: new THREE.MeshStandardMaterial({ color: '#e8e1ff', roughness: 0.6 }),
+      purple: new THREE.MeshStandardMaterial({ color: '#4b22d6', roughness: 0.45, emissive: '#4b22d6', emissiveIntensity: 0.12 }),
+      carpet: new THREE.MeshStandardMaterial({ color: '#4b22d6', roughness: 0.95 }),
+      signTex: sign,
+      sign: new THREE.MeshStandardMaterial({ map: sign, roughness: 0.5, emissive: '#ffffff', emissiveMap: sign, emissiveIntensity: 0.3 }),
+      neon: new THREE.MeshBasicMaterial({ color: '#9b78ff' }),
+      warm: new THREE.MeshBasicMaterial({ color: '#ffc83d' }),
+      bulb: new THREE.MeshBasicMaterial(),
       beam: new THREE.MeshBasicMaterial({
-        color: '#ffe2b8',
+        color: '#d9c8ff',
         transparent: true,
         opacity: 0.05,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         side: THREE.DoubleSide,
       }),
-      carpet: new THREE.MeshStandardMaterial({ color: '#8f1622', roughness: 0.95 }),
-      screen: new THREE.MeshStandardMaterial({ color: '#1a0a06', emissive: '#ffcf8a', emissiveIntensity: 0.25 }),
-    }),
-    [],
-  )
-  useDisposeOnUnmount(own)
+      door: new THREE.ShaderMaterial({
+        uniforms: { uTime: { value: 0 }, uPower: { value: 1 } },
+        vertexShader:
+          'varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        // A bright hall seen through the arch: light in the middle, purple at the sides, slow rays.
+        fragmentShader: `
+          uniform float uTime; uniform float uPower; varying vec2 vP;
+          void main() {
+            vec2 p = vP - vec2(0.0, 1.5);
+            float r = length(p * vec2(1.0, 0.7));
+            float a = atan(p.x, p.y);
+            float rays = 0.5 + 0.5 * sin(a * 14.0 + uTime * 0.5) * sin(a * 9.0 - uTime * 0.35);
+            vec3 c = mix(vec3(1.0, 0.95, 0.82), vec3(0.42, 0.2, 1.0), smoothstep(0.15, 2.1, r));
+            c += rays * 0.16 * smoothstep(0.1, 1.2, r);
+            gl_FragColor = vec4(c * uPower, 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      }),
+    }
+  })
 
   useLayoutEffect(() => {
     if (bulbs.current) fillInstances(bulbs.current, matrices, matrices.map(() => '#ffffff'))
@@ -91,66 +161,99 @@ export default function MoviesShop() {
   const color = useMemo(() => new THREE.Color(), [])
   useFrame(({ clock }) => {
     const t = clock.elapsedTime
+    const g = dayLive.glow
     const mesh = bulbs.current
     if (mesh) {
-      for (let i = 0; i < positions.length; i++) {
+      for (let i = 0; i < matrices.length; i++) {
         const on = Math.sin(i * 1.3 - t * 6) > 0.2
-        color.setRGB(on ? 3.2 : 0.9, on ? 2.3 : 0.55, on ? 1.1 : 0.25)
-        mesh.setColorAt(i, color)
+        mesh.setColorAt(i, color.setRGB(on ? 3 : 0.9, on ? 2.2 : 0.6, on ? 0.7 : 0.2))
       }
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }
+    own.door.uniforms.uTime.value = t
+    own.door.uniforms.uPower.value = 1.15 + g * 0.35
+    own.sign.emissiveIntensity = 0.25 + g * 0.75
+    own.neon.color.set('#8a5cff').multiplyScalar(1.1 + g * 1.6)
+    own.warm.color.set('#ffc83d').multiplyScalar(1 + g * 1.1)
     // Searchlights only show after dark.
-    own.beam.opacity = 0.07 * dayLive.glow
+    own.beam.opacity = 0.07 * g
     if (beams.current) {
       beams.current.children[0].rotation.z = 0.35 + Math.sin(t * 0.4) * 0.35
       beams.current.children[1].rotation.z = -0.35 - Math.sin(t * 0.4 + 1.2) * 0.35
     }
+    runClips(t)
   })
 
   return (
     <group>
-      <Roof>
-      {/* Marquee board */}
-      <mesh position={[0, BOARD.y, BOARD.z]} material={mats.cloth}>
-        <boxGeometry args={[BOARD.w, BOARD.h, 0.3]} />
-      </mesh>
-      <mesh position={[0, BOARD.y, BOARD.z + 0.16]} material={own.screen}>
-        <planeGeometry args={[BOARD.w - 0.6, BOARD.h - 0.55]} />
-      </mesh>
-      <instancedMesh ref={bulbs} args={[undefined, own.bulb, matrices.length]}>
-        <sphereGeometry args={[0.07, 8, 6]} />
-      </instancedMesh>
+      {/* Front wall and the doorway */}
+      <mesh position={[0, FLOOR, F + 0.02]} geometry={own.wallGeo} material={own.wall} />
+      <mesh position={[0, FLOOR, F - 0.1]} geometry={archGeo(DOOR.w + 0.1, DOOR.h + 0.05)} material={own.door} />
+      <mesh position={[0, FLOOR, F + 0.5]} geometry={own.tubeGeo} material={own.warm} />
+      <mesh position={[0, FLOOR, F + 0.48]} geometry={own.tubeGeo2} material={own.neon} />
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[s * (W / 2 - 0.1), FLOOR + 2.65, F + 0.3]} material={own.purple}>
+          <boxGeometry args={[0.5, 5.3, 0.55]} />
+        </mesh>
+      ))}
 
-      <Reel position={[-1.5, 8.3, 0.4]} scale={0.95} speed={1.1} />
-      <Reel position={[1.5, 8.55, 0.1]} scale={1.15} speed={0.8} />
+      {/* Marquee */}
+      <mesh position={[0, SIGN.y, SIGN.z]} material={own.purple}>
+        <boxGeometry args={[SIGN.w, SIGN.h, 0.3]} />
+      </mesh>
+      <mesh position={[0, SIGN.y, SIGN.z + 0.16]} material={own.sign}>
+        <planeGeometry args={[SIGN.w, SIGN.h]} />
+      </mesh>
+      <instancedMesh ref={bulbs} args={[own.bulbGeo, own.bulb, matrices.length]} />
+      <mesh position={[0, SIGN.y - SIGN.h / 2 - 0.1, F + 0.5]} material={m.gold}>
+        <boxGeometry args={[W + 0.3, 0.12, 0.8]} />
+      </mesh>
+      <mesh position={[0, SIGN.y - SIGN.h / 2 - 0.17, F + 0.86]} material={own.warm}>
+        <boxGeometry args={[W, 0.05, 0.05]} />
+      </mesh>
 
-      {/* Premiere searchlights */}
-      <group ref={beams}>
-        {[-2.9, 2.9].map((x) => (
-          <group key={x} position={[x, 5.6, -1.6]}>
-            <mesh position={[0, 8, 0]} material={own.beam}>
-              <cylinderGeometry args={[1.6, 0.18, 16, 20, 1, true]} />
-            </mesh>
-          </group>
-        ))}
+      <Suspense fallback={null}>
+        <PosterCase x={-4.05} film={INVENTED_FILMS[0]} frame={own.purple} edge={own.warm} />
+        <PosterCase x={4.05} film={INVENTED_FILMS[10]} frame={own.purple} edge={own.warm} />
+      </Suspense>
+
+      {/* Gold dome on a drum */}
+      <group position={[0, ROOF, -0.6]}>
+        <mesh position-y={0.6} material={own.wall}>
+          <cylinderGeometry args={[2.9, 3.1, 1.2, 32]} />
+        </mesh>
+        <mesh position-y={1.2} rotation-x={Math.PI / 2} material={own.neon}>
+          <torusGeometry args={[2.95, 0.08, 8, 64]} />
+        </mesh>
+        <mesh position-y={1.2} geometry={onionGeo(2.8, 4, 32)} material={m.gold} />
+        <mesh
+          position-y={5.1}
+          geometry={latheGeo('cinema-finial', [[0.16, 0], [0.22, 0.2], [0.06, 0.4], [0.16, 0.6], [0.03, 0.8], [0, 1.6]], 12)}
+          material={m.gold}
+        />
+        <group ref={beams}>
+          {[-4, 4].map((x) => (
+            <group key={x} position={[x, 0.3, -1.6]}>
+              <mesh position-y={10} material={own.beam}>
+                <cylinderGeometry args={[2.1, 0.24, 20, 20, 1, true]} />
+              </mesh>
+            </group>
+          ))}
+        </group>
       </group>
 
-      </Roof>
-
-      {/* Red carpet with stanchions */}
-      <Front>
-      <mesh position={[0, 0.02, 5.3]} rotation-x={-Math.PI / 2} material={own.carpet} receiveShadow>
-        <planeGeometry args={[1.8, 3.6]} />
+      {/* Purple carpet between gold posts */}
+      <mesh position={[0, 0.03, F + 2.4]} rotation-x={-Math.PI / 2} material={own.carpet} receiveShadow>
+        <planeGeometry args={[2.6, 4]} />
       </mesh>
-      {[-1.2, 1.2].flatMap((x) =>
-        [4, 6.3].map((z) => (
+      {[-1.6, 1.6].flatMap((x) =>
+        [F + 1.6, F + 4].map((z) => (
           <mesh key={`${x}${z}`} position={[x, 0.45, z]} material={m.gold}>
             <cylinderGeometry args={[0.05, 0.08, 0.9, 8]} />
           </mesh>
         )),
       )}
-      </Front>
+      {inCity && <CinemaCard />}
     </group>
   )
 }

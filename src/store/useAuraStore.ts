@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { CategoryId } from '../data/categories'
+import { navigateTo } from '../app/navigator'
 
 /** overview – aerial view with the hero UI;  walk – street level, drag to look around. */
 export type Mode = 'overview' | 'walk'
@@ -17,6 +18,10 @@ export type NavCommand =
   | { type: 'goto'; node: string }
   | { type: 'enter'; id: CategoryId }
   | { type: 'exit' }
+  /** Through the cinema doorway, then on to /cinema. */
+  | { type: 'enterCinema' }
+  /** Stand at the cinema door at once, with no walk. */
+  | { type: 'atCinemaDoor' }
   | { type: 'overview' }
   | { type: 'turn'; delta: number }
   | { type: 'step'; dir: 1 | -1 }
@@ -31,6 +36,14 @@ export interface AuraState {
   audioOn: boolean
   progress: number
   has3D: boolean
+  /** False while the visitor is in the cinema and the city is hidden. */
+  inCity: boolean
+  /** Close enough to the cinema to go in. */
+  nearCinema: boolean
+  /** Bright cover while changing between city and lobby. */
+  curtain: boolean
+  /** Start at the cinema door rather than with the aerial intro (coming back from the cinema). */
+  startAtCinema: boolean
 }
 
 let state: AuraState = {
@@ -43,6 +56,10 @@ let state: AuraState = {
   audioOn: false,
   progress: 0,
   has3D: true,
+  inCity: true,
+  nearCinema: false,
+  curtain: false,
+  startAtCinema: false,
 }
 
 const listeners = new Set<() => void>()
@@ -72,9 +89,18 @@ function send(cmd: NavCommand) {
 
 const ready = () => state.phase !== 'loading'
 
-/** Walk (or fly down and walk) to a shop and step inside; its panel opens on arrival. */
+/** Walk (or fly down and walk) to a shop and step inside; its panel opens on arrival. The cinema stops at its door. */
 export function selectCategory(id: CategoryId) {
   if (!ready()) return
+  if (id === 'movies') {
+    if (!state.has3D) navigateTo('/cinema')
+    else if (state.nearCinema && state.phase === 'idle') enterCinema()
+    else {
+      auraStore.set({ selected: null, hovered: null })
+      send({ type: 'enter', id })
+    }
+    return
+  }
   if (!state.has3D) {
     auraStore.set({ selected: id, phase: 'focused' })
     return
@@ -92,6 +118,24 @@ export function closeCategory() {
     return
   }
   send({ type: 'exit' })
+}
+
+/** From the pavement through the glowing doorway. */
+export function enterCinema() {
+  if (ready() && state.nearCinema && state.phase === 'idle') send({ type: 'enterCinema' })
+}
+
+/** Called on entering /cinema: the way back leads to the cinema door. */
+export function waitAtCinemaDoor() {
+  if (!state.has3D) return
+  if (ready()) send({ type: 'atCinemaDoor' })
+  else auraStore.set({ startAtCinema: true })
+}
+
+/** The AURA logo leads to the view from above instead. */
+export function leaveForOverview() {
+  auraStore.set({ startAtCinema: false })
+  if (ready() && state.has3D) send({ type: 'overview' })
 }
 
 export function enterWalk() {

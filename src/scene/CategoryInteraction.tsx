@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { Html } from '@react-three/drei'
 import { type ThreeEvent } from '@react-three/fiber'
-import { useFrame } from './cityFrame'
+import { cityLive, useFrame } from './cityFrame'
 import * as THREE from 'three'
 import { FLAGSHIP, STREET_HALF, shopLocalToWorld, streetFrame, type Category } from '../data/categories'
 import { CHOWK } from './world/layout'
@@ -10,7 +10,9 @@ import { auraStore, selectCategory, setHovered, useAura } from '../store/useAura
 /** Pointer handlers that make a shop hoverable and clickable. Drags (looking around) don't count as clicks. */
 export function useShopInteraction(category: Category) {
   return {
+    // The hidden city still lies under the cinema lobby, so it must not react to clicks there.
     onPointerOver: (e: ThreeEvent<PointerEvent>) => {
+      if (cityLive.paused) return
       e.stopPropagation()
       setHovered(category.id)
       document.body.style.cursor = 'pointer'
@@ -20,6 +22,7 @@ export function useShopInteraction(category: Category) {
       document.body.style.cursor = ''
     },
     onClick: (e: ThreeEvent<MouseEvent>) => {
+      if (cityLive.paused) return
       e.stopPropagation()
       if (e.delta > 6) return
       selectCategory(category.id)

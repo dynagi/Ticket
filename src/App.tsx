@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { setNavigator } from './app/navigator'
+import Curtain from './components/Curtain'
 import Navbar from './components/Navbar'
 import HeroSection from './components/HeroSection'
 import CategoryModal from './components/CategoryModal'
@@ -67,7 +68,8 @@ function StaticBackdrop() {
 /** The homepage: the city and everything laid over it. */
 function CityOverlay({ webgl, reducedMotion }: { webgl: boolean; reducedMotion: boolean }) {
   return (
-    <div className="fixed inset-0 overflow-hidden font-body text-ivory">
+    // No box of its own, so clicks between the panels still reach the 3D city.
+    <div className="contents font-body text-ivory">
       {!webgl && (
         <div className="absolute inset-0">
           <StaticBackdrop />
@@ -104,6 +106,11 @@ export default function App() {
   }, [webgl])
   useEffect(() => setNavigator((to) => void navigate(to)), [navigate])
 
+  // Back in the city, nothing is left to cover.
+  useLayoutEffect(() => {
+    auraStore.set(inCinema ? { inCity: false } : { inCity: true, curtain: false })
+  }, [inCinema])
+
   const theme = useTheme()
 
   useEffect(() => startDayNight(), [])
@@ -128,6 +135,7 @@ export default function App() {
       ) : (
         <CityOverlay webgl={webgl} reducedMotion={reducedMotion} />
       )}
+      <Curtain />
     </>
   )
 }

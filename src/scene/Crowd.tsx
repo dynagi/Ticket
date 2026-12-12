@@ -14,6 +14,9 @@ const SKIN = ['#8d5524', '#a0673a', '#c68642', '#7a4a2a', '#b87a4b']
 const HEADWEAR = ['#f2a922', '#c0262d', '#f6e7c8', '#ee7b22', '#7b2d8b', '#1f7a7a']
 const TROUSERS = ['#f3e5cf', '#3b2a20', '#5a4636', '#e9dcc5']
 
+/** Room left around the visitor, in metres. */
+const SPACE = 2
+
 function makeWalkers(count: number): Walker[] {
   const rand = seededRandom(42)
   const walkers: Walker[] = []
@@ -90,7 +93,7 @@ export default function Crowd({ count }: { count: number }) {
     [],
   )
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock, camera }) => {
     const t = clock.elapsedTime
     const meshes = [body.current, head.current, wear.current, legL.current, legR.current]
     if (meshes.some((x) => !x)) return
@@ -120,6 +123,14 @@ export default function Crowd({ count }: { count: number }) {
         x = w.x
         z = w.z
         heading = w.heading + Math.sin(t * 0.4 + i) * 0.25
+      }
+      // People step round the visitor instead of through them.
+      const ox = x - camera.position.x
+      const oz = z - camera.position.z
+      const gap = Math.hypot(ox, oz)
+      if (gap < SPACE && gap > 0.001 && camera.position.y < 6) {
+        x += (ox / gap) * (SPACE - gap)
+        z += (oz / gap) * (SPACE - gap)
       }
       const walking = w.kind !== 'idle'
       const phase = stride * 4.2 + i

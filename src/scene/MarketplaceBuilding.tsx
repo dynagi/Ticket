@@ -73,8 +73,11 @@ export default function MarketplaceBuilding({
 }) {
   const m = useMats()
   const { city } = m
+  // The cinema brings its own front and sign.
+  const ownFront = category.id === 'movies'
   const hovered = useAura((s) => s.hovered === category.id)
   const selected = useAura((s) => s.selected === category.id)
+  const inCity = useAura((s) => s.inCity)
   const overview = useAura((s) => s.mode === 'overview')
   const lift = useRef<THREE.Group>(null)
   const shell = useRef<THREE.Group>(null)
@@ -174,7 +177,7 @@ export default function MarketplaceBuilding({
             </mesh>
           ))}
           {/* Outer pillar banners in the shop colour */}
-          {[-5.65, 5.65].map((x) => (
+          {(ownFront ? [] : [-5.65, 5.65]).map((x) => (
             <mesh key={x} position={[x, 2.4, F + 0.2]} material={local.cloth}>
               <planeGeometry args={[0.55, 2.3]} />
             </mesh>
@@ -187,12 +190,16 @@ export default function MarketplaceBuilding({
           <mesh position={[0, FLOOR2 + 0.05, F + 0.35]} rotation-x={0.22} material={m.carved}>
             <boxGeometry args={[W + 0.8, 0.12, 1.1]} />
           </mesh>
-          <mesh position={[0, 6.55, F - 0.38]} material={local.sign}>
-            <planeGeometry args={[7.2, 1.35]} />
-          </mesh>
-          <mesh position={[0, 6.55, F - 0.42]} material={m.gold}>
-            <boxGeometry args={[7.45, 1.6, 0.05]} />
-          </mesh>
+          {!ownFront && (
+            <>
+              <mesh position={[0, 6.55, F - 0.38]} material={local.sign}>
+                <planeGeometry args={[7.2, 1.35]} />
+              </mesh>
+              <mesh position={[0, 6.55, F - 0.42]} material={m.gold}>
+                <boxGeometry args={[7.45, 1.6, 0.05]} />
+              </mesh>
+            </>
+          )}
           {[-2.4, -0.8, 0.8, 2.4].map((x) => (
             <mesh key={x} position={[x, 7.55, F - 0.39]} geometry={archGeo(0.7, 1.25)} material={city.window} />
           ))}
@@ -261,7 +268,7 @@ export default function MarketplaceBuilding({
         )}
       </group>
       <mesh position={[0, ROOF, -1.5]} geometry={beamGeo} material={city.shopBeam[category.id]} renderOrder={2} raycast={ignore} />
-      <ShopLabel category={category} />
+      {inCity && <ShopLabel category={category} />}
     </group>
   )
 }

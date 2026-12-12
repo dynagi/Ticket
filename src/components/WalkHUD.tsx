@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { getNode } from '../navigation/graph'
-import { backToOverview, step, turn, useAura } from '../store/useAuraStore'
+import { backToOverview, enterCinema, step, turn, useAura } from '../store/useAuraStore'
 import CategoryNav from './CategoryNav'
 import MiniMap from './MiniMap'
 
@@ -42,6 +42,7 @@ export default function WalkHUD() {
       else if (key === 'arrowdown' || key === 's') step(-1)
       else if (key === 'arrowleft' || key === 'a') turn(QUARTER)
       else if (key === 'arrowright' || key === 'd') turn(-QUARTER)
+      else if (key === 'e') enterCinema()
       else if (key === 'escape') backToOverview()
       else return
       e.preventDefault()
