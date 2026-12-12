@@ -59,23 +59,21 @@ const CROWD: Record<DeviceTier, number> = { desktop: 130, tablet: 60, mobile: 30
 export default function MarketplaceScene({ tier, reducedMotion }: { tier: DeviceTier; reducedMotion: boolean }) {
   // Never sharper than the screen itself, and capped so big displays stay smooth.
   const maxDpr = Math.min(window.devicePixelRatio || 1, tier === 'desktop' ? 1.5 : 1.25)
-  const [dpr, setDpr] = useState(maxDpr)
-
-  useEffect(() => setDpr(maxDpr), [maxDpr])
+  const [fast, setFast] = useState(true)
 
   return (
     <>
       <ProgressReporter />
       <Canvas
         shadows={tier === 'desktop' ? 'percentage' : false}
-        dpr={dpr}
+        dpr={fast ? maxDpr : Math.min(maxDpr, 1)}
         gl={{ antialias: tier !== 'desktop', powerPreference: 'high-performance' }}
         camera={{ fov: 50, near: 0.2, far: 1200, position: [110, 140, 260] }}
         onPointerMissed={() => setHovered(null)}
         aria-hidden="true"
       >
-        {/* Drops to 1x if the device struggles; stays there if it can't settle. */}
-        <PerformanceMonitor flipflops={2} onDecline={() => setDpr(1)} onIncline={() => setDpr(maxDpr)} onFallback={() => setDpr(1)} />
+        {/* If the device struggles, drops to 1x and lighter edge smoothing; stays there if it can't settle. */}
+        <PerformanceMonitor bounds={() => [50, 58]} flipflops={2} onDecline={() => setFast(false)} onIncline={() => setFast(true)} onFallback={() => setFast(false)} />
         {DevStats && (
           <Suspense fallback={null}>
             <DevStats />
@@ -110,7 +108,7 @@ export default function MarketplaceScene({ tier, reducedMotion }: { tier: Device
           </MaterialsProvider>
         </Suspense>
         <CameraRig reducedMotion={reducedMotion} />
-        {tier === 'desktop' && <Effects />}
+        {tier === 'desktop' && <Effects samples={fast ? 4 : 2} />}
       </Canvas>
     </>
   )
