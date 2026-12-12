@@ -1,6 +1,8 @@
 import { Page } from '../ui/kit'
 import ChooseCity from './ChooseCity'
 import Lobby from './Lobby'
+import MovieDetails from './MovieDetails'
+import Movies from './Movies'
 
 const soon = (name: string) => () => (
   <Page>
@@ -11,8 +13,8 @@ const soon = (name: string) => () => (
 export const SCREENS = {
   Lobby,
   ChooseCity,
-  Movies: soon('Movies'),
-  MovieDetails: soon('Movie details'),
+  Movies,
+  MovieDetails,
   Theatres: soon('Theatres'),
   Seats: soon('Seats'),
 }

@@ -10,6 +10,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { auraStore, waitAtCinemaDoor } from '../store/useAuraStore'
 import { useBack } from './nav'
 import { SCREENS } from './screens'
+import Footer from './ui/Footer'
 import TopBar from './ui/TopBar'
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })
@@ -50,20 +51,21 @@ export default function CinemaApp() {
       <div
         ref={root}
         tabIndex={-1}
-        className={`cinema font-inter text-navy outline-none focus-visible:outline-none ${inLobby ? 'pointer-events-none fixed inset-0 z-10' : 'min-h-dvh bg-white'}`}
+        className={`cinema font-inter text-navy outline-none focus-visible:outline-none ${inLobby ? 'pointer-events-none fixed inset-0 z-10' : 'flex min-h-dvh flex-col bg-white [&>footer]:mt-auto'}`}
       >
         <TopBar overlay={inLobby} />
         <Routes>
           <Route path="/cinema">
-          <Route index element={<SCREENS.Lobby />} />
-          <Route path="city" element={<SCREENS.ChooseCity />} />
-          <Route path=":city/movies" element={<SCREENS.Movies />} />
-          <Route path=":city/movie/:movieId" element={<SCREENS.MovieDetails />} />
-          <Route path=":city/movie/:movieId/theatres" element={<SCREENS.Theatres />} />
-          <Route path=":city/movie/:movieId/show/:showId/seats" element={<SCREENS.Seats />} />
-          <Route path="*" element={<Navigate to="/cinema/city" replace />} />
+            <Route index element={<SCREENS.Lobby />} />
+            <Route path="city" element={<SCREENS.ChooseCity />} />
+            <Route path=":city/movies" element={<SCREENS.Movies />} />
+            <Route path=":city/movie/:movieId" element={<SCREENS.MovieDetails />} />
+            <Route path=":city/movie/:movieId/theatres" element={<SCREENS.Theatres />} />
+            <Route path=":city/movie/:movieId/show/:showId/seats" element={<SCREENS.Seats />} />
+            <Route path="*" element={<Navigate to="/cinema/city" replace />} />
           </Route>
         </Routes>
+        {!inLobby && <Footer />}
       </div>
     </QueryClientProvider>
   )
