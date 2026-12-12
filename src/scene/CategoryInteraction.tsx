@@ -26,6 +26,8 @@ export function useShopInteraction(category: Category) {
   }
 }
 
+const projected = new THREE.Vector3()
+
 /** Height of the floating sign: above the roof props, which sit on the roof at 1.3× their modelled size. */
 const labelY = (c: Category) => FLAGSHIP.roof + (c.labelHeight - 5.25) * 1.3 + 0.8
 
@@ -42,7 +44,7 @@ export function ShopLabel({ category }: { category: Category }) {
   const world = useRef(new THREE.Vector3(...shopLocalToWorld(category, [0, labelY(category), 1.5])))
   const visible = phase === 'idle'
 
-  useFrame(({ camera }) => {
+  useFrame(({ camera, size }) => {
     const el = wrap.current
     if (!el) return
     let show = visible
@@ -57,6 +59,10 @@ export function ShopLabel({ category }: { category: Category }) {
       const inChowk = Math.hypot(x, z) < CHOWK + 1
       const d = camera.position.distanceTo(world.current)
       show = (sameStreet || inChowk) && d > 16 && d < 75
+    }
+    if (show && mode === 'overview' && size.height > size.width) {
+      // On upright screens the headline and search fill the lower half, so keep signs out of it.
+      show = projected.copy(world.current).project(camera).y > 0.02
     }
     const want = show ? '1' : '0'
     if (el.style.opacity !== want) el.style.opacity = want

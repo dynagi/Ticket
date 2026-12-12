@@ -66,6 +66,10 @@ export default function MiniMap() {
             y={dir[1] * 66 + (vertical ? 0 : -8)}
             fontSize="8.5"
             fill="var(--color-ivory)"
+            stroke="var(--map-ground)"
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+            paintOrder="stroke"
             fontFamily="Mukta, sans-serif"
             textAnchor={vertical ? 'start' : 'middle'}
           >

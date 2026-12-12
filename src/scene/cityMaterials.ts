@@ -79,9 +79,9 @@ function makeBeamMaterial(color: string) {
       void main() {
         // Clamped: antialiased edges can land just outside 0–1, and pow() of a negative is undefined.
         float fade = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.8) * smoothstep(0.0, 0.8, vFacing);
+        // Added to the picture as is. Converting to screen colours here would wash the beam out on
+        // phones and tablets, which draw straight to the screen.
         gl_FragColor = vec4(uColor * uStrength * fade, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
       }`,
     transparent: true,
     depthWrite: false,

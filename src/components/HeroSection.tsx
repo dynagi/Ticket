@@ -55,7 +55,7 @@ export default function HeroSection({ reducedMotion }: { reducedMotion: boolean 
             >
               Walk the bazaar
             </button>
-            <span className="text-[15px] text-ivory/70">or drag the view to look around</span>
+            <span className="text-[15px] text-ivory/90">or drag the view to look around</span>
           </div>
         )}
       </div>

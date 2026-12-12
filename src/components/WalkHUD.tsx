@@ -61,7 +61,7 @@ export default function WalkHUD() {
       </div>
 
       {/* Where you are and the shops, bottom left */}
-      <div className="pointer-events-auto absolute bottom-24 left-3 right-3 rounded-2xl bg-umber/75 px-4 py-3 backdrop-blur-md sm:bottom-6 sm:left-6 sm:right-auto sm:max-w-[30rem]">
+      <div className="pointer-events-auto absolute bottom-[8.5rem] left-3 right-3 rounded-2xl bg-umber/75 px-4 py-3 backdrop-blur-md sm:bottom-6 sm:left-6 sm:right-auto sm:max-w-[30rem]">
         <p className="font-display text-2xl leading-tight text-ivory [text-shadow:0_2px_14px_var(--color-umber)] sm:text-3xl">{place}</p>
         <p className="mt-1 text-[15px] text-ivory [text-shadow:0_0_6px_var(--color-umber),0_1px_10px_var(--color-umber)]">
           Drag to look around. Click a shop or the street to walk there.

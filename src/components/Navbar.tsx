@@ -9,7 +9,7 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
-    <header className="absolute inset-x-0 top-0 z-30">
+    <header className="absolute inset-x-0 top-0 z-[35]">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-umber/80 via-umber/45 to-transparent" />
       <nav aria-label="Main" className="relative flex items-center justify-between gap-4 px-5 py-4 md:px-10">
         <a href="#" className="flex items-center gap-2.5 rounded-lg" aria-label="AURA home">
