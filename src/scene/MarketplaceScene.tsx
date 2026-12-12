@@ -8,7 +8,7 @@ import CameraRig from '../navigation/CameraRig'
 import { cityLive } from './cityFrame'
 import Crowd from './Crowd'
 import Decorations from './Decorations'
-import Effects from './Effects'
+import Effects, { LobbyEffects } from './Effects'
 import Environment from './Environment'
 import MarketplaceBuilding from './MarketplaceBuilding'
 import { MaterialsProvider } from './materials'
@@ -25,6 +25,8 @@ import SkyRail from './world/SkyRail'
 import StreetLamps from './world/StreetLamps'
 import Streets from './world/Streets'
 import Towers from './world/Towers'
+
+const LobbyWorld = lazy(() => import('../cinema/lobby/LobbyWorld'))
 
 // Frame-rate panel: development builds only, with ?stats in the URL.
 const DevStats =
@@ -131,6 +133,12 @@ export default function MarketplaceScene({ tier, reducedMotion, view }: { tier: 
         )}
         {cityBuilt && <City tier={tier} reducedMotion={reducedMotion} active={inCity} />}
         {tier === 'desktop' && inCity && <Effects samples={fast ? 4 : 2} />}
+        {view === 'lobby' && (
+          <Suspense fallback={null}>
+            <LobbyWorld tier={tier} reducedMotion={reducedMotion} />
+          </Suspense>
+        )}
+        {tier === 'desktop' && view === 'lobby' && <LobbyEffects samples={fast ? 4 : 2} />}
       </Canvas>
     </>
   )

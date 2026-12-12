@@ -1,6 +1,7 @@
 import { ArrowLeft, Check } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import AuraMark from '../../components/AuraMark'
+import { leaveForOverview } from '../../store/useAuraStore'
 import { useBack } from '../nav'
 
 const STEPS = ['Cinema', 'City', 'Movie', 'Theatre', 'Seats', 'Pay']
@@ -20,7 +21,7 @@ export default function TopBar({ overlay = false }: { overlay?: boolean }) {
   const at = currentStep(pathname)
 
   return (
-    <header className={`${overlay ? 'absolute inset-x-0 top-0' : 'sticky top-0 border-b border-lav-2 bg-white/90 backdrop-blur-md'} z-30`}>
+    <header className={`${overlay ? 'absolute inset-x-0 top-0 *:*:pointer-events-auto' : 'sticky top-0 border-b border-lav-2 bg-white/90 backdrop-blur-md'} z-30`}>
       <div className="mx-auto flex max-w-[84rem] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
         <button
           type="button"
@@ -30,7 +31,7 @@ export default function TopBar({ overlay = false }: { overlay?: boolean }) {
           <ArrowLeft className="h-[18px] w-[18px]" aria-hidden="true" />
           Back
         </button>
-        <Link to="/" aria-label="AURA home" className="flex h-11 shrink-0 items-center gap-2 rounded-full px-1 text-navy">
+        <Link to="/" onClick={leaveForOverview} aria-label="AURA home" className="flex h-11 shrink-0 items-center gap-2 rounded-full px-1 text-navy">
           <AuraMark className="h-8 w-8 text-grape" />
           <span className="font-sora text-xl font-extrabold tracking-wide max-sm:sr-only">AURA</span>
         </Link>

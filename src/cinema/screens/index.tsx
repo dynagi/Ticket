@@ -1,4 +1,5 @@
 import { Page } from '../ui/kit'
+import Lobby from './Lobby'
 
 const soon = (name: string) => () => (
   <Page>
@@ -7,7 +8,7 @@ const soon = (name: string) => () => (
 )
 
 export const SCREENS = {
-  Lobby: soon('Lobby'),
+  Lobby,
   ChooseCity: soon('Choose city'),
   Movies: soon('Movies'),
   MovieDetails: soon('Movie details'),

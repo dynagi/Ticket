@@ -18,3 +18,12 @@ export default function Effects({ samples }: { samples: number }) {
     </EffectComposer>
   )
 }
+
+/** In the bright cinema lobby: only edge smoothing. The lobby paints its own colours. */
+export function LobbyEffects({ samples }: { samples: number }) {
+  return (
+    <EffectComposer multisampling={samples}>
+      <Vignette offset={0.35} darkness={0.18} />
+    </EffectComposer>
+  )
+}

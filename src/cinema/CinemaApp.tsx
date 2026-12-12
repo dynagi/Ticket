@@ -7,6 +7,7 @@ import '@fontsource/inter/latin-600.css'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router'
+import { auraStore, waitAtCinemaDoor } from '../store/useAuraStore'
 import { useBack } from './nav'
 import { SCREENS } from './screens'
 import TopBar from './ui/TopBar'
@@ -21,6 +22,12 @@ export default function CinemaApp() {
   const latestBack = useRef(back)
   latestBack.current = back
   const root = useRef<HTMLDivElement>(null)
+
+  useEffect(waitAtCinemaDoor, [])
+  // The lobby lifts the curtain itself, once its 3D is ready.
+  useEffect(() => {
+    if (!inLobby) auraStore.set({ curtain: false })
+  }, [inLobby])
 
   // Esc goes one step back, unless a pop-up or a field used it first.
   useEffect(() => {
@@ -43,7 +50,7 @@ export default function CinemaApp() {
       <div
         ref={root}
         tabIndex={-1}
-        className={`cinema font-inter text-navy outline-none focus-visible:outline-none ${inLobby ? 'relative z-10 h-dvh overflow-hidden' : 'min-h-dvh bg-white'}`}
+        className={`cinema font-inter text-navy outline-none focus-visible:outline-none ${inLobby ? 'pointer-events-none fixed inset-0 z-10' : 'min-h-dvh bg-white'}`}
       >
         <TopBar overlay={inLobby} />
         <Routes>
