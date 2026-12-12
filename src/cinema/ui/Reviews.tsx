@@ -95,7 +95,7 @@ export default function Reviews({ movie }: { movie: Movie }) {
 
         <div>
           {movie.hashtags.length > 0 && (
-            <ul aria-label="What people say" className="mb-4 flex flex-wrap gap-2">
+            <ul aria-label="Hashtags" className="mb-4 flex flex-wrap gap-2">
               {movie.hashtags.map((h) => (
                 <li key={h} className="flex">
                   <Chip>{h}</Chip>

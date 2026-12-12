@@ -1,10 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Html } from '@react-three/drei'
 import * as THREE from 'three'
 import { ArrowLeft } from 'lucide-react'
 import { FLAGSHIP, getCategory, shopLocalToWorld } from '../../data/categories'
 import { auraStore, backToOverview, enterCinema, useAura } from '../../store/useAuraStore'
-import { INVENTED_FILMS } from '../../data/cinema/films'
+import { cinemaApi } from '../../data/cinema/cinemaApi'
 import { useFrame } from '../cityFrame'
 
 /** How close to the doorway the card appears, in metres. */
@@ -14,6 +14,8 @@ const NEAR = 6.8
 export default function CinemaCard() {
   const near = useAura((s) => s.nearCinema)
   const show = useAura((s) => s.nearCinema && s.phase === 'idle' && s.mode === 'walk')
+  const [films, setFilms] = useState(0)
+  useEffect(() => void cinemaApi.movies().then((m) => setFilms(m.length)), [])
   const door = useRef(new THREE.Vector3(...shopLocalToWorld(getCategory('movies'), [0, 1.7, FLAGSHIP.front + 2])))
 
   useFrame(({ camera }) => {
@@ -35,7 +37,7 @@ export default function CinemaCard() {
           className="cinema pointer-events-auto w-[19rem] animate-float cursor-pointer rounded-card border border-lav-2 bg-white p-4 text-center font-inter text-navy shadow-soft sm:w-[26rem] sm:p-5"
         >
           <p className="font-sora text-xl font-extrabold sm:text-2xl">Raj Mahal Talkies</p>
-          <p className="mt-1 text-sm text-muted">Movies · {INVENTED_FILMS.length} films now showing · 3D seat preview</p>
+          <p className="mt-1 text-sm text-muted">Movies · {films || ''} films now showing · 3D seat preview</p>
           <div className="mt-4 flex items-center justify-center gap-2">
             <button
               type="button"

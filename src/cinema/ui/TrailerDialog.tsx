@@ -1,11 +1,47 @@
 import { ExternalLink, Play } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Movie } from '../../data/cinema/types'
 import Dialog from './Dialog'
+import { FilterPill } from './kit'
 
 interface Item {
   movie: Movie
   index: number
+}
+
+/** YouTube's own player. Tells us when a trailer can't be played here (blocked in this country, removed, not embeddable). */
+function YouTube({ id, title, onBlocked }: { id: string; title: string; onBlocked: () => void }) {
+  const frame = useRef<HTMLIFrameElement>(null)
+  const blocked = useRef(onBlocked)
+  blocked.current = onBlocked
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== frame.current?.contentWindow || typeof e.data !== 'string') return
+      try {
+        if ((JSON.parse(e.data) as { event?: string }).event === 'onError') blocked.current()
+      } catch {
+        // Not a player message.
+      }
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [])
+  return (
+    <iframe
+      ref={frame}
+      title={title}
+      src={`https://www.youtube-nocookie.com/embed/${id}?rel=0&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`}
+      // The player only reports errors to a page that has said it is listening.
+      onLoad={() => {
+        const player = frame.current?.contentWindow
+        player?.postMessage(JSON.stringify({ event: 'listening', id, channel: 'widget' }), 'https://www.youtube-nocookie.com')
+        player?.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onError'], id, channel: 'widget' }), 'https://www.youtube-nocookie.com')
+      }}
+      allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+      referrerPolicy="strict-origin-when-cross-origin"
+      className="h-full w-full"
+    />
+  )
 }
 
 /** Plays trailers: our own clips directly, real films through YouTube (only once the visitor presses play). */
@@ -15,6 +51,14 @@ export default function TrailerDialog({ movies, onClose }: { movies: Movie[]; on
   const item = list[at]
   const trailer = item?.movie.trailers[item.index]
   const single = movies.length === 1
+  const [blocked, setBlocked] = useState<number[]>([])
+  // Move on to the next trailer that hasn't failed; when none is left, say so.
+  const skip = () => {
+    const failed = [...new Set([...blocked, at])]
+    setBlocked(failed)
+    const next = list.findIndex((_, i) => !failed.includes(i))
+    if (next >= 0) setAt(next)
+  }
 
   return (
     <Dialog title={single ? `${movies[0].title} trailers` : 'Trailers'} wide onClose={onClose}>
@@ -24,14 +68,7 @@ export default function TrailerDialog({ movies, onClose }: { movies: Movie[]; on
         <>
           <div className="aspect-video max-h-[52dvh] w-full overflow-hidden rounded-[20px] bg-navy">
             {trailer.youtubeId ? (
-              <iframe
-                key={trailer.id}
-                title={`${item.movie.title}: ${trailer.title}`}
-                src={`https://www.youtube-nocookie.com/embed/${trailer.youtubeId}?rel=0`}
-                allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                referrerPolicy="strict-origin-when-cross-origin"
-                className="h-full w-full"
-              />
+              <YouTube key={trailer.id} id={trailer.youtubeId} title={`${item.movie.title}: ${trailer.title}`} onBlocked={skip} />
             ) : (
               <video key={trailer.id} src={trailer.clipUrl ?? undefined} poster={item.movie.posterUrl} controls autoPlay muted loop playsInline className="h-full w-full object-contain" aria-label={`${item.movie.title}: ${trailer.title}`} />
             )}
@@ -39,6 +76,7 @@ export default function TrailerDialog({ movies, onClose }: { movies: Movie[]; on
           <p className="mt-4 font-sora text-lg font-bold">
             {item.movie.title}: {trailer.title}
           </p>
+          {blocked.includes(at) && <p className="mt-1 text-muted">This trailer can’t be played here.</p>}
           {trailer.youtubeId && (
             <a
               href={`https://www.youtube.com/watch?v=${trailer.youtubeId}`}
@@ -49,13 +87,24 @@ export default function TrailerDialog({ movies, onClose }: { movies: Movie[]; on
               Watch on YouTube <ExternalLink className="h-4 w-4" aria-hidden="true" />
             </a>
           )}
-          {list.length > 1 && (
-            <ul className="mt-4 flex gap-3 overflow-x-auto p-1" aria-label="More trailers">
+          {single && list.length > 1 && (
+            <ul className="mt-3 flex flex-wrap gap-2" aria-label="More trailers">
               {list.map(({ movie, index }, i) => (
+                <li key={movie.trailers[index].id} className="max-w-full">
+                  <FilterPill active={i === at} onClick={() => setAt(i)} disabled={blocked.includes(i)}>
+                    <span className={`block max-w-[16rem] truncate ${blocked.includes(i) ? 'line-through' : ''}`}>{movie.trailers[index].title}</span>
+                  </FilterPill>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!single && list.length > 1 && (
+            <ul className="mt-4 flex gap-3 overflow-x-auto p-1" aria-label="More trailers">
+              {list.map(({ movie, index }, i) => index === 0 && (
                 <li key={movie.trailers[index].id} className="shrink-0">
                   <button
                     type="button"
-                    aria-current={i === at}
+                    aria-current={movie === item.movie}
                     onClick={() => setAt(i)}
                     className="group relative block w-28 overflow-hidden rounded-2xl border-2 border-transparent text-left aria-[current=true]:border-grape"
                   >
@@ -63,7 +112,7 @@ export default function TrailerDialog({ movies, onClose }: { movies: Movie[]; on
                     <span className="absolute left-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-sun text-navy">
                       <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                     </span>
-                    <span className="block truncate px-2 py-1.5 text-sm font-medium">{single ? movie.trailers[index].title : movie.title}</span>
+                    <span className="block truncate px-2 py-1.5 text-sm font-medium">{movie.title}</span>
                   </button>
                 </li>
               ))}
