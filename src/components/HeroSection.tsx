@@ -33,7 +33,7 @@ export default function HeroSection({ reducedMotion }: { reducedMotion: boolean 
       <div className="pointer-events-auto w-full max-w-[34rem]">
         <h1
           data-reveal
-          className="font-display text-[2.5rem] leading-[1.02] text-ivory [text-shadow:0_2px_24px_rgba(42,22,11,0.6)] sm:text-6xl lg:text-[4.4rem]"
+          className="font-display text-[2.5rem] leading-[1.02] text-ivory [text-shadow:0_2px_24px_color-mix(in_srgb,var(--color-umber)_70%,transparent)] sm:text-6xl lg:text-[4.4rem]"
         >
           Your One-Stop Ticketing Destination
         </h1>
@@ -51,7 +51,7 @@ export default function HeroSection({ reducedMotion }: { reducedMotion: boolean 
             <button
               type="button"
               onClick={enterWalk}
-              className="rounded-full bg-gold px-5 py-2.5 font-semibold text-umber shadow-[0_8px_30px_-8px_rgba(231,180,90,0.7)] transition hover:bg-gold-bright"
+              className="rounded-full bg-gold px-5 py-2.5 font-semibold text-umber transition hover:bg-gold-bright"
             >
               Walk the bazaar
             </button>

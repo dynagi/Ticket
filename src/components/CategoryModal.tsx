@@ -35,9 +35,9 @@ export default function CategoryModal() {
       <div
         ref={panel}
         tabIndex={-1}
-        className="relative max-h-[70dvh] overflow-y-auto rounded-3xl border border-gold/35 bg-umber/90 p-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] outline-none backdrop-blur-xl md:max-h-none md:p-8"
+        className="relative max-h-[70dvh] overflow-y-auto rounded-3xl border border-gold/35 bg-umber/90 p-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.5)] outline-none backdrop-blur-xl md:max-h-none md:p-8"
       >
-        <div className="absolute inset-x-0 top-0 h-1 rounded-t-3xl" style={{ backgroundColor: category.color }} />
+        <div className="absolute inset-x-0 top-0 h-1 rounded-t-3xl" style={{ backgroundColor: category.glow }} />
         <button
           type="button"
           onClick={closeCategory}
@@ -61,7 +61,7 @@ export default function CategoryModal() {
             <li key={step} className="flex items-center gap-3 text-ivory/90">
               <span
                 className="grid h-7 w-7 shrink-0 place-items-center rounded-full border text-sm font-semibold"
-                style={{ borderColor: category.color, color: category.color }}
+                style={{ borderColor: category.glow }}
               >
                 {i + 1}
               </span>

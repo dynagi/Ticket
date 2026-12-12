@@ -34,7 +34,7 @@ export default function SearchBar() {
       <label htmlFor={inputId} className="sr-only">
         Search bookings
       </label>
-      <div className="flex items-center gap-2 rounded-full border border-gold/40 bg-umber/70 p-1.5 pl-5 shadow-[0_12px_40px_-12px_rgba(0,0,0,0.7)] backdrop-blur-md transition focus-within:border-gold focus-within:ring-2 focus-within:ring-gold/50">
+      <div className="flex items-center gap-2 rounded-full border border-gold/40 bg-umber/80 p-1.5 pl-5 shadow-[0_12px_40px_-12px_rgba(0,0,0,0.45)] backdrop-blur-md transition focus-within:border-gold focus-within:ring-2 focus-within:ring-gold/50">
         <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-gold" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <circle cx="11" cy="11" r="6.5" />
           <path d="M16 16l4.5 4.5" strokeLinecap="round" />
@@ -53,7 +53,7 @@ export default function SearchBar() {
           aria-describedby={message ? `${inputId}-msg` : undefined}
           aria-controls={showSuggestions ? listId : undefined}
           // The whole pill shows the focus ring (focus-within), so the input itself doesn't need one.
-          className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-ivory outline-none placeholder:text-ivory/50 focus-visible:outline-none"
+          className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-ivory outline-none placeholder:text-ivory/75 focus-visible:outline-none"
         />
         <button
           type="submit"
@@ -78,7 +78,7 @@ export default function SearchBar() {
                 onClick={() => go(c.id)}
                 className="flex w-full items-center gap-3 px-5 py-3 text-left text-ivory transition hover:bg-gold/10 focus-visible:bg-gold/10"
               >
-                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.color }} aria-hidden="true" />
+                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.glow }} aria-hidden="true" />
                 {c.name}
                 <span className="ml-auto text-sm text-ivory/55">Go to shop</span>
               </button>

@@ -162,7 +162,7 @@ export default function AmbientAudioToggle() {
       onClick={toggle}
       aria-pressed={on}
       aria-label={on ? 'Turn marketplace sound off' : 'Turn marketplace sound on'}
-      className="flex items-center gap-2 rounded-full border border-ivory/20 bg-umber/40 px-3 py-2 text-sm text-ivory/85 backdrop-blur-md transition hover:border-gold/60 hover:text-ivory"
+      className="flex items-center gap-2 rounded-full border border-ivory/20 bg-umber/60 px-3 py-2 text-sm text-ivory/90 backdrop-blur-md transition hover:border-gold/60 hover:text-ivory"
     >
       <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
         <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="none" />
@@ -175,7 +175,7 @@ export default function AmbientAudioToggle() {
           <path d="M16 9.5l5 5m0-5l-5 5" strokeLinecap="round" />
         )}
       </svg>
-      <span className="hidden lg:inline">{on ? 'Sound on' : 'Sound off'}</span>
+      <span className="hidden xl:inline">{on ? 'Sound on' : 'Sound off'}</span>
     </button>
   )
 }

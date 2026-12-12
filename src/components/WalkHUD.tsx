@@ -14,7 +14,7 @@ function RoundButton({ label, onClick, disabled, children }: { label: string; on
       title={label}
       onClick={onClick}
       disabled={disabled}
-      className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-ivory/20 bg-umber/70 text-ivory backdrop-blur-md transition hover:border-gold hover:text-gold-bright disabled:opacity-40"
+      className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-ivory/20 bg-umber/80 text-ivory backdrop-blur-md transition hover:border-gold hover:text-gold-bright disabled:opacity-40"
     >
       <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         {children}
@@ -61,9 +61,9 @@ export default function WalkHUD() {
       </div>
 
       {/* Where you are and the shops, bottom left */}
-      <div className="pointer-events-auto absolute bottom-24 left-3 right-3 sm:bottom-6 sm:left-6 sm:right-auto sm:max-w-[30rem]">
-        <p className="font-display text-2xl leading-tight text-ivory [text-shadow:0_2px_14px_rgba(42,22,11,0.8)] sm:text-3xl">{place}</p>
-        <p className="mt-1 text-[15px] text-ivory/80 [text-shadow:0_1px_8px_rgba(42,22,11,0.9)]">
+      <div className="pointer-events-auto absolute bottom-24 left-3 right-3 rounded-2xl bg-umber/75 px-4 py-3 backdrop-blur-md sm:bottom-6 sm:left-6 sm:right-auto sm:max-w-[30rem]">
+        <p className="font-display text-2xl leading-tight text-ivory [text-shadow:0_2px_14px_var(--color-umber)] sm:text-3xl">{place}</p>
+        <p className="mt-1 text-[15px] text-ivory [text-shadow:0_0_6px_var(--color-umber),0_1px_10px_var(--color-umber)]">
           Drag to look around. Click a shop or the street to walk there.
         </p>
         <div className="mt-3 max-sm:hidden">

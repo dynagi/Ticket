@@ -4,11 +4,57 @@
   --font-display: 'Rozha One', 'Georgia', serif;
   --font-body: 'Mukta', system-ui, sans-serif;
 
-  --color-ivory: #fbebd0;
-  --color-gold: #e7b45a;
-  --color-gold-bright: #f3c872;
-  --color-umber: #2a160b;
-  --color-maroon: #6e1e1a;
+  /* The UI wears the sky: these five flip between night and day (see [data-theme='light']).
+     ivory = text, umber = glass panels, gold = accent. */
+  --color-ivory: #eef4ff;
+  --color-gold: #ffb547;
+  --color-gold-bright: #ffc978;
+  --color-umber: #070d1c;
+}
+
+/* Registered as colours so the whole theme can cross-fade from :root. */
+@property --color-ivory {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #eef4ff;
+}
+@property --color-gold {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ffb547;
+}
+@property --color-gold-bright {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ffc978;
+}
+@property --color-umber {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #070d1c;
+}
+
+:root {
+  color-scheme: dark;
+  --map-ground: #101b35;
+  --map-road: #6f83a8;
+  --map-lane: #46587c;
+  transition:
+    --color-ivory 0.9s ease,
+    --color-gold 0.9s ease,
+    --color-gold-bright 0.9s ease,
+    --color-umber 0.9s ease;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --color-ivory: #10203a;
+  --color-gold: #8a4b00;
+  --color-gold-bright: #7a4200;
+  --color-umber: #f6faff;
+  --map-ground: #c9d8e8;
+  --map-road: #ffffff;
+  --map-lane: #e6eef7;
 }
 
 /* In the base layer so Tailwind utilities (e.g. focus-visible:outline-none) can override it. */

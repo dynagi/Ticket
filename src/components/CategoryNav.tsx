@@ -21,9 +21,9 @@ export default function CategoryNav() {
               onFocus={() => setHovered(c.id)}
               onBlur={leave}
               aria-pressed={selected === c.id}
-              className="flex items-center gap-2 rounded-full border border-ivory/15 bg-umber/55 px-3.5 py-2 text-[15px] text-ivory/90 backdrop-blur-md transition hover:border-gold/60 hover:text-ivory aria-pressed:border-gold"
+              className="flex items-center gap-2 rounded-full border border-ivory/15 bg-umber/80 px-3.5 py-2 text-[15px] text-ivory backdrop-blur-md transition hover:border-gold/60 hover:text-ivory aria-pressed:border-gold"
             >
-              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: c.color }} aria-hidden="true" />
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: c.glow }} aria-hidden="true" />
               {c.name}
             </button>
           </li>

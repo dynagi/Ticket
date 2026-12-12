@@ -22,7 +22,7 @@ const FEATURES = [
 
 export default function FeatureIndicators() {
   return (
-    <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-ivory/70">
+    <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-ivory/85">
       {FEATURES.map((f) => (
         <li key={f.label} className="flex items-center gap-2">
           <svg viewBox="0 0 24 24" className="h-4 w-4 text-gold" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">

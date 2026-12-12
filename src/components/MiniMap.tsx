@@ -44,18 +44,18 @@ export default function MiniMap() {
       aria-hidden="true"
       className="h-full w-full cursor-pointer"
     >
-      <rect x={-WALL} y={-WALL} width={WALL * 2} height={WALL * 2} rx="4" fill="#5a2f18" stroke="#e7b45a" strokeOpacity="0.5" strokeWidth="2.5" />
+      <rect x={-WALL} y={-WALL} width={WALL * 2} height={WALL * 2} rx="4" fill="var(--map-ground)" stroke="var(--color-gold)" strokeOpacity="0.5" strokeWidth="2.5" />
       {/* Ring lanes and main streets */}
-      <rect x={-RING_LANE} y={-RING_LANE} width={RING_LANE * 2} height={RING_LANE * 2} fill="none" stroke="#c48a5a" strokeWidth="4" />
+      <rect x={-RING_LANE} y={-RING_LANE} width={RING_LANE * 2} height={RING_LANE * 2} fill="none" stroke="var(--map-lane)" strokeWidth="4" />
       {(Object.keys(STREETS) as StreetId[]).map((s) => {
         const { dir, length } = STREETS[s]
         return (
-          <line key={s} x1="0" y1="0" x2={dir[0] * length} y2={dir[1] * length} stroke="#f0c896" strokeWidth={STREET_HALF * 2} strokeLinecap="round" />
+          <line key={s} x1="0" y1="0" x2={dir[0] * length} y2={dir[1] * length} stroke="var(--map-road)" strokeWidth={STREET_HALF * 2} strokeLinecap="round" />
         )
       })}
-      <circle r="14" fill="#f0c896" />
-      <circle r="3.5" fill="#4fb6c0" />
-      <rect x="-30" y="-91" width="60" height="13" rx="2" fill="#f6eadb" opacity="0.8" />
+      <circle r="14" fill="var(--map-road)" />
+      <circle r="4" fill="#3EE6D2" stroke="#0d6f66" />
+      <rect x="-30" y="-91" width="60" height="13" rx="2" fill="#d9a441" opacity="0.9" />
       {(Object.keys(STREETS) as StreetId[]).map((s) => {
         const { dir } = STREETS[s]
         const vertical = dir[0] === 0
@@ -65,7 +65,7 @@ export default function MiniMap() {
             x={dir[0] * 66 + (vertical ? 9 : 0)}
             y={dir[1] * 66 + (vertical ? 0 : -8)}
             fontSize="8.5"
-            fill="#fbebd0"
+            fill="var(--color-ivory)"
             fontFamily="Mukta, sans-serif"
             textAnchor={vertical ? 'start' : 'middle'}
           >
@@ -81,8 +81,8 @@ export default function MiniMap() {
             cx={x}
             cy={z}
             r="6.5"
-            fill={c.color}
-            stroke="#fbebd0"
+            fill={c.glow}
+            stroke="var(--color-ivory)"
             strokeWidth="1.8"
             onClick={(e) => {
               e.stopPropagation()
@@ -94,8 +94,8 @@ export default function MiniMap() {
         )
       })}
       <g ref={marker}>
-        <circle r="8" fill="#fbebd0" opacity="0.25" />
-        <path d="M0 -8 L5.5 5 L0 2.5 L-5.5 5 Z" fill="#fbebd0" stroke="#2a160b" strokeWidth="1.2" />
+        <circle r="8" fill="var(--color-ivory)" opacity="0.25" />
+        <path d="M0 -8 L5.5 5 L0 2.5 L-5.5 5 Z" fill="var(--color-ivory)" stroke="var(--color-umber)" strokeWidth="1.2" />
       </g>
     </svg>
   )
