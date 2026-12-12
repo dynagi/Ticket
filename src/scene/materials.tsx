@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
 import { useTexture } from '@react-three/drei'
 import * as THREE from 'three'
+import { createCityMaterials, type CityMaterials } from './cityMaterials'
 
 export interface Materials {
   sandstone: THREE.MeshStandardMaterial
@@ -17,7 +18,13 @@ export interface Materials {
   windowGlow: THREE.MeshBasicMaterial
 }
 
-const MaterialsContext = createContext<Materials | null>(null)
+/** Interior and stonework materials, plus `city` (the day/night ones) and the ramp that drives them. */
+export interface AllMaterials extends Materials {
+  city: CityMaterials
+  updateGlow: (time: number) => void
+}
+
+const MaterialsContext = createContext<AllMaterials | null>(null)
 
 // CC0 textures from Poly Haven (polyhaven.com), 1k JPG.
 const TEXTURES = [
@@ -82,10 +89,14 @@ export function MaterialsProvider({ children }: { children: ReactNode }) {
     [materials],
   )
 
-  return <MaterialsContext.Provider value={materials}>{children}</MaterialsContext.Provider>
+  const city = useMemo(() => createCityMaterials(), [])
+  useEffect(() => () => city.dispose(), [city])
+  const all = useMemo<AllMaterials>(() => ({ ...materials, city: city.city, updateGlow: city.updateGlow }), [materials, city])
+
+  return <MaterialsContext.Provider value={all}>{children}</MaterialsContext.Provider>
 }
 
-export function useMats(): Materials {
+export function useMats(): AllMaterials {
   const m = useContext(MaterialsContext)
   if (!m) throw new Error('useMats must be used inside <MaterialsProvider>')
   return m

@@ -10,7 +10,10 @@ export interface Category {
   name: string
   /** Invented shop / agency name shown on the sign board. */
   shopName: string
+  /** Shop colour used inside the shop. */
   color: string
+  /** Neon colour for the outside of the shop, its label, buttons and map marker. */
+  glow: string
   street: StreetId
   /** Distance from the chowk centre along the street, in metres. */
   along: number
@@ -47,6 +50,7 @@ export const CATEGORIES: Category[] = [
     name: 'Flights',
     shopName: 'Sky Bazaar Travels',
     color: '#4fa3d9',
+    glow: '#4FA8FF',
     street: 'east',
     along: 28,
     side: -1,
@@ -60,6 +64,7 @@ export const CATEGORIES: Category[] = [
     name: 'Trains',
     shopName: 'Rajpath Rail Booking',
     color: '#3fa27e',
+    glow: '#3EE6D2',
     street: 'east',
     along: 56,
     side: 1,
@@ -73,6 +78,7 @@ export const CATEGORIES: Category[] = [
     name: 'Movies',
     shopName: 'Raj Mahal Talkies',
     color: '#d2414b',
+    glow: '#FF5C7A',
     street: 'west',
     along: 28,
     side: 1,
@@ -86,6 +92,7 @@ export const CATEGORIES: Category[] = [
     name: 'Hotels',
     shopName: 'Haveli Stays',
     color: '#d9a441',
+    glow: '#FFB547',
     street: 'north',
     along: 26,
     side: 1,
@@ -99,6 +106,7 @@ export const CATEGORIES: Category[] = [
     name: 'Concerts & Events',
     shopName: 'Mela Live',
     color: '#a464d6',
+    glow: '#B48CFF',
     street: 'west',
     along: 56,
     side: -1,
@@ -112,6 +120,7 @@ export const CATEGORIES: Category[] = [
     name: 'Buses',
     shopName: 'Rajpath Travels',
     color: '#e07a2e',
+    glow: '#FF8A3D',
     street: 'south',
     along: 56,
     side: 1,
