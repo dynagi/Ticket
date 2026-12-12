@@ -27,6 +27,10 @@ export function useBack() {
   return useCallback(() => {
     const parent = parentOf(pathname)
     if ((state as { from?: string } | null)?.from === parent) void navigate(-1)
-    else void navigate(parent, { replace: true })
+    else {
+      // Opened from a link: a show's id starts with its date, so go back to that day.
+      const day = /\/show\/(\d{4}-\d{2}-\d{2})\./.exec(pathname)?.[1]
+      void navigate(day ? `${parent}?date=${day}` : parent, { replace: true })
+    }
   }, [navigate, pathname, state])
 }
