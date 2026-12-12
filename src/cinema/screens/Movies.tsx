@@ -6,7 +6,7 @@ import { useDeviceTier, useReducedMotion } from '../../hooks/useDeviceTier'
 import { useGo } from '../nav'
 import { useMovies } from '../queries'
 import { InCity } from '../ui/InCity'
-import { btn, Chip, FilterPill, Page, runtime, Skeleton } from '../ui/kit'
+import { btn, Chip, FilterPill, longDate, Page, runtime, Skeleton } from '../ui/kit'
 import PosterCarousel from '../ui/PosterCarousel'
 
 const FIRST = ['Hindi', 'English', 'Marathi', 'Telugu', 'Tamil']
@@ -45,7 +45,7 @@ function MovieCard({ movie, to, from }: { movie: Movie; to: string; from: string
                 <span className="sr-only">out of 10</span>
               </>
             ) : (
-              'New'
+              movie.status === 'upcoming' ? longDate(movie.releaseDate) : 'New'
             )}
             {movie.certificate && <span className="ml-auto rounded-md border border-lav-2 bg-lav px-1.5 py-0.5 text-xs font-semibold">{movie.certificate}</span>}
           </span>
@@ -98,7 +98,9 @@ function Listing({ city, movies }: { city: City; movies: Movie[] }) {
       { replace: true, state, preventScrollReset: true },
     )
 
-  const list = movies.filter((m) => (!language || m.languages.includes(language)) && (!format || (m.formats as string[]).includes(format)))
+  const matching = movies.filter((m) => (!language || m.languages.includes(language)) && (!format || (m.formats as string[]).includes(format)))
+  const list = matching.filter((m) => m.status === 'now')
+  const soon = matching.filter((m) => m.status === 'upcoming')
   const at = Math.max(0, list.findIndex((m) => m.id === chosen))
   const movie = list[at]
   const details = (m: Movie) => `/cinema/${city.id}/movie/${m.id}`
@@ -175,6 +177,18 @@ function Listing({ city, movies }: { city: City; movies: Movie[] }) {
                 ))}
               </ul>
             </section>
+            {soon.length > 0 && (
+              <section className="mt-16" aria-labelledby="coming-soon">
+                <h2 id="coming-soon" className="font-sora text-2xl font-bold sm:text-3xl">
+                  Coming soon
+                </h2>
+                <ul className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-6">
+                  {soon.map((m) => (
+                    <MovieCard key={m.id} movie={m} to={details(m)} from={pathname} />
+                  ))}
+                </ul>
+              </section>
+            )}
           </>
         )}
       </Page>

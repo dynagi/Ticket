@@ -5,272 +5,267 @@ import * as THREE from 'three'
 import type { Movie } from '../../data/cinema/types'
 import { cinemaApi } from '../../data/cinema/cinemaApi'
 import type { DeviceTier } from '../../hooks/useDeviceTier'
-import { navigateTo } from '../../app/navigator'
-import { auraStore } from '../../store/useAuraStore'
 import { runClips, usePoster } from '../clips'
+import { BigScreen, flat, makeBeam, makeText, Motes, PosterCard, Ready, tone, useCleanScene, useOwn } from '../world/parts'
+import { makeSolid } from '../world/solid'
+import { acts, stage } from '../world/stage'
 import { lobbyLive } from './lobbyLive'
 
-// The hall, in metres: you stand near z = 0 and look down -z.
-const HALL = { w: 13, h: 6.6, back: -21, front: 9 }
+// The hall, in metres: you stand near z = 0 and look down -z, under a long glass vault.
+const HALL = { r: 8.4, back: -25, front: 10 }
+const LENGTH = HALL.front - HALL.back
+const MID = (HALL.front + HALL.back) / 2
 const EYE = 1.75
 const POSTER: [number, number] = [2.2, 3.3]
 /** How far you can wander. */
-const ROOM = { x: 3, zMin: -9, zMax: 4 }
+const ROOM = { x: 3.4, zMin: -12, zMax: 4 }
 
 const SPOTS = [
-  { x: -4.6, z: -5, y: 2.5 },
-  { x: 4.6, z: -6.4, y: 2.7 },
-  { x: -4.8, z: -10, y: 2.8 },
-  { x: 4.8, z: -11.4, y: 2.5 },
-  { x: -4.5, z: -15, y: 2.6 },
-  { x: 4.5, z: -16.4, y: 2.8 },
+  { x: -4.5, z: -4.6, y: 2.45 },
+  { x: 4.5, z: -6, y: 2.65 },
+  { x: -4.9, z: -9.8, y: 2.8 },
+  { x: 4.9, z: -11.4, y: 2.5 },
+  { x: -4.6, z: -15.2, y: 2.6 },
+  { x: 4.6, z: -16.8, y: 2.8 },
 ]
 
-const basicVertex = /* glsl */ `
+const worldVertex = /* glsl */ `
   varying vec3 vP;
-  varying vec2 vUv;
-  void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`
+  void main() { vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`
 
-/** Polished floor: a purple grid that fades into the distance, with soft light pools. */
+/** Mirror-polished floor: light lines that run away down the hall. Reflections are drawn over it. */
 const floorFragment = /* glsl */ `
   varying vec3 vP;
   uniform float uTime;
-  float lineAt(float v) { float w = fwidth(v); return 1.0 - smoothstep(w * 0.5, w * 1.8, abs(fract(v - 0.5) - 0.5)); }
+  float lineAt(float v) { float w = fwidth(v); return (1.0 - smoothstep(w * 0.5, w * 1.7, abs(fract(v - 0.5) - 0.5))) * smoothstep(0.5, 0.1, w); }
   void main() {
-    float depth = smoothstep(4.0, 24.0, -vP.z + 4.0);
-    vec3 c = mix(vec3(0.955, 0.94, 1.0), vec3(0.985, 0.98, 1.0), depth);
-    float grid = max(lineAt(vP.x), lineAt(vP.z));
-    c = mix(c, vec3(0.43, 0.24, 1.0), grid * 0.5 * (1.0 - depth * 0.85));
-    // A pulse of light running along the hall.
-    float wave = smoothstep(1.4, 0.0, abs(mod(vP.z + uTime * 3.0, 24.0) - 12.0));
-    c = mix(c, vec3(0.42, 0.23, 1.0), grid * wave * 0.5);
-    // Reflection of the ceiling strips and darker edges by the walls.
-    float strip = smoothstep(0.75, 0.0, abs(abs(vP.x) - 2.2));
-    c += strip * 0.035;
-    c -= vec3(0.09, 0.1, 0.03) * smoothstep(4.2, 6.5, abs(vP.x));
+    float depth = smoothstep(2.0, 24.0, -vP.z);
+    vec3 c = mix(vec3(0.83, 0.77, 1.0), vec3(0.965, 0.945, 1.0), depth);
+    // Pools of purple by the walls, a bright carpet of light down the middle.
+    c = mix(c, vec3(0.6, 0.45, 1.0), smoothstep(3.0, 8.0, abs(vP.x)) * 0.6);
+    c = mix(c, vec3(1.0), smoothstep(1.7, 0.0, abs(vP.x)) * 0.45);
+    float wave = smoothstep(2.2, 0.0, abs(mod(vP.z + uTime * 3.4, 26.0) - 13.0));
+    float grid = max(lineAt(vP.x * 0.5), lineAt(vP.z * 0.5));
+    c = mix(c, vec3(0.42, 0.23, 1.0), grid * (0.22 + wave * 0.6) * (1.0 - depth * 0.7));
+    float rail = smoothstep(0.05, 0.02, abs(abs(vP.x) - 2.1));
+    c = mix(c, vec3(1.0, 0.78, 0.24), rail * (0.55 + wave * 0.45));
     gl_FragColor = vec4(pow(c, vec3(2.2)), 1.0);
     #include <colorspace_fragment>
   }`
 
-/** Walls and ceiling: flat colour with gentle shading painted in, so no real lights are needed. */
-const wallFragment = /* glsl */ `
+/** The vault overhead: glass panels that deepen from white at the crown to violet at the floor, with light chasing along it. */
+const vaultFragment = /* glsl */ `
   varying vec3 vP;
-  uniform vec3 uTop;
-  uniform vec3 uBottom;
+  uniform float uTime;
+  uniform vec3 uCrown, uSide, uFoot;
   void main() {
-    float h = clamp(vP.y / 6.6, 0.0, 1.0);
-    vec3 c = mix(uBottom, uTop, smoothstep(0.0, 0.9, h));
-    c = mix(c, vec3(1.0), smoothstep(6.0, 22.0, -vP.z) * 0.55);
-    // Corners.
-    c -= vec3(0.06, 0.07, 0.02) * (smoothstep(0.9, 0.0, vP.y) + smoothstep(5.8, 6.6, vP.y));
-    gl_FragColor = vec4(pow(c, vec3(2.2)), 1.0);
+    float up = clamp(vP.y / 8.4, 0.0, 1.0);
+    vec3 c = mix(uFoot, uSide, smoothstep(0.0, 0.42, up));
+    c = mix(c, uCrown, smoothstep(0.35, 1.0, up));
+    float a = atan(vP.y, vP.x) * 7.0;
+    float seam = 1.0 - smoothstep(0.0, 0.035, abs(fract(a) - 0.5) * fwidth(0.0) + abs(fract(a) - 0.5));
+    c = mix(c, vec3(1.0), seam * 0.55);
+    // Slow aurora behind the glass.
+    float veil = sin(vP.z * 0.35 + uTime * 0.3 + up * 4.0) * sin(vP.z * 0.16 - uTime * 0.2 + a * 0.4);
+    c = mix(c, vec3(1.0, 0.86, 0.93), smoothstep(0.2, 1.0, veil) * 0.35 * smoothstep(0.15, 0.5, up));
+    float chase = smoothstep(1.6, 0.0, abs(mod(-vP.z + 40.0 - uTime * 3.4, 26.0) - 13.0));
+    c += chase * 0.06;
+    c = mix(c, vec3(0.97, 0.955, 1.0), smoothstep(8.0, 28.0, -vP.z) * 0.55);
+    gl_FragColor = vec4(pow(min(c, 1.0), vec3(2.2)), 1.0);
     #include <colorspace_fragment>
   }`
 
-function shader(fragmentShader: string, uniforms: Record<string, THREE.IUniform> = {}) {
-  return new THREE.ShaderMaterial({ vertexShader: basicVertex, fragmentShader, uniforms, side: THREE.DoubleSide })
-}
-/** Screen colour as plain 0–1 numbers; the shaders convert to linear light at the end. */
-function tone(hex: string) {
-  const n = parseInt(hex.slice(1), 16)
-  return new THREE.Vector3((n >> 16) & 255, (n >> 8) & 255, n & 255).divideScalar(255)
-}
-
-/** Back wall sign: white lettering on purple inside a frame of yellow dots. */
-function makeSign() {
-  const canvas = document.createElement('canvas')
-  canvas.width = 1600
-  canvas.height = 420
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.anisotropy = 8
-  const draw = () => {
-    const c = canvas.getContext('2d')!
-    const g = c.createLinearGradient(0, 0, 1600, 420)
-    g.addColorStop(0, '#6c3bff')
-    g.addColorStop(1, '#4b22d6')
-    c.fillStyle = g
-    c.beginPath()
-    c.roundRect(0, 0, 1600, 420, 70)
-    c.fill()
-    c.fillStyle = '#ffc83d'
-    for (let i = 0; i < 40; i++)
-      for (const y of [34, 386]) {
-        c.beginPath()
-        c.arc(76 + (i * 1448) / 39, y, 10, 0, 7)
-        c.fill()
-      }
-    c.textAlign = 'center'
-    c.textBaseline = 'middle'
-    c.fillStyle = '#fff'
-    c.font = '800 150px Sora, system-ui, sans-serif'
-    c.fillText('AURA CINEMAS', 800, 172)
-    c.fillStyle = '#ffc83d'
-    c.font = '700 74px Sora, system-ui, sans-serif'
-    c.fillText('NOW SHOWING', 800, 300)
-    texture.needsUpdate = true
-  }
-  draw()
-  void Promise.all([document.fonts.load('800 64px Sora'), document.fonts.load('700 64px Sora')]).then(draw)
-  return texture
-}
-
-function Hall() {
-  const own = useMemo(() => {
-    const floor = shader(floorFragment, { uTime: { value: 0 } })
-    const wall = shader(wallFragment, { uTop: { value: tone('#ffffff') }, uBottom: { value: tone('#e2d8ff') } })
-    const ceiling = shader(wallFragment, { uTop: { value: tone('#ece6ff') }, uBottom: { value: tone('#ece6ff') } })
-    const signTex = makeSign()
-    return {
-      floor,
-      wall,
-      ceiling,
-      signTex,
-      sign: new THREE.MeshBasicMaterial({ map: signTex, transparent: true, toneMapped: false }),
-      light: new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }),
-      purple: new THREE.MeshBasicMaterial({ color: '#6c3bff', toneMapped: false }),
-      rib: new THREE.MeshBasicMaterial({ color: '#d5c8ff', toneMapped: false }),
-      sun: new THREE.MeshBasicMaterial({ color: '#ffc83d', toneMapped: false }),
-    }
-  }, [])
-  useEffect(() => () => Object.values(own).forEach((o) => o.dispose()), [own])
-  useFrame(({ clock }) => {
-    own.floor.uniforms.uTime.value = clock.elapsedTime
+function Hall({ still }: { still: boolean }) {
+  const own = useOwn(() => ({
+    floor: new THREE.ShaderMaterial({ vertexShader: worldVertex, fragmentShader: floorFragment, depthWrite: false, uniforms: { uTime: { value: 0 } } }),
+    vault: new THREE.ShaderMaterial({
+      vertexShader: worldVertex,
+      fragmentShader: vaultFragment,
+      side: THREE.BackSide,
+      uniforms: { uTime: { value: 0 }, uCrown: { value: tone('#f7f3ff') }, uSide: { value: tone('#c9b6ff') }, uFoot: { value: tone('#7a4dff') } },
+    }),
+    end: makeSolid('#b79dff', '#ffffff', { tall: 8 }),
+    rib: makeSolid('#8d63ff', '#ffffff', { tall: 7 }),
+    white: flat('#ffffff'),
+    gold: flat('#ffc83d'),
+    purple: flat('#6c3bff'),
+    beam: makeBeam('#ffffff', 0.16),
+    sign: makeText(1600, 250, (c) => {
+      const g = c.createLinearGradient(0, 0, 1600, 0)
+      g.addColorStop(0, '#6c3bff')
+      g.addColorStop(1, '#4b22d6')
+      c.fillStyle = g
+      c.beginPath()
+      c.roundRect(4, 4, 1592, 242, 121)
+      c.fill()
+      c.fillStyle = '#fff'
+      c.font = '800 128px Sora, system-ui, sans-serif'
+      c.fillText('AURA CINEMAS', 625, 132, 1120)
+      c.fillStyle = '#ffc83d'
+      c.font = '700 50px Sora, system-ui, sans-serif'
+      c.fillText('Now showing', 1385, 134, 330)
+    }),
+  }))
+  const rings = useRef<THREE.Group>(null)
+  useFrame(({ clock }, dt) => {
+    const t = still ? 0 : clock.elapsedTime
+    own.floor.uniforms.uTime.value = t
+    own.vault.uniforms.uTime.value = t
+    if (!still)
+      rings.current?.children.forEach((r, i) => {
+        r.rotation.z += dt * (i % 2 ? -0.25 : 0.2)
+        r.position.y = 5.9 + Math.sin(t * 0.5 + i * 1.9) * 0.16
+      })
   })
-
-  const length = HALL.front - HALL.back
-  const mid = (HALL.front + HALL.back) / 2
   return (
     <group>
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0, mid]} material={own.floor}>
-        <planeGeometry args={[HALL.w, length]} />
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0, MID]} material={own.floor} renderOrder={-10}>
+        <planeGeometry args={[HALL.r * 2, LENGTH]} />
       </mesh>
-      <mesh rotation-x={Math.PI / 2} position={[0, HALL.h, mid]} material={own.ceiling}>
-        <planeGeometry args={[HALL.w, length]} />
+      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, MID]} material={own.vault}>
+        <cylinderGeometry args={[HALL.r, HALL.r, LENGTH, 64, 1, true, Math.PI / 2, Math.PI]} />
       </mesh>
-      {[-1, 1].map((s) => (
-        <mesh key={s} rotation-y={(-s * Math.PI) / 2} position={[(s * HALL.w) / 2, HALL.h / 2, mid]} material={own.wall}>
-          <planeGeometry args={[length, HALL.h]} />
-        </mesh>
-      ))}
       {[HALL.back, HALL.front].map((z) => (
-        <mesh key={z} position={[0, HALL.h / 2, z]} material={own.wall}>
-          <planeGeometry args={[HALL.w, HALL.h]} />
+        <mesh key={z} position={[0, 0, z]} rotation-y={z > 0 ? Math.PI : 0} material={own.end}>
+          <circleGeometry args={[HALL.r, 48, 0, Math.PI]} />
         </mesh>
       ))}
-
-      {/* Ceiling light strips */}
-      {[-2.2, 2.2].map((x) => (
-        <mesh key={x} position={[x, HALL.h - 0.05, mid]} material={own.light}>
-          <boxGeometry args={[0.35, 0.06, length]} />
-        </mesh>
-      ))}
-      {/* Slim ribs and skirting lines give the walls depth */}
-      {[-1, 1].flatMap((s) =>
-        [5, 0, -5, -10, -15, -20].map((z) => (
-          <mesh key={`${s}${z}`} position={[s * (HALL.w / 2 - 0.08), HALL.h / 2, z + 1.4]} material={own.rib}>
-            <boxGeometry args={[0.16, HALL.h, 0.28]} />
+      {/* Arched ribs with a thread of gold */}
+      {[6, 1.4, -3.2, -7.8, -12.4, -17, -21.6].map((z) => (
+        <group key={z} position-z={z}>
+          <mesh material={own.rib}>
+            <torusGeometry args={[HALL.r - 0.1, 0.24, 10, 60, Math.PI]} />
           </mesh>
-        )),
-      )}
+          <mesh position-z={0.2} material={own.gold}>
+            <torusGeometry args={[HALL.r - 0.3, 0.025, 6, 60, Math.PI]} />
+          </mesh>
+        </group>
+      ))}
       {[-1, 1].map((s) => (
-        <mesh key={s} position={[s * (HALL.w / 2 - 0.05), 0.1, mid]} material={own.purple}>
-          <boxGeometry args={[0.06, 0.05, length]} />
+        <mesh key={s} position={[s * (HALL.r - 0.35), 0.1, MID]} material={own.purple}>
+          <boxGeometry args={[0.1, 0.16, LENGTH]} />
         </mesh>
       ))}
-
-      {/* Sign and a small stage under it */}
-      <mesh position={[0, 4.1, HALL.back + 0.12]} material={own.sign}>
-        <planeGeometry args={[8.4, 2.2]} />
-      </mesh>
-      <mesh position={[0, 0.14, HALL.back + 1.4]} material={own.rib}>
-        <cylinderGeometry args={[3.4, 3.6, 0.28, 48]} />
-      </mesh>
-      <mesh position={[0, 0.29, HALL.back + 1.4]} rotation-x={Math.PI / 2} material={own.sun}>
-        <torusGeometry args={[3.3, 0.035, 8, 72]} />
+      {/* Rings of light hanging from the crown */}
+      <group ref={rings}>
+        {[-2, -7.6, -13.2, -18.8].map((z, i) => (
+          <group key={z} position={[0, 5.9, z]} rotation={[Math.PI / 2 + (i % 2 ? 0.1 : -0.1), 0.06, 0]}>
+            <mesh material={own.white}>
+              <torusGeometry args={[1.7, 0.055, 10, 80]} />
+            </mesh>
+            <mesh material={own.gold}>
+              <torusGeometry args={[2.05, 0.025, 8, 80, Math.PI * 1.35]} />
+            </mesh>
+          </group>
+        ))}
+      </group>
+      {SPOTS.map((p) => (
+        <mesh key={p.z} position={[p.x, 3.4, p.z + 0.2]} material={own.beam}>
+          <cylinderGeometry args={[0.35, 1.9, 6.8, 32, 1, true]} />
+        </mesh>
+      ))}
+      <mesh position={[0, 6.15, HALL.back + 0.9]}>
+        <planeGeometry args={[7.4, 1.156]} />
+        <meshBasicMaterial map={own.sign} transparent toneMapped={false} />
       </mesh>
     </group>
   )
 }
 
-const shadowTexture = (() => {
-  let t: THREE.Texture | null = null
-  return () => {
-    if (t) return t
-    const c = document.createElement('canvas')
-    c.width = c.height = 64
-    const x = c.getContext('2d')!
-    const g = x.createRadialGradient(32, 32, 0, 32, 32, 32)
-    g.addColorStop(0, 'rgba(60,30,150,0.5)')
-    g.addColorStop(1, 'rgba(60,30,150,0)')
-    x.fillStyle = g
-    x.fillRect(0, 0, 64, 64)
-    t = new THREE.CanvasTexture(c)
-    return t
-  }
-})()
+/** The great screen at the end of the hall, changing film every few seconds. */
+function Finale({ movies, still }: { movies: Movie[]; still: boolean }) {
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    if (still) return
+    const t = window.setInterval(() => setN((i) => i + 1), 6000)
+    return () => window.clearInterval(t)
+  }, [still])
+  return <BigScreen url={movies[n % movies.length].backdropUrl} size={[9.2, 4.6]} bend={0.7} melt={0.03} position={[0, 3, HALL.back + 0.5]} still={still} />
+}
+
+/** A thin glass panel hanging above the walkway with a film's artwork glowing in it. */
+function Hologram({ movie, at, still, frame }: { movie: Movie; at: { x: number; y: number; z: number }; still: boolean; frame: THREE.Material }) {
+  const g = useRef<THREE.Group>(null)
+  useFrame(({ clock }) => {
+    if (!g.current || still) return
+    g.current.position.y = at.y + Math.sin(clock.elapsedTime * 0.6 + at.z) * 0.12
+    g.current.rotation.z = Math.sin(clock.elapsedTime * 0.4 + at.z) * 0.02
+  })
+  return (
+    <group ref={g} position={[at.x, at.y, at.z]} rotation-y={-Math.sign(at.x) * 0.62} rotation-x={0.14}>
+      <BigScreen url={movie.backdropUrl} size={[3, 1.6]} bend={0.25} melt={0.05} still={still} />
+      {[-0.86, 0.86].map((y) => (
+        <mesh key={y} position-y={y} material={frame}>
+          <boxGeometry args={[2.7, 0.03, 0.03]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+/** Opens beside a poster you point at: its artwork in widescreen, its name and what happens next. */
+function Preview({ movie, side, still }: { movie: Movie; side: number; still: boolean }) {
+  const title = useMemo(
+    () =>
+      makeText(1024, 210, (c) => {
+        c.fillStyle = 'rgba(21,26,61,0.94)'
+        c.beginPath()
+        c.roundRect(4, 4, 1016, 202, 46)
+        c.fill()
+        c.fillStyle = '#fff'
+        c.font = '800 66px Sora, system-ui, sans-serif'
+        c.fillText(movie.title, 512, 76, 940)
+        c.fillStyle = '#ffc83d'
+        c.font = '600 40px Sora, system-ui, sans-serif'
+        c.fillText(`${movie.votes ? `${movie.rating.toFixed(1)}/10, ` : ''}${movie.genres.slice(0, 2).join(', ')}. Click to book`, 512, 150, 940)
+      }),
+    [movie],
+  )
+  useEffect(() => () => title.dispose(), [title])
+  const rim = useOwn(() => ({ m: flat('#ffc83d') }))
+  return (
+    <group position={[side * 2.85, 0.35, 0.5]} rotation-y={-side * 0.22}>
+      <BigScreen url={movie.backdropUrl} size={[3.1, 1.75]} melt={0.012} still={still} order={6} />
+      <mesh position-y={-0.93} material={rim.m}>
+        <boxGeometry args={[2.9, 0.035, 0.03]} />
+      </mesh>
+      <mesh position={[0, -1.36, 0.02]} renderOrder={7}>
+        <planeGeometry args={[3.1, 0.636]} />
+        <meshBasicMaterial map={title} transparent toneMapped={false} />
+      </mesh>
+    </group>
+  )
+}
 
 function Poster({ movie, index, tier, still }: { movie: Movie; index: number; tier: DeviceTier; still: boolean }) {
   const spot = SPOTS[index]
   const touch = tier !== 'desktop'
   const [hot, setHot] = useState(false)
-  // On phones and tablets a clip is only loaded once its poster has been tapped.
-  const [touched, setTouched] = useState(false)
-  const poster = usePoster(movie, POSTER, !still && (!touch || touched))
-  const group = useRef<THREE.Group>(null)
-  const forward = useRef(0)
   const face = Math.atan2(-spot.x * 0.8, 6)
-
-  useFrame(({ clock, camera }, dt) => {
-    const g = group.current
-    if (!g) return
-    const t = clock.elapsedTime
-    forward.current += ((hot ? 1 : 0) - forward.current) * Math.min(1, dt * 6)
-    const f = forward.current
-    g.position.set(
-      spot.x + Math.sin(face) * f * 0.9,
-      spot.y + (still ? 0 : Math.sin(t * 0.9 + index * 1.7) * 0.14),
-      spot.z + Math.cos(face) * f * 0.9,
-    )
-    const u = poster.material.uniforms
-    u.uTime.value = still ? 0 : t
-    u.uGlow.value = f
-    if (poster.clip) {
-      const ahead = camera.position.z - spot.z
-      poster.clip.rank = touch ? (hot ? 0 : Infinity) : hot ? 0 : ahead > 0 ? ahead : Infinity
-    }
-  })
-
+  const camera = useThree((s) => s.camera)
   return (
-    <>
-      <group ref={group} rotation-y={face}>
-        <mesh
-          material={poster.material}
-          onPointerOver={(e) => {
-            e.stopPropagation()
-            setHot(true)
-            document.body.style.cursor = 'pointer'
-          }}
-          onPointerOut={() => {
-            setHot(false)
-            document.body.style.cursor = ''
-          }}
-          onClick={(e) => {
-            if (e.delta > 6) return
-            if (touch) {
-              setTouched(true)
-              setHot((h) => !h)
-            } else navigateTo('/cinema/city')
-          }}
-        >
-          <planeGeometry args={POSTER} />
-        </mesh>
-      </group>
-      <mesh position={[spot.x, 0.02, spot.z]} rotation-x={-Math.PI / 2}>
-        <planeGeometry args={[3.4, 1.5]} />
-        <meshBasicMaterial map={shadowTexture()} transparent depthWrite={false} toneMapped={false} />
-      </mesh>
-    </>
+    <PosterCard
+      film={movie}
+      size={POSTER}
+      video={!still && !touch}
+      still={still}
+      rank={() => (camera.position.z - spot.z > 0 ? camera.position.z - spot.z : Infinity)}
+      onHover={setHot}
+      onPick={() => {
+        // A finger has no hover: the first tap opens the preview, the next one goes in.
+        if (touch && !hot) setHot(true)
+        else acts.pick(movie.id)
+      }}
+      pose={(t, hover, out) => {
+        out.x = spot.x + Math.sin(face) * hover * 0.9
+        out.y = spot.y + Math.sin(t * 0.9 + index * 1.7) * 0.14
+        out.z = spot.z + Math.cos(face) * hover * 0.9
+        out.turn = face + Math.sin(t * 0.5 + index * 2.1) * 0.12 * (1 - hover)
+        out.tilt = Math.sin(t * 0.43 + index) * 0.03 * (1 - hover)
+      }}
+    >
+      {hot && <Preview movie={movie} side={spot.x < 0 ? 1 : -1} still={still} />}
+    </PosterCard>
   )
 }
 
@@ -336,7 +331,8 @@ function LobbyCamera({ reducedMotion }: { reducedMotion: boolean }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const gl = useThree((s) => s.gl)
   const size = useThree((s) => s.size)
-  const rig = useRef({ x: 0, z: lobbyLive.introDone || reducedMotion ? 1.5 : 7.5, yaw: 0, pitch: 0.05, vx: 0, vz: 0, free: false })
+  const rig = useRef({ x: 0, z: lobbyLive.introDone || reducedMotion ? 1.5 : 7.5, yaw: 0, pitch: 0.05, vx: 0, vz: 0, free: false, push: 0 })
+  const idle = useRef(0)
   const keys = useRef(new Set<string>())
 
   useLayoutEffect(() => {
@@ -379,7 +375,10 @@ function LobbyCamera({ reducedMotion }: { reducedMotion: boolean }) {
     const el = gl.domElement
     el.style.touchAction = 'none'
     let held: { x: number; y: number } | null = null
-    const down = (e: PointerEvent) => (held = { x: e.clientX, y: e.clientY })
+    const down = (e: PointerEvent) => {
+      held = { x: e.clientX, y: e.clientY }
+      idle.current = 0
+    }
     const move = (e: PointerEvent) => {
       if (!held) return
       const k = e.pointerType === 'touch' ? 1.5 : 1
@@ -387,6 +386,7 @@ function LobbyCamera({ reducedMotion }: { reducedMotion: boolean }) {
       r.yaw += (e.clientX - held.x) * 0.004 * k
       r.pitch = THREE.MathUtils.clamp(r.pitch + (e.clientY - held.y) * 0.003 * k, -0.6, 0.6)
       held = { x: e.clientX, y: e.clientY }
+      idle.current = 0
     }
     const up = () => (held = null)
     const onKey = (e: KeyboardEvent) => {
@@ -395,6 +395,7 @@ function LobbyCamera({ reducedMotion }: { reducedMotion: boolean }) {
       if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector('dialog[open]')) return
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
         keys.current.add(key)
+        idle.current = 0
         e.preventDefault()
       }
     }
@@ -434,56 +435,56 @@ function LobbyCamera({ reducedMotion }: { reducedMotion: boolean }) {
       r.z = THREE.MathUtils.clamp(r.z + r.vz * dt, ROOM.zMin, ROOM.zMax)
     }
     const t = reducedMotion ? 0 : clock.elapsedTime
-    camera.position.set(r.x, EYE + Math.sin(t * 0.8) * 0.02, r.z)
+    // Left alone for a while, the camera strolls through the gallery by itself.
+    if (r.free && !reducedMotion && !document.querySelector('dialog[open]')) {
+      idle.current += dt
+      const calm = THREE.MathUtils.smoothstep(idle.current, 5, 8)
+      if (calm > 0) {
+        const phase = (idle.current - 5) * 0.13
+        r.z += (1.5 - 3.2 * (1 - Math.cos(phase)) - r.z) * dt * 0.5 * calm
+        r.x += (Math.sin(phase * 1.4) * 0.9 - r.x) * dt * 0.5 * calm
+        r.yaw += (Math.sin(phase * 1.9) * 0.2 - r.yaw) * dt * 0.4 * calm
+        r.pitch += (0.06 - r.pitch) * dt * 0.4 * calm
+      }
+    }
+    // Leaving: hurry down the hall towards the light.
+    r.push += ((stage.get().leaving && !reducedMotion ? 1 : 0) - r.push) * Math.min(1, dt * 3)
+    camera.position.set(r.x * (1 - r.push), EYE + Math.sin(t * 0.8) * 0.02 + r.push * 0.6, r.z - r.push * 7)
     camera.rotation.set(r.pitch + Math.sin(t * 0.35) * 0.006, r.yaw + Math.sin(t * 0.27) * 0.012, 0, 'YXZ')
     runClips(clock.elapsedTime)
   }, -10)
   return null
 }
 
-/** Lifts the bright curtain once the first frames of the lobby have been drawn. */
-function Ready() {
-  useEffect(() => {
-    let raf = requestAnimationFrame(() => {
-      raf = requestAnimationFrame(() => auraStore.set({ curtain: false }))
-    })
-    return () => cancelAnimationFrame(raf)
-  }, [])
-  return null
-}
-
 export default function LobbyWorld({ tier, reducedMotion }: { tier: DeviceTier; reducedMotion: boolean }) {
-  const scene = useThree((s) => s.scene)
   const [movies, setMovies] = useState<Movie[]>([])
+  const own = useOwn(() => ({ line: flat('#ffffff') }))
+  useCleanScene('#eee7ff')
 
   useEffect(() => {
     let on = true
-    void cinemaApi.movies().then((m) => on && setMovies(m))
+    void cinemaApi.movies().then((m) => on && setMovies(m.filter((x) => x.status === 'now')))
     return () => {
       on = false
     }
   }, [])
 
-  // The city's haze and reflections don't belong in here; hand them back on the way out.
-  useLayoutEffect(() => {
-    const { fog, background, environment } = scene
-    scene.fog = null
-    scene.environment = null
-    scene.background = new THREE.Color('#f4f0ff')
-    return () => {
-      Object.assign(scene, { fog, background, environment })
-    }
-  }, [scene])
-
+  const desktop = tier === 'desktop'
+  const others = movies.slice(SPOTS.length, SPOTS.length + (desktop ? 4 : 2))
   return (
     <>
       <LobbyCamera reducedMotion={reducedMotion} />
-      <Hall />
+      <Hall still={reducedMotion} />
+      <Motes count={desktop ? 130 : 45} spread={[13, 7, 34]} color="#ffffff" still={reducedMotion} />
       {movies.length > 0 && (
         <Suspense fallback={null}>
           {movies.slice(0, SPOTS.length).map((m, i) => (
             <Poster key={m.id} movie={m} index={i} tier={tier} still={reducedMotion} />
           ))}
+          {others.map((m, i) => (
+            <Hologram key={m.id} movie={m} at={{ x: i % 2 ? 4.1 : -4.1, y: 5.25, z: -7.6 - i * 2.9 }} still={reducedMotion} frame={own.line} />
+          ))}
+          <Finale movies={movies.slice(0, 8)} still={reducedMotion} />
           {!reducedMotion && <FlyingPoster movies={movies.slice(0, 8)} />}
           <Ready />
         </Suspense>

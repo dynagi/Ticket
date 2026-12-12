@@ -15,7 +15,9 @@ function allMovies(): Promise<Movie[]> {
   films ??= (async () => {
     const load = synced['./generated/tmdb.json']
     const real = load ? (await load()).default : []
-    return real.length ? real : INVENTED_FILMS
+    // `status` is worked out again, since films come out after the last download.
+    const today = isoDate(new Date())
+    return real.length ? real.map((m) => ({ ...m, status: m.releaseDate > today ? 'upcoming' : 'now' })) : INVENTED_FILMS
   })()
   return films
 }

@@ -9,12 +9,18 @@ import LoadingScreen from './components/LoadingScreen'
 import WalkHUD from './components/WalkHUD'
 import TimeDebug from './components/TimeDebug'
 import { useDeviceTier, useReducedMotion } from './hooks/useDeviceTier'
+import { useStage } from './cinema/world/stage'
+import { stageOf } from './cinema/world/stageOf'
+import { readSaved } from './cinema/saved'
 import { auraStore, useAura } from './store/useAuraStore'
 import { startDayNight, TIME_DEBUG, useDayNight, useTheme, type DayPhase } from './store/useDayNight'
 
 // three.js and the scene load as a separate chunk behind the loading screen.
 const MarketplaceScene = lazy(() => import('./scene/MarketplaceScene'))
 const CinemaApp = lazy(() => import('./cinema/CinemaApp'))
+
+// Known before the first render, so the simple view never loads the 3D engine.
+auraStore.set({ simple: readSaved('simple', false) })
 
 function detectWebGL() {
   try {
@@ -95,8 +101,12 @@ export default function App() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const inCinema = pathname.startsWith('/cinema')
-  // One canvas draws the city and the cinema lobby; the other cinema screens are plain pages.
-  const view = !inCinema ? 'city' : pathname.replace(/\/$/, '') === '/cinema' ? 'lobby' : 'off'
+  const simple = useAura((s) => s.simple)
+  const covered = useStage((s) => s.covered)
+  const kind = stageOf(pathname)
+  // One canvas draws the city, the lobby and the world behind each booking step.
+  // It rests in the simple view, and while page content covers it.
+  const view = !inCinema ? 'city' : simple ? 'off' : pathname.replace(/\/$/, '') === '/cinema' ? 'lobby' : kind && !covered ? 'stage' : 'off'
   // Not created until a 3D screen is opened, then kept so going back is instant.
   const [needs3D, setNeeds3D] = useState(view !== 'off')
   if (view !== 'off' && !needs3D) setNeeds3D(true)
@@ -122,9 +132,9 @@ export default function App() {
   return (
     <>
       {webgl && needs3D && (
-        <div className={`fixed inset-0 ${view === 'lobby' ? 'bg-lav' : 'bg-umber'} ${view === 'off' ? 'invisible' : ''}`}>
+        <div className={`fixed inset-0 ${inCinema ? 'bg-lav' : 'bg-umber'} ${view === 'off' ? 'invisible' : ''}`}>
           <Suspense fallback={null}>
-            <MarketplaceScene tier={tier} reducedMotion={reducedMotion} view={view} />
+            <MarketplaceScene tier={tier} reducedMotion={reducedMotion} view={view} stage={inCinema && !simple ? kind : null} cityId={pathname.split('/')[2] ?? ''} />
           </Suspense>
         </div>
       )}

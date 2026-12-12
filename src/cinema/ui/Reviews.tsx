@@ -37,6 +37,16 @@ function RateDialog({ movie, mine, onSave, onClose }: { movie: Movie; mine: numb
   )
 }
 
+/** A score out of 10 drawn as five stars. The number next to the name says the same in words. */
+const Stars = ({ score }: { score: number }) => (
+  <span aria-hidden="true" className="relative mt-2.5 block w-fit">
+    <span className="flex gap-0.5 text-lav-2">{[0, 1, 2, 3, 4].map((i) => <Star key={i} className="h-4 w-4 fill-current" />)}</span>
+    <span className="absolute inset-y-0 left-0 flex gap-0.5 overflow-hidden text-sun" style={{ width: `${score * 10}%` }}>
+      {[0, 1, 2, 3, 4].map((i) => <Star key={i} className="h-4 w-4 shrink-0 fill-current" />)}
+    </span>
+  </span>
+)
+
 /** Score, star split, hashtags and reviews. Parts the source doesn't report are left out. */
 export default function Reviews({ movie }: { movie: Movie }) {
   const [mine, setMine] = useSaved<number | null>(`rating-${movie.id}`, null)
@@ -49,6 +59,7 @@ export default function Reviews({ movie }: { movie: Movie }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="reviews" className="font-sora text-2xl font-bold sm:text-3xl">
           Reviews
+          {movie.source === 'aura' && <span className="ml-3 rounded-full bg-sun px-3 py-1 align-middle font-inter text-sm font-semibold">Sample reviews</span>}
         </h2>
         <button type="button" onClick={() => setRating(true)} className={btn.light}>
           <Star className={`h-[18px] w-[18px] ${mine ? 'fill-sun text-sun' : 'text-grape'}`} aria-hidden="true" />
@@ -119,7 +130,8 @@ export default function Reviews({ movie }: { movie: Movie }) {
                       </p>
                     )}
                   </div>
-                  <p className="mt-3 leading-relaxed">{r.text}</p>
+                  {r.score !== null && <Stars score={r.score} />}
+                  <p className="mt-2.5 leading-relaxed">{r.text}</p>
                   {r.helpful !== null && (
                     <p className="mt-auto flex items-center gap-2 pt-4 text-sm text-muted">
                       <ThumbsUp className="h-4 w-4" aria-hidden="true" />

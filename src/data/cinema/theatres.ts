@@ -47,6 +47,7 @@ function build(city: City): Theatre[] {
         lat,
         lng,
         distanceKm: distanceKm(city.lat, city.lng, lat, lng),
+        rating: Math.round((3.6 + rand() * 1.2) * 10) / 10,
         amenities: amenities.length ? amenities : [pick(rand, AMENITIES)],
         formats,
         cancellable: rand() > 0.3,

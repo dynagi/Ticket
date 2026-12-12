@@ -15,7 +15,7 @@ export default function CinemaCard() {
   const near = useAura((s) => s.nearCinema)
   const show = useAura((s) => s.nearCinema && s.phase === 'idle' && s.mode === 'walk')
   const [films, setFilms] = useState(0)
-  useEffect(() => void cinemaApi.movies().then((m) => setFilms(m.length)), [])
+  useEffect(() => void cinemaApi.movies().then((m) => setFilms(m.filter((x) => x.status === 'now').length)), [])
   const door = useRef(new THREE.Vector3(...shopLocalToWorld(getCategory('movies'), [0, 1.7, FLAGSHIP.front + 2])))
 
   useFrame(({ camera }) => {

@@ -1,8 +1,9 @@
-import { ArrowLeft, Check } from 'lucide-react'
+import { ArrowLeft, Box, Check, LayoutList, Store } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import AuraMark from '../../components/AuraMark'
-import { leaveForOverview } from '../../store/useAuraStore'
+import { auraStore, leaveForOverview, useAura } from '../../store/useAuraStore'
 import { useBack } from '../nav'
+import { writeSaved } from '../saved'
 
 const STEPS = ['Cinema', 'City', 'Movie', 'Theatre', 'Seats', 'Pay']
 
@@ -14,14 +15,23 @@ function currentStep(pathname: string) {
   return 0
 }
 
+const tool =
+  'flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full border border-lav-2 bg-white px-3 text-[15px] font-medium text-navy transition hover:border-grape hover:text-grape-dark'
+
 /** Back, logo and how far through booking you are. On every cinema screen. */
 export default function TopBar({ overlay = false }: { overlay?: boolean }) {
   const { pathname } = useLocation()
   const back = useBack()
   const at = currentStep(pathname)
+  const has3D = useAura((s) => s.has3D)
+  const simple = useAura((s) => s.simple)
+  const setSimple = (on: boolean) => {
+    auraStore.set({ simple: on, curtain: false })
+    writeSaved('simple', on)
+  }
 
   return (
-    <header className={`${overlay ? 'absolute inset-x-0 top-0 *:*:pointer-events-auto' : 'sticky top-0 border-b border-lav-2 bg-white/90 backdrop-blur-md'} z-30`}>
+    <header className={`${overlay ? 'absolute inset-x-0 top-0 *:*:pointer-events-auto' : 'pointer-events-auto sticky top-0 border-b border-lav-2 bg-white/90 backdrop-blur-md'} z-30`}>
       <div className="mx-auto flex max-w-[84rem] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
         <button
           type="button"
@@ -31,14 +41,25 @@ export default function TopBar({ overlay = false }: { overlay?: boolean }) {
           <ArrowLeft className="h-[18px] w-[18px]" aria-hidden="true" />
           Back
         </button>
-        <Link to="/" onClick={leaveForOverview} aria-label="AURA home" className="flex h-11 shrink-0 items-center gap-2 rounded-full px-1 text-navy">
+        <Link to="/" onClick={leaveForOverview} aria-label="AURA home" className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-white/90 px-3 text-navy max-sm:hidden">
           <AuraMark className="h-8 w-8 text-grape" />
           <span className="font-sora text-xl font-extrabold tracking-wide max-sm:sr-only">AURA</span>
         </Link>
 
+        <Link to="/" aria-label="Back to mall" className={`${tool} max-sm:px-0`}>
+          <Store className="h-[18px] w-[18px] text-grape" aria-hidden="true" />
+          <span className="max-xl:sr-only">Back to mall</span>
+        </Link>
+        {has3D && (
+          <button type="button" onClick={() => setSimple(!simple)} aria-label={simple ? 'Switch to 3D view' : 'Switch to simple view'} className={`${tool} max-sm:px-0`}>
+            {simple ? <Box className="h-[18px] w-[18px] text-grape" aria-hidden="true" /> : <LayoutList className="h-[18px] w-[18px] text-grape" aria-hidden="true" />}
+            <span className="max-xl:sr-only">{simple ? '3D view' : 'Simple view'}</span>
+          </button>
+        )}
+
         <nav aria-label="Booking progress" className="ml-auto">
-          <p className="rounded-full bg-sun px-4 py-2 text-sm font-semibold text-navy lg:hidden">
-            Step {at + 1} of {STEPS.length}: {STEPS[at]}
+          <p className="whitespace-nowrap rounded-full bg-sun px-3 py-2 text-sm font-semibold text-navy sm:px-4 lg:hidden">
+            <span className="max-sm:sr-only">Step </span>{at + 1} of {STEPS.length}<span className="max-sm:sr-only">: {STEPS[at]}</span>
           </p>
           <ol className="hidden items-center gap-1.5 lg:flex">
             {STEPS.map((label, i) => {

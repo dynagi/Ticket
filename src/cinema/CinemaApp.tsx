@@ -5,30 +5,59 @@ import '@fontsource/inter/latin-400.css'
 import '@fontsource/inter/latin-500.css'
 import '@fontsource/inter/latin-600.css'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { auraStore, waitAtCinemaDoor } from '../store/useAuraStore'
-import { useBack } from './nav'
+import { use3D, useBack } from './nav'
 import { SCREENS } from './screens'
 import Footer from './ui/Footer'
 import TopBar from './ui/TopBar'
+import { stage, useStage } from './world/stage'
+import { stageOf } from './world/stageOf'
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })
+
+/** Shown over the plain background until the 3D scene has drawn, if that takes a moment. */
+function SceneLoading() {
+  const ready = useStage((s) => s.ready)
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (ready) return setSlow(false)
+    const t = window.setTimeout(() => setSlow(true), 700)
+    return () => window.clearTimeout(t)
+  }, [ready])
+  return (
+    <p role="status" className="pointer-events-none fixed inset-x-0 top-[42%] z-20 flex justify-center">
+      {slow && !ready && (
+        <span className="flex items-center gap-3 rounded-full border border-lav-2 bg-white px-5 py-3 font-semibold text-navy shadow-soft">
+          <span aria-hidden="true" className="h-5 w-5 animate-spin rounded-full border-[3px] border-lav-2 border-t-grape" />
+          Setting up the scene
+        </span>
+      )}
+    </p>
+  )
+}
 
 /** Everything under /cinema. The 3D lobby itself is drawn by the shared canvas behind this. */
 export default function CinemaApp() {
   const { pathname } = useLocation()
   const inLobby = pathname.replace(/\/$/, '') === '/cinema'
+  const threeD = use3D()
+  const kind = threeD ? stageOf(pathname) : null
+  // Screens that float over the 3D picture and fill the window exactly.
+  const floating = inLobby || kind === 'city' || kind === 'movies' || kind === 'theatres'
   const back = useBack()
   const latestBack = useRef(back)
   latestBack.current = back
   const root = useRef<HTMLDivElement>(null)
 
   useEffect(waitAtCinemaDoor, [])
-  // The lobby lifts the curtain itself, once its 3D is ready.
+  // The lobby and the 3D worlds lift the curtain themselves, once they are ready.
   useEffect(() => {
-    if (!inLobby) auraStore.set({ curtain: false })
-  }, [inLobby])
+    if (inLobby || kind) return
+    auraStore.set({ curtain: false })
+    stage.set({ leaving: false })
+  }, [inLobby, kind])
 
   // Esc goes one step back, unless a pop-up or a field used it first.
   useEffect(() => {
@@ -51,9 +80,10 @@ export default function CinemaApp() {
       <div
         ref={root}
         tabIndex={-1}
-        className={`cinema font-inter text-navy outline-none focus-visible:outline-none ${inLobby ? 'pointer-events-none fixed inset-0 z-10' : 'flex min-h-dvh flex-col bg-white [&>footer]:mt-auto'}`}
+        className={`cinema font-inter text-navy outline-none focus-visible:outline-none ${floating ? 'pointer-events-none fixed inset-0 z-10' : kind ? 'pointer-events-none relative z-10 [&>footer]:pointer-events-auto' : 'relative z-10 flex min-h-dvh flex-col bg-white [&>footer]:mt-auto'}`}
       >
-        <TopBar overlay={inLobby} />
+        {(kind || (inLobby && threeD)) && <SceneLoading />}
+        <TopBar overlay={floating} />
         <Routes>
           <Route path="/cinema">
             <Route index element={<SCREENS.Lobby />} />
@@ -65,7 +95,7 @@ export default function CinemaApp() {
             <Route path="*" element={<Navigate to="/cinema/city" replace />} />
           </Route>
         </Routes>
-        {!inLobby && <Footer />}
+        {!floating && <Footer />}
       </div>
     </QueryClientProvider>
   )

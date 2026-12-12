@@ -11,6 +11,8 @@ const ROOT = path.resolve(import.meta.dirname, '..')
 const IMAGES = path.join(ROOT, 'public/cinema/tmdb')
 const OUT = path.join(ROOT, 'src/data/cinema/generated')
 const WANTED = 18
+const UPCOMING = 12
+const today = new Date().toISOString().slice(0, 10)
 const GENRES_SHOWN = 3
 
 const env = path.join(ROOT, '.env.local')
@@ -109,13 +111,14 @@ async function film(id) {
     .filter((v) => v.site === 'YouTube' && ['Trailer', 'Teaser'].includes(v.type))
     .sort((a, b) => (a.type === b.type ? Number(b.official) - Number(a.official) : a.type === 'Trailer' ? -1 : 1))
     .slice(0, 4)
+  const releaseDate = (inIndia.map((r) => r.release_date).sort()[0] ?? d.release_date).slice(0, 10)
   return {
     id: `${slug(d.title) || 'film'}-${d.id}`,
     title: d.title.replace(/\s+/g, ' ').trim(),
     tagline: d.tagline ?? '',
     posterUrl,
     clipUrl: null,
-    backdropUrl: (await image('w780', d.backdrop_path)) ?? posterUrl,
+    backdropUrl: (await image('w1280', d.backdrop_path)) ?? posterUrl,
     durationMin: d.runtime ?? 0,
     genres: genres.slice(0, GENRES_SHOWN).map((g) => (g === 'Science Fiction' ? 'Sci-Fi' : g)),
     certificate: inIndia.map((r) => r.certification).find(Boolean) ?? null,
@@ -124,7 +127,9 @@ async function film(id) {
     rating: round(d.vote_average),
     votes: d.vote_count,
     interested: null,
-    releaseDate: (inIndia.map((r) => r.release_date).sort()[0] ?? d.release_date).slice(0, 10),
+    releaseDate,
+    status: releaseDate > today ? 'upcoming' : 'now',
+    popularity: Math.round(d.popularity * 10) / 10,
     summary: d.overview,
     cast: await Promise.all(d.credits.cast.slice(0, 16).map((c) => person({ name: c.name, role: c.character?.replace(/\s*\((voice|uncredited)\)/gi, '') ?? '', file: c.profile_path }))),
     crew: await Promise.all(people.slice(0, 8).map(person)),
@@ -146,24 +151,43 @@ async function film(id) {
 await mkdir(IMAGES, { recursive: true })
 await mkdir(OUT, { recursive: true })
 
-const pages = await Promise.all([1, 2, 3, 4].map((page) => api('/movie/now_playing', { region: 'IN', page: String(page) })))
-const seen = new Set()
-const found = pages.flatMap((p) => p.results).filter((m) => m.poster_path && m.overview && !seen.has(m.id) && seen.add(m.id))
+const INDIAN = ['hi', 'ta', 'te', 'ml', 'kn', 'mr', 'bn', 'pa', 'gu']
+const usable = (m, i, all) => m.poster_path && m.backdrop_path && m.overview && all.findIndex((x) => x.id === m.id) === i
+
+/** Fetches films from a ready-sorted list until there are enough of the kind wanted. */
+async function collect(queue, wanted, status, taken) {
+  const out = []
+  for (const m of queue) {
+    if (out.length === wanted) break
+    if (taken.has(m.id)) continue
+    const f = await film(m.id)
+    if (!f || f.status !== status) continue
+    taken.add(m.id)
+    out.push(f)
+    console.log(`${status === 'now' ? 'Now showing' : 'Coming soon'}: ${f.title}`)
+  }
+  return out
+}
+
+const list = async (pages, route, params) => (await Promise.all(pages.map((page) => api(route, { ...params, page: String(page) })))).flatMap((p) => p.results).filter(usable)
+const taken = new Set()
+
+const found = await list([1, 2, 3, 4], '/movie/now_playing', { region: 'IN' })
 // Films from India first in line, so the list isn't only Hollywood, but keep both.
-const indian = found.filter((m) => ['hi', 'ta', 'te', 'ml', 'kn', 'mr', 'bn', 'pa', 'gu'].includes(m.original_language))
-const others = found.filter((m) => !indian.includes(m) && m.original_language === 'en')
+const indian = found.filter((m) => INDIAN.includes(m.original_language))
+const others = found.filter((m) => m.original_language === 'en')
 const queue = []
 for (let i = 0; i < Math.max(indian.length, others.length); i++) queue.push(...[indian[i], others[i]].filter(Boolean))
+const now = await collect(queue, WANTED, 'now', taken)
 
-const films = []
-for (const m of queue) {
-  if (films.length === WANTED) break
-  const f = await film(m.id)
-  if (!f) continue
-  films.push(f)
-  console.log(`${String(films.length).padStart(2)}. ${f.title}`)
-}
-if (films.length < 5) {
+// Cinema releases in India over the next three months, most awaited first.
+const until = new Date(Date.now() + 92 * 86_400_000).toISOString().slice(0, 10)
+const next = await list([1, 2, 3], '/discover/movie', { region: 'IN', 'release_date.gte': today, 'release_date.lte': until, with_release_type: '2|3', sort_by: 'popularity.desc' })
+const soon = await collect(next.filter((m) => [...INDIAN, 'en'].includes(m.original_language)), UPCOMING, 'upcoming', taken)
+soon.sort((a, b) => a.releaseDate.localeCompare(b.releaseDate))
+
+const films = [...now, ...soon]
+if (now.length < 5) {
   console.error(`Only ${films.length} usable films came back, so nothing was changed.`)
   process.exit(1)
 }

@@ -1,22 +1,23 @@
 import { ArrowRight, Play, Sparkles } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useReducedMotion } from '../../hooks/useDeviceTier'
-import { auraStore, useAura } from '../../store/useAuraStore'
+import { auraStore } from '../../store/useAuraStore'
 import { lobbyLive } from '../lobby/lobbyLive'
-import { useGo } from '../nav'
+import { use3D, useTravel } from '../nav'
 import { useMovies } from '../queries'
 import ControlsHint from '../ui/ControlsHint'
 import TrailerDialog from '../ui/TrailerDialog'
 import { btn } from '../ui/kit'
+import { listen, wish } from '../world/stage'
 
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six']
 
 /** What floats over the 3D lobby: the welcome panel and how to move around. */
 export default function Lobby() {
-  const has3D = useAura((s) => s.has3D)
+  const has3D = use3D()
   const reducedMotion = useReducedMotion()
-  const go = useGo()
-  const movies = useMovies().data ?? []
+  const go = useTravel()
+  const movies = (useMovies().data ?? []).filter((m) => m.status === 'now')
   const [trailers, setTrailers] = useState(false)
   const [open, setOpen] = useState(() => lobbyLive.introDone || !has3D || reducedMotion)
 
@@ -33,6 +34,20 @@ export default function Lobby() {
   }, [has3D])
 
   const films = movies.slice(0, 6)
+
+  // A poster was clicked: remember the film, so the gallery opens on it once a city is chosen.
+  const latest = useRef(go)
+  latest.current = go
+  useEffect(
+    () =>
+      listen({
+        pick: (id) => {
+          wish.film = id
+          latest.current('/cinema/city')
+        },
+      }),
+    [],
+  )
 
   return (
     <main className="pointer-events-none absolute inset-0 flex flex-col justify-end">

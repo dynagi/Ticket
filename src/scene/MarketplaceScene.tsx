@@ -5,6 +5,7 @@ import { CATEGORIES } from '../data/categories'
 import type { DeviceTier } from '../hooks/useDeviceTier'
 import { auraStore, setHovered } from '../store/useAuraStore'
 import CameraRig from '../navigation/CameraRig'
+import type { StageKind } from '../cinema/world/stageOf'
 import { cityLive } from './cityFrame'
 import Crowd from './Crowd'
 import Decorations from './Decorations'
@@ -26,6 +27,7 @@ import StreetLamps from './world/StreetLamps'
 import Streets from './world/Streets'
 import Towers from './world/Towers'
 
+const CinemaWorlds = lazy(() => import('../cinema/world/CinemaWorlds'))
 const LobbyWorld = lazy(() => import('../cinema/lobby/LobbyWorld'))
 
 // Frame-rate panel: development builds only, with ?stats in the URL.
@@ -59,7 +61,7 @@ const LAMP_LIGHTS: Record<DeviceTier, number> = { desktop: 4, tablet: 2, mobile:
 const DRONES: Record<DeviceTier, number> = { desktop: 9, tablet: 6, mobile: 4 }
 const CROWD: Record<DeviceTier, number> = { desktop: 130, tablet: 60, mobile: 30 }
 
-export type SceneView = 'city' | 'lobby' | 'off'
+export type SceneView = 'city' | 'lobby' | 'stage' | 'off'
 
 /** The whole city. Once built it stays in memory; hidden and frozen while the visitor is in the cinema. */
 function City({ tier, reducedMotion, active }: { tier: DeviceTier; reducedMotion: boolean; active: boolean }) {
@@ -99,7 +101,7 @@ function City({ tier, reducedMotion, active }: { tier: DeviceTier; reducedMotion
 }
 
 /** The one canvas. `view` picks what it draws; 'off' stops it while a plain page covers it. */
-export default function MarketplaceScene({ tier, reducedMotion, view }: { tier: DeviceTier; reducedMotion: boolean; view: SceneView }) {
+export default function MarketplaceScene({ tier, reducedMotion, view, stage, cityId }: { tier: DeviceTier; reducedMotion: boolean; view: SceneView; stage: StageKind | null; cityId: string }) {
   // Never sharper than the screen itself, and capped so big displays stay smooth.
   const maxDpr = Math.min(window.devicePixelRatio || 1, tier === 'desktop' ? 1.5 : 1.25)
   const [fast, setFast] = useState(true)
@@ -138,7 +140,13 @@ export default function MarketplaceScene({ tier, reducedMotion, view }: { tier: 
             <LobbyWorld tier={tier} reducedMotion={reducedMotion} />
           </Suspense>
         )}
-        {tier === 'desktop' && view === 'lobby' && <LobbyEffects samples={fast ? 4 : 2} />}
+        {/* Kept while it is covered, so scrolling back up shows it at once. */}
+        {stage && (
+          <Suspense fallback={null}>
+            <CinemaWorlds kind={stage} cityId={cityId} tier={tier} reducedMotion={reducedMotion} />
+          </Suspense>
+        )}
+        {tier === 'desktop' && (view === 'lobby' || stage) && <LobbyEffects samples={fast ? 4 : 2} />}
       </Canvas>
     </>
   )

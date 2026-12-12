@@ -36,6 +36,8 @@ export interface AuraState {
   audioOn: boolean
   progress: number
   has3D: boolean
+  /** The visitor prefers plain pages to 3D scenes inside the cinema. */
+  simple: boolean
   /** False while the visitor is in the cinema and the city is hidden. */
   inCity: boolean
   /** Close enough to the cinema to go in. */
@@ -56,6 +58,7 @@ let state: AuraState = {
   audioOn: false,
   progress: 0,
   has3D: true,
+  simple: false,
   inCity: true,
   nearCinema: false,
   curtain: false,

@@ -13,7 +13,7 @@ import { btn, count, Page, plural, Skeleton } from '../ui/kit'
 const matches = (c: CitySummary, q: string) => `${c.name} ${c.state}`.toLowerCase().includes(q.trim().toLowerCase())
 
 /** City search box that suggests as you type. */
-function CitySearch({ cities, onPick }: { cities: CitySummary[]; onPick: (c: CitySummary) => void }) {
+export function CitySearch({ cities, onPick }: { cities: CitySummary[]; onPick: (c: CitySummary) => void }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [at, setAt] = useState(0)
@@ -93,7 +93,7 @@ function CitySearch({ cities, onPick }: { cities: CitySummary[]; onPick: (c: Cit
   )
 }
 
-function AllCities({ cities, onPick, onClose }: { cities: CitySummary[]; onPick: (c: CitySummary) => void; onClose: () => void }) {
+export function AllCities({ cities, onPick, onClose }: { cities: CitySummary[]; onPick: (c: CitySummary) => void; onClose: () => void }) {
   const [query, setQuery] = useState('')
   const list = cities.filter((c) => matches(c, query)).sort((a, b) => a.name.localeCompare(b.name))
   return (
@@ -126,17 +126,14 @@ function AllCities({ cities, onPick, onClose }: { cities: CitySummary[]; onPick:
   )
 }
 
-export default function ChooseCity() {
-  const { data: cities } = useCities()
+/** Everything choosing a city needs; `leave` is how to move on (plain, or with a camera move). */
+export function useCityChoice(leave: (to: string) => void) {
   const [saved, save] = useSaved<string | null>('city', null)
-  const [all, setAll] = useState(false)
   const [message, setMessage] = useState('')
   const [locating, setLocating] = useState(false)
-  const go = useGo()
-
   const choose = (c: { id: string }) => {
     save(c.id)
-    go(`/cinema/${c.id}/movies`)
+    leave(`/cinema/${c.id}/movies`)
   }
 
   const locate = () => {
@@ -163,6 +160,13 @@ export default function ChooseCity() {
     )
   }
 
+  return { saved, choose, locate, locating, message }
+}
+
+export default function ChooseCity() {
+  const { data: cities } = useCities()
+  const [all, setAll] = useState(false)
+  const { saved, choose, locate, locating, message } = useCityChoice(useGo())
   const popular = cities?.filter((c) => c.popular)
   // A city chosen from the full list still shows as selected.
   const other = cities?.find((c) => c.id === saved && !c.popular)

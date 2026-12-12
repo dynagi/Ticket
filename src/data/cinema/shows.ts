@@ -20,7 +20,8 @@ export function nextDays(now = new Date()): string[] {
 }
 
 /** Every show of a film at one theatre on one day, earliest first. */
-export function showsFor(movie: Pick<Movie, 'id' | 'formats'>, theatre: Theatre, date: string): Show[] {
+export function showsFor(movie: Pick<Movie, 'id' | 'formats' | 'releaseDate'>, theatre: Theatre, date: string): Show[] {
+  if (movie.releaseDate > date) return []
   const rand = seeded(`${movie.id}|${theatre.id}|${date}`)
   // Not every theatre plays every film.
   if (rand() < 0.18 && !theatre.id.endsWith('-1')) return []

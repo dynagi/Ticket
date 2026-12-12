@@ -1,5 +1,8 @@
 import { useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router'
+import { auraStore, useAura } from '../store/useAuraStore'
+import { stage } from './world/stage'
+import { stageOf } from './world/stageOf'
 
 /** The step above a cinema address: what Back and Esc lead to. */
 export function parentOf(pathname: string): string {
@@ -20,17 +23,55 @@ export function useGo() {
   return useCallback((to: string) => void navigate(to, { state: { from: pathname } }), [navigate, pathname])
 }
 
+/** Are the cinema's 3D worlds showing, rather than plain pages? */
+export const use3D = () => useAura((s) => s.has3D && !s.simple)
+const in3D = () => auraStore.get().has3D && !auraStore.get().simple
+const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+let rescue = 0
+/** Never leave the curtain down, whatever happens to the next world. */
+export function dropCurtain() {
+  auraStore.set({ curtain: true })
+  window.clearTimeout(rescue)
+  rescue = window.setTimeout(() => {
+    stage.set({ leaving: false })
+    auraStore.set({ curtain: false })
+  }, 4000)
+}
+
+/** Forward with a camera move: push into the scene, a flash of light, and out into the next world. */
+export function useTravel() {
+  const go = useGo()
+  return useCallback(
+    (to: string) => {
+      if (!in3D() || calm()) return go(to)
+      if (stage.get().leaving) return
+      stage.set({ leaving: true })
+      window.setTimeout(dropCurtain, 330)
+      window.setTimeout(() => go(to), 660)
+    },
+    [go],
+  )
+}
+
 /** One step up. Steps back through history when that leads to the same place, so date and filters survive. */
 export function useBack() {
   const navigate = useNavigate()
   const { pathname, state } = useLocation()
   return useCallback(() => {
     const parent = parentOf(pathname)
-    if ((state as { from?: string } | null)?.from === parent) void navigate(-1)
-    else {
-      // Opened from a link: a show's id starts with its date, so go back to that day.
-      const day = /\/show\/(\d{4}-\d{2}-\d{2})\./.exec(pathname)?.[1]
-      void navigate(day ? `${parent}?date=${day}` : parent, { replace: true })
+    const move = () => {
+      if ((state as { from?: string } | null)?.from === parent) void navigate(-1)
+      else {
+        // Opened from a link: a show's id starts with its date, so go back to that day.
+        const day = /\/show\/(\d{4}-\d{2}-\d{2})\./.exec(pathname)?.[1]
+        void navigate(day ? `${parent}?date=${day}` : parent, { replace: true })
+      }
     }
+    if (!in3D() || calm() || !stageOf(parent)) return move()
+    if (stage.get().leaving) return
+    stage.set({ leaving: true })
+    dropCurtain()
+    window.setTimeout(move, 300)
   }, [navigate, pathname, state])
 }

@@ -77,6 +77,10 @@ export interface Movie {
   starShares: number[] | null
   hashtags: string[]
   trailers: Trailer[]
+  /** upcoming: not out yet, so shows only start on its release date. */
+  status: 'now' | 'upcoming'
+  /** Higher is more talked about; only used for ordering. */
+  popularity: number
   source: 'aura' | 'tmdb'
 }
 
@@ -89,6 +93,8 @@ export interface Theatre {
   lat: number
   lng: number
   amenities: string[]
+  /** Out of 5. Demo data. */
+  rating: number
   formats: Format[]
   cancellable: boolean
 }
