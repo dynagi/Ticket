@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { PerformanceMonitor, useProgress } from '@react-three/drei'
 import { CATEGORIES } from '../data/categories'
@@ -19,6 +19,10 @@ import CityWall from './world/CityWall'
 import FillerShops from './world/FillerShops'
 import Havelis from './world/Havelis'
 import Streets from './world/Streets'
+
+// Frame-rate panel: development builds only, with ?stats in the URL.
+const DevStats =
+  import.meta.env.DEV && new URLSearchParams(window.location.search).has('stats') ? lazy(() => import('./DevStats')) : null
 
 /** Reports texture loading progress to the loading screen. */
 function ProgressReporter() {
@@ -62,6 +66,11 @@ export default function MarketplaceScene({ tier, reducedMotion }: { tier: Device
         aria-hidden="true"
       >
         <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(maxDpr)} />
+        {DevStats && (
+          <Suspense fallback={null}>
+            <DevStats />
+          </Suspense>
+        )}
         <Environment tier={tier} />
         <Suspense fallback={null}>
           <MaterialsProvider>
