@@ -1,0 +1,41 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-display: 'Rozha One', 'Georgia', serif;
+  --font-body: 'Mukta', system-ui, sans-serif;
+
+  --color-ivory: #fbebd0;
+  --color-gold: #e7b45a;
+  --color-gold-bright: #f3c872;
+  --color-umber: #2a160b;
+  --color-maroon: #6e1e1a;
+}
+
+/* In the base layer so Tailwind utilities (e.g. focus-visible:outline-none) can override it. */
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-umber);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-gold-bright);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
+}
