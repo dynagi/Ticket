@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from 'react'
 import { getPosition } from 'suncalc'
 
-export type TimeMode = 'auto' | 'day' | 'night'
+export type TimeMode = 'auto' | 'day' | 'sunset' | 'night'
 export type DayPhase = 'night' | 'dawn' | 'day' | 'dusk'
 
 /**
@@ -41,6 +41,8 @@ let location: { lat: number; lng: number } | null = null
 
 /** Pleasant fixed skies for the Day and Night buttons: sun from the south-west, or well below the horizon. */
 const DAY_SKY = { altitude: 46, azimuth: 218 }
+/** Low over the west end of the promenade, where the last light runs along the streets. */
+const SUNSET_SKY = { altitude: 0.8, azimuth: 292 }
 const NIGHT_SKY = { altitude: -42, azimuth: 330 }
 
 /** ?time=debug shows a slider that sets the hour by hand. */
@@ -62,12 +64,12 @@ function sunAt(now: Date, hour: number | null) {
 // ------------------------------------------------------------------ Blending
 
 const STORAGE_KEY = 'aura-time-mode'
-const TRANSITION = 1.5
+const TRANSITION = 3.2
 
 function savedMode(): TimeMode {
   try {
     const v = window.localStorage.getItem(STORAGE_KEY)
-    if (v === 'auto' || v === 'day' || v === 'night') return v
+    if (v === 'auto' || v === 'day' || v === 'sunset' || v === 'night') return v
   } catch {
     // Storage can be blocked; fall back to Auto.
   }
@@ -116,8 +118,18 @@ function apply() {
   }
 }
 
+/** The welcome film keeps the city at night without touching the visitor's own choice. */
+let held = false
+export function holdNight(on: boolean) {
+  if (held === on) return
+  held = on
+  retarget()
+  if (on) snap()
+  else beginTween()
+}
+
 function retarget() {
-  const sky = debugHour !== null ? sunAt(new Date(), debugHour) : mode === 'day' ? DAY_SKY : mode === 'night' ? NIGHT_SKY : sunAt(new Date(), null)
+  const sky = held ? NIGHT_SKY : debugHour !== null ? sunAt(new Date(), debugHour) : mode === 'day' ? DAY_SKY : mode === 'sunset' ? SUNSET_SKY : mode === 'night' ? NIGHT_SKY : sunAt(new Date(), null)
   target.altitude = sky.altitude
   target.azimuth = sky.azimuth
 }
@@ -249,5 +261,5 @@ export function useDayNight(): DayNightState {
 
 /** Whether the HTML UI should wear its light or dark glass. */
 export function useTheme(): 'light' | 'dark' {
-  return useSyncExternalStore(subscribe, () => (state.dayFactor > 0.5 ? 'light' : 'dark'))
+  return useSyncExternalStore(subscribe, () => (state.dayFactor > 0.62 ? 'light' : 'dark'))
 }

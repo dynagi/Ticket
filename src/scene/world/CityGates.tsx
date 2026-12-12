@@ -2,20 +2,15 @@ import { useMats } from '../materials'
 import Merged from '../Merged'
 import { Chhatri, Finial } from '../parts'
 import { archGeo, onionGeo } from '../utils'
-import { GATES } from './layout'
 
-/** The old city gates, kept as lit gateways between the bazaar and the new city. */
-export default function CityGates() {
+/** The old city gate, kept as a lit gateway at the west end of the promenade. */
+export default function CityGate() {
   return (
-    <>
-      {GATES.map((g, i) => (
-        <group key={i} position={g.position} rotation-y={g.rotationY}>
-          <Merged>
-            <Gate />
-          </Merged>
-        </group>
-      ))}
-    </>
+    <group position={[-181, 0, 0]} rotation-y={Math.PI / 2}>
+      <Merged>
+        <Gate />
+      </Merged>
+    </group>
   )
 }
 

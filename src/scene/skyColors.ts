@@ -6,7 +6,7 @@ import { dayLive } from '../store/useDayNight'
 
 const c = (hex: string) => new THREE.Color(hex)
 
-const NIGHT = { zenith: c('#05080F'), horizon: c('#121B38'), silhouette: c('#080d1c'), hemiSky: c('#6479b8'), hemiGround: c('#1c2238') }
+const NIGHT = { zenith: c('#05080F'), horizon: c('#121B38'), silhouette: c('#080d1c'), hemiSky: c('#5a69a0'), hemiGround: c('#33263a') }
 const DAY = { zenith: c('#2f74c8'), horizon: c('#b9d3e8'), silhouette: c('#8fb0cc'), hemiSky: c('#cfe4ff'), hemiGround: c('#8d8377') }
 const GOLDEN = { zenith: c('#3a4f8f'), horizon: c('#f0955a'), silhouette: c('#5d4468'), hemiSky: c('#ffc9a0'), hemiGround: c('#5f4a52') }
 

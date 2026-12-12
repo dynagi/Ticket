@@ -3,6 +3,9 @@ import { useLocation, useNavigate } from 'react-router'
 import { setNavigator } from './app/navigator'
 import Curtain from './components/Curtain'
 import Navbar from './components/Navbar'
+import AccountPanel from './components/AccountPanel'
+import CityMap from './components/CityMap'
+import IntroOverlay from './intro/IntroOverlay'
 import HeroSection from './components/HeroSection'
 import CategoryModal from './components/CategoryModal'
 import LoadingScreen from './components/LoadingScreen'
@@ -35,12 +38,12 @@ function detectWebGL() {
 function Scrims() {
   const phase = useAura((s) => s.phase)
   const mode = useAura((s) => s.mode)
-  const focused = mode === 'walk' || phase === 'moving' || phase === 'focused'
+  const focused = mode === 'walk' || phase === 'moving' || phase === 'focused' || phase === 'opening'
   return (
     <>
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 z-10 bg-linear-to-t from-umber/95 via-umber/75 via-45% to-transparent to-72% transition-opacity duration-700 md:landscape:bg-linear-to-r md:landscape:from-umber/90 md:landscape:via-umber/65 md:landscape:via-28% md:landscape:to-54% ${
+        className={`pointer-events-none absolute inset-0 z-10 bg-linear-to-t from-umber/95 via-umber/80 via-55% to-transparent to-82% transition-opacity duration-700 md:landscape:bg-linear-to-r md:landscape:from-umber/95 md:landscape:via-umber/75 md:landscape:via-28% md:landscape:to-54% ${
           focused ? 'opacity-0' : 'opacity-100'
         }`}
       />
@@ -73,6 +76,7 @@ function StaticBackdrop() {
 
 /** The homepage: the city and everything laid over it. */
 function CityOverlay({ webgl, reducedMotion }: { webgl: boolean; reducedMotion: boolean }) {
+  const opening = useAura((s) => s.phase === 'opening')
   return (
     // No box of its own, so clicks between the panels still reach the 3D city.
     <div className="contents font-body text-ivory">
@@ -82,13 +86,19 @@ function CityOverlay({ webgl, reducedMotion }: { webgl: boolean; reducedMotion: 
         </div>
       )}
       <Scrims />
-      <Navbar />
-      <main>
-        <HeroSection reducedMotion={reducedMotion} />
-      </main>
-      <WalkHUD />
-      <CategoryModal />
+      {/* Nothing but the film while it plays. */}
+      <div inert={opening} className={`contents ${opening ? '[&>*]:invisible' : ''}`}>
+        <Navbar />
+        <main>
+          <HeroSection reducedMotion={reducedMotion} />
+        </main>
+        <WalkHUD />
+        <CategoryModal />
+      </div>
+      <CityMap />
+      <AccountPanel />
       {TIME_DEBUG && <TimeDebug />}
+      {webgl && <IntroOverlay reducedMotion={reducedMotion} />}
       {webgl && <LoadingScreen />}
     </div>
   )

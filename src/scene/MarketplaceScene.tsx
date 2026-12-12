@@ -1,31 +1,37 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
-import { PerformanceMonitor, useProgress } from '@react-three/drei'
+import { useProgress } from '@react-three/drei'
 import { CATEGORIES } from '../data/categories'
 import type { DeviceTier } from '../hooks/useDeviceTier'
 import { auraStore, setHovered } from '../store/useAuraStore'
 import CameraRig from '../navigation/CameraRig'
 import type { StageKind } from '../cinema/world/stageOf'
 import { cityLive } from './cityFrame'
-import Crowd from './Crowd'
+import Screens from './ads/Screens'
+import Crowd from './life/Crowd'
+import Traffic from './life/Traffic'
+import RoutePath from './RoutePath'
 import Decorations from './Decorations'
 import Effects, { LobbyEffects } from './Effects'
 import Environment from './Environment'
+import EntranceGlow from './EntranceGlow'
+import IntroDirector from '../intro/IntroDirector'
+import QualityGuard, { LEVELS, START_LEVEL } from './QualityGuard'
 import MarketplaceBuilding from './MarketplaceBuilding'
 import { MaterialsProvider } from './materials'
 import DayNightDriver from './DayNightDriver'
+import Landmarks from './landmarks'
 import Palace from './Palace'
 import { SHOP_INTERIORS, SHOP_PROPS } from './shops'
 import InteriorLight from './InteriorLight'
 import Beacon from './world/Beacon'
-import CityGates from './world/CityGates'
+import CityGate from './world/CityGates'
 import Drones from './world/Drones'
-import HeritageBlocks from './world/HeritageBlocks'
+import Buildings from './world/Buildings'
+import Roads from './world/Roads'
 import Skyline from './world/Skyline'
 import SkyRail from './world/SkyRail'
 import StreetLamps from './world/StreetLamps'
-import Streets from './world/Streets'
-import Towers from './world/Towers'
 
 const CinemaWorlds = lazy(() => import('../cinema/world/CinemaWorlds'))
 const LobbyWorld = lazy(() => import('../cinema/lobby/LobbyWorld'))
@@ -48,7 +54,8 @@ function Ready() {
   useEffect(() => {
     let raf = requestAnimationFrame(() => {
       raf = requestAnimationFrame(() => {
-        if (auraStore.get().phase === 'loading') auraStore.set({ phase: 'intro', progress: 100 })
+        const s = auraStore.get()
+        if (s.phase === 'loading') auraStore.set({ phase: s.wantsIntro && !s.startAtCinema ? 'opening' : 'intro', progress: 100 })
       })
     })
     return () => cancelAnimationFrame(raf)
@@ -59,22 +66,25 @@ function Ready() {
 /** Real lights that follow the camera from lamp to lamp. */
 const LAMP_LIGHTS: Record<DeviceTier, number> = { desktop: 4, tablet: 2, mobile: 0 }
 const DRONES: Record<DeviceTier, number> = { desktop: 9, tablet: 6, mobile: 4 }
-const CROWD: Record<DeviceTier, number> = { desktop: 130, tablet: 60, mobile: 30 }
+const CROWD: Record<DeviceTier, number> = { desktop: 440, tablet: 220, mobile: 130 }
+const TRAFFIC_SIZE: Record<DeviceTier, number> = { desktop: 170, tablet: 100, mobile: 70 }
 
 export type SceneView = 'city' | 'lobby' | 'stage' | 'off'
 
 /** The whole city. Once built it stays in memory; hidden and frozen while the visitor is in the cinema. */
-function City({ tier, reducedMotion, active }: { tier: DeviceTier; reducedMotion: boolean; active: boolean }) {
+function City({ tier, reducedMotion, active, level }: { tier: DeviceTier; reducedMotion: boolean; active: boolean; level: number }) {
+  const { people, shadows } = LEVELS[level]
   return (
     <group visible={active}>
-      <Environment tier={tier} />
+      <Environment tier={tier} shadows={shadows} />
       <Suspense fallback={null}>
         <MaterialsProvider>
           <DayNightDriver />
-          <Streets />
-          <HeritageBlocks />
-          <Towers tier={tier} />
-          <CityGates />
+          <Roads />
+          <Buildings tier={tier} />
+          <Screens sharp={tier === 'desktop'} />
+          <Landmarks tier={tier} />
+          <CityGate />
           <Palace />
           <Beacon />
           <SkyRail />
@@ -91,10 +101,14 @@ function City({ tier, reducedMotion, active }: { tier: DeviceTier; reducedMotion
           })}
           <Decorations />
           {tier !== 'mobile' && <InteriorLight />}
-          {CROWD[tier] > 0 && <Crowd count={CROWD[tier]} />}
+          <Traffic count={Math.round(TRAFFIC_SIZE[tier] * people)} />
+          <Crowd count={Math.round(CROWD[tier] * people)} />
+          <RoutePath />
+          <EntranceGlow />
           <Ready />
         </MaterialsProvider>
       </Suspense>
+      <IntroDirector reducedMotion={reducedMotion} />
       <CameraRig reducedMotion={reducedMotion} />
     </group>
   )
@@ -104,7 +118,8 @@ function City({ tier, reducedMotion, active }: { tier: DeviceTier; reducedMotion
 export default function MarketplaceScene({ tier, reducedMotion, view, stage, cityId }: { tier: DeviceTier; reducedMotion: boolean; view: SceneView; stage: StageKind | null; cityId: string }) {
   // Never sharper than the screen itself, and capped so big displays stay smooth.
   const maxDpr = Math.min(window.devicePixelRatio || 1, tier === 'desktop' ? 1.5 : 1.25)
-  const [fast, setFast] = useState(true)
+  const [level, setLevel] = useState(START_LEVEL)
+  const { dpr, samples } = LEVELS[level]
   const inCity = view === 'city'
   const [cityBuilt, setCityBuilt] = useState(inCity)
   if (inCity && !cityBuilt) setCityBuilt(true)
@@ -118,23 +133,22 @@ export default function MarketplaceScene({ tier, reducedMotion, view, stage, cit
       <ProgressReporter />
       <Canvas
         shadows={tier === 'desktop' ? 'percentage' : false}
-        dpr={fast ? maxDpr : Math.min(maxDpr, 1)}
+        dpr={Math.min(maxDpr, dpr)}
         frameloop={view === 'off' ? 'never' : 'always'}
         gl={{ antialias: tier !== 'desktop', powerPreference: 'high-performance' }}
-        camera={{ fov: 50, near: 0.2, far: 1200, position: [110, 140, 260] }}
+        camera={{ fov: 50, near: 0.2, far: 1500, position: [120, 190, 360] }}
         onPointerMissed={() => setHovered(null)}
         // Only the picture is hidden from screen readers; buttons floating in the scene are not.
         onCreated={({ gl }) => gl.domElement.setAttribute('aria-hidden', 'true')}
       >
-        {/* If the device struggles, drops to 1x and lighter edge smoothing; stays there if it can't settle. */}
-        <PerformanceMonitor bounds={() => [50, 58]} flipflops={2} onDecline={() => setFast(false)} onIncline={() => setFast(true)} onFallback={() => setFast(false)} />
+        <QualityGuard level={level} onChange={setLevel} active={view !== 'off'} />
         {DevStats && (
           <Suspense fallback={null}>
             <DevStats />
           </Suspense>
         )}
-        {cityBuilt && <City tier={tier} reducedMotion={reducedMotion} active={inCity} />}
-        {tier === 'desktop' && inCity && <Effects samples={fast ? 4 : 2} />}
+        {cityBuilt && <City tier={tier} reducedMotion={reducedMotion} active={inCity} level={level} />}
+        {tier === 'desktop' && inCity && <Effects samples={samples} />}
         {view === 'lobby' && (
           <Suspense fallback={null}>
             <LobbyWorld tier={tier} reducedMotion={reducedMotion} />
@@ -146,7 +160,7 @@ export default function MarketplaceScene({ tier, reducedMotion, view, stage, cit
             <CinemaWorlds kind={stage} cityId={cityId} tier={tier} reducedMotion={reducedMotion} />
           </Suspense>
         )}
-        {tier === 'desktop' && (view === 'lobby' || stage) && <LobbyEffects samples={fast ? 4 : 2} />}
+        {tier === 'desktop' && (view === 'lobby' || stage) && <LobbyEffects samples={Math.max(2, samples)} />}
       </Canvas>
     </>
   )

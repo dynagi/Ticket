@@ -1,21 +1,26 @@
 import { useSyncExternalStore } from 'react'
 import type { CategoryId } from '../data/categories'
 import { navigateTo } from '../app/navigator'
+import { START } from '../navigation/graph'
+import { introSeen, rememberIntro } from '../intro/seen'
 
 /** overview – aerial view with the hero UI;  walk – street level, drag to look around. */
 export type Mode = 'overview' | 'walk'
 
 /**
  * loading – 3D assets are loading behind the loading screen
+ * opening – the cinematic welcome is playing
  * intro   – camera sweeps in over the city
  * idle    – free to explore
  * moving  – camera is flying or walking somewhere
  * focused – standing inside a shop with its panel open
  */
-export type Phase = 'loading' | 'intro' | 'idle' | 'moving' | 'focused'
+export type Phase = 'loading' | 'opening' | 'intro' | 'idle' | 'moving' | 'focused'
 
 export type NavCommand =
   | { type: 'goto'; node: string }
+  /** Walk to any open spot on the ground. */
+  | { type: 'walkTo'; x: number; z: number }
   | { type: 'enter'; id: CategoryId }
   | { type: 'exit' }
   /** Through the cinema doorway, then on to /cinema. */
@@ -42,6 +47,14 @@ export interface AuraState {
   inCity: boolean
   /** Close enough to the cinema to go in. */
   nearCinema: boolean
+  /** The other shop whose door the visitor is standing at. */
+  nearShop: CategoryId | null
+  /** The way being walked, from here to its end: drawn on the ground and on the maps. */
+  route: [number, number][] | null
+  /** Play the cinematic welcome once the city has loaded. */
+  wantsIntro: boolean
+  /** The city map, or another panel opened from the navigation bar. */
+  panel: 'map' | 'account' | null
   /** Bright cover while changing between city and lobby. */
   curtain: boolean
   /** Start at the cinema door rather than with the aerial intro (coming back from the cinema). */
@@ -61,6 +74,10 @@ let state: AuraState = {
   simple: false,
   inCity: true,
   nearCinema: false,
+  nearShop: null,
+  route: null,
+  wantsIntro: !introSeen(),
+  panel: null,
   curtain: false,
   startAtCinema: false,
 }
@@ -90,7 +107,7 @@ function send(cmd: NavCommand) {
   auraStore.set({ command: { seq: ++seq, cmd } })
 }
 
-const ready = () => state.phase !== 'loading'
+const ready = () => state.phase !== 'loading' && state.phase !== 'opening'
 
 /** Walk (or fly down and walk) to a shop and step inside; its panel opens on arrival. The cinema stops at its door. */
 export function selectCategory(id: CategoryId) {
@@ -131,6 +148,8 @@ export function enterCinema() {
 /** Called on entering /cinema: the way back leads to the cinema door. */
 export function waitAtCinemaDoor() {
   if (!state.has3D) return
+  // Anyone who came straight to the cinema goes back to its door, not to the welcome film.
+  auraStore.set({ wantsIntro: false })
   if (ready()) send({ type: 'atCinemaDoor' })
   else auraStore.set({ startAtCinema: true })
 }
@@ -142,15 +161,43 @@ export function leaveForOverview() {
 }
 
 export function enterWalk() {
-  if (ready() && state.has3D) send({ type: 'goto', node: 'C_S' })
+  if (ready() && state.has3D) send({ type: 'goto', node: START })
 }
 
 export function walkTo(node: string) {
   if (ready()) send({ type: 'goto', node })
 }
 
+export function walkToPoint(x: number, z: number) {
+  if (ready()) send({ type: 'walkTo', x, z })
+}
+
 export function backToOverview() {
   if (ready()) send({ type: 'overview' })
+}
+
+/** E at a door: the cinema opens, the other shops are walked into. */
+export function enterNearby() {
+  if (state.phase !== 'idle') return
+  if (state.nearCinema) enterCinema()
+  else if (state.nearShop) selectCategory(state.nearShop)
+}
+
+/** Plays the welcome film again, from wherever the visitor is. */
+export function replayIntro() {
+  if (!ready() || !state.has3D) return
+  auraStore.set({ phase: 'opening', mode: 'overview', selected: null, hovered: null, route: null, atNode: null, panel: null })
+}
+
+/** The film is over, or was skipped: on to the city. */
+export function finishIntro() {
+  if (state.phase !== 'opening') return
+  rememberIntro()
+  auraStore.set({ wantsIntro: false, phase: 'intro' })
+}
+
+export function openPanel(panel: AuraState['panel']) {
+  auraStore.set({ panel })
 }
 
 export function turn(delta: number) {
@@ -164,3 +211,6 @@ export function step(dir: 1 | -1) {
 export function setHovered(id: CategoryId | null) {
   if (state.hovered !== id) auraStore.set({ hovered: id })
 }
+
+/** What the visitor's keys are asking for while walking freely; read by the camera every frame. */
+export const walkKeys = { forward: 0, turn: 0, fast: false }

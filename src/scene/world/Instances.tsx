@@ -1,9 +1,8 @@
 import { cityLive } from '../cityFrame'
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
-import { nearestNode } from '../../navigation/graph'
-import { walkTo } from '../../store/useAuraStore'
+import { walkToPoint } from '../../store/useAuraStore'
 import { fillInstances } from '../utils'
 
 /** Instanced mesh that fills itself from a list of matrices (and colours) once. */
@@ -12,6 +11,7 @@ export function Instances({
   material,
   matrices,
   colors,
+  cells,
   shadows = true,
   receive = shadows,
   onClick,
@@ -20,6 +20,8 @@ export function Instances({
   material: THREE.Material
   matrices: THREE.Matrix4[]
   colors?: THREE.ColorRepresentation[]
+  /** For materials that read a picture sheet: the column and row each instance shows. */
+  cells?: [number, number][]
   shadows?: boolean
   receive?: boolean
   onClick?: (e: ThreeEvent<MouseEvent>) => void
@@ -28,11 +30,21 @@ export function Instances({
   useLayoutEffect(() => {
     if (ref.current) fillInstances(ref.current, matrices, colors)
   }, [matrices, colors])
+  const shape = useMemo(() => {
+    if (!cells) return geometry
+    // Same vertices, with one extra value per instance.
+    const g = new THREE.BufferGeometry()
+    g.index = geometry.index
+    for (const [name, attribute] of Object.entries(geometry.attributes)) g.setAttribute(name, attribute)
+    g.setAttribute('aCell', new THREE.InstancedBufferAttribute(new Float32Array(cells.flat()), 2))
+    return g
+  }, [geometry, cells])
+  useEffect(() => () => void (shape !== geometry && shape.dispose()), [shape, geometry])
   if (matrices.length === 0) return null
   return (
     <instancedMesh
       ref={ref}
-      args={[geometry, material, matrices.length]}
+      args={[shape, material, matrices.length]}
       castShadow={shadows}
       receiveShadow={receive}
       onClick={onClick}
@@ -40,9 +52,9 @@ export function Instances({
   )
 }
 
-/** Click handler for streets and buildings: walk to the nearest point on the street. Drags are ignored. */
+/** Click handler for streets and buildings: walk there, along the pavements. Drags are ignored. */
 export function walkToClicked(e: ThreeEvent<MouseEvent>) {
   if (cityLive.paused || e.delta > 6) return
   e.stopPropagation()
-  walkTo(nearestNode(e.point.x, e.point.z).id)
+  walkToPoint(e.point.x, e.point.z)
 }

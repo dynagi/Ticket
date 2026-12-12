@@ -4,9 +4,10 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { dayLive } from '../../store/useDayNight'
 import { useMats } from '../materials'
+import { AVENUES } from '../../city/plan'
 import { seededRandom, useDisposeOnUnmount } from '../utils'
 
-/** Delivery drones drifting in slow loops above the rooftops. Their lights blink at night and are off by day. */
+/** Delivery drones drifting up and down the avenues. Their lights blink at night and are off by day. */
 export default function Drones({ count }: { count: number }) {
   const { city } = useMats()
   const bodies = useRef<THREE.InstancedMesh>(null)
@@ -27,12 +28,13 @@ export default function Drones({ count }: { count: number }) {
 
   const paths = useMemo(() => {
     const rand = seededRandom(61)
-    return Array.from({ length: count }, () => ({
-      x: (rand() - 0.5) * 70,
-      z: (rand() - 0.5) * 70,
-      y: 22 + rand() * 12,
-      rx: 14 + rand() * 22,
-      rz: 14 + rand() * 22,
+    return Array.from({ length: count }, (_, i) => ({
+      // They keep to the open air over the avenues, above the metro and below the rooftops.
+      x: AVENUES[(i * 2 + 2) % AVENUES.length],
+      z: (rand() - 0.5) * 60,
+      y: 20 + rand() * 14,
+      rx: 2 + rand() * 4,
+      rz: 40 + rand() * 70,
       speed: (0.05 + rand() * 0.06) * (rand() < 0.5 ? 1 : -1),
       phase: rand() * 6.28,
     }))

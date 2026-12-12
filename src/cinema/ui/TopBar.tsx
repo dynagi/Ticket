@@ -46,9 +46,9 @@ export default function TopBar({ overlay = false }: { overlay?: boolean }) {
           <span className="font-sora text-xl font-extrabold tracking-wide max-sm:sr-only">AURA</span>
         </Link>
 
-        <Link to="/" aria-label="Back to mall" className={`${tool} max-sm:px-0`}>
+        <Link to="/" aria-label="Back to city" className={`${tool} max-sm:px-0`}>
           <Store className="h-[18px] w-[18px] text-grape" aria-hidden="true" />
-          <span className="max-xl:sr-only">Back to mall</span>
+          <span className="max-xl:sr-only">Back to city</span>
         </Link>
         {has3D && (
           <button type="button" onClick={() => setSimple(!simple)} aria-label={simple ? 'Switch to 3D view' : 'Switch to simple view'} className={`${tool} max-sm:px-0`}>

@@ -3,8 +3,8 @@ import { Html } from '@react-three/drei'
 import { type ThreeEvent } from '@react-three/fiber'
 import { cityLive, useFrame } from './cityFrame'
 import * as THREE from 'three'
-import { FLAGSHIP, STREET_HALF, shopLocalToWorld, streetFrame, type Category } from '../data/categories'
-import { CHOWK } from './world/layout'
+import { inSight } from '../city/buildings'
+import { FLAGSHIP, shopLocalToWorld, type Category } from '../data/categories'
 import { auraStore, selectCategory, setHovered, useAura } from '../store/useAuraStore'
 
 /** Pointer handlers that make a shop hoverable and clickable. Drags (looking around) don't count as clicks. */
@@ -46,27 +46,28 @@ export function ShopLabel({ category }: { category: Category }) {
   const mode = useAura((s) => s.mode)
   const wrap = useRef<HTMLDivElement>(null)
   const world = useRef(new THREE.Vector3(...shopLocalToWorld(category, [0, labelY(category), 1.5])))
+  const step = useRef(shopLocalToWorld(category, [0, 0, FLAGSHIP.front + 2]))
+  const seen = useRef({ clear: false, next: 0 })
   const visible = phase === 'idle'
 
-  useFrame(({ camera, size }) => {
+  useFrame(({ camera, size, clock }) => {
     const el = wrap.current
     if (!el) return
     let show = visible
     if (show && mode === 'walk') {
-      // Labels draw over everything, so at street level only show shops you could actually see:
-      // those on the street you're standing in, or any of them from the open chowk.
+      // Labels draw over everything, so at street level only show shops you could actually see.
       const { x, z } = camera.position
-      const { dir, perp } = streetFrame(category.street)
-      const along = x * dir[0] + z * dir[1]
-      const lateral = x * perp[0] + z * perp[1]
-      const sameStreet = Math.abs(lateral) < STREET_HALF + 1 && along > CHOWK - 4
-      const inChowk = Math.hypot(x, z) < CHOWK + 1
       const d = camera.position.distanceTo(world.current)
-      show = (sameStreet || inChowk) && d > 16 && d < 75
+      show = d > 16 && d < 110 && seen.current.clear
+      if (clock.elapsedTime > seen.current.next) {
+        seen.current.next = clock.elapsedTime + 0.3
+        seen.current.clear = inSight(x, z, step.current[0], step.current[2])
+      }
     }
-    if (show && mode === 'overview' && size.height > size.width) {
-      // On upright screens the headline and search fill the lower half, so keep signs out of it.
-      show = projected.copy(world.current).project(camera).y > 0.02
+    if (show && mode === 'overview') {
+      // Keep signs out from under the headline (left, or the lower half on upright screens) and the row of shops.
+      const { x, y } = projected.copy(world.current).project(camera)
+      show = size.height > size.width ? y > 0.02 : y > -0.72 && y < 0.8 && (x + 1) * size.width * 0.5 > 690
     }
     const want = show ? '1' : '0'
     if (el.style.opacity !== want) el.style.opacity = want
@@ -82,7 +83,7 @@ export function ShopLabel({ category }: { category: Category }) {
       {/* Hidden on phones, where the category buttons are the way in. */}
       <div ref={wrap} aria-hidden="true" className="flex flex-col items-center opacity-0 transition-opacity duration-500 max-sm:hidden">
         <div
-          className={`flex items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-1 font-display text-[19px] leading-tight text-ivory transition duration-300 ${
+          className={`flex items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-1 font-display text-[17px] font-semibold leading-tight text-ivory transition duration-300 ${
             hovered ? 'scale-110 border-gold bg-umber/95' : 'border-ivory/25 bg-umber/85'
           }`}
         >
@@ -97,7 +98,7 @@ export function ShopLabel({ category }: { category: Category }) {
             hovered ? 'translate-y-0 opacity-100' : '-translate-y-1 opacity-0'
           }`}
         >
-          <span className="block font-display text-[17px] text-gold-bright">{category.shopName}</span>
+          <span className="block font-display text-[16px] font-semibold text-gold-bright">{category.shopName}</span>
           {category.blurb}
           <span className="mt-1.5 block font-semibold text-gold-bright">Click to walk in</span>
         </div>

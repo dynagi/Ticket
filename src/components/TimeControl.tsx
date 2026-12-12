@@ -24,10 +24,21 @@ const OPTIONS: { mode: TimeMode; label: string; hint: string; icon: ReactNode }[
       </>
     ),
   },
+  {
+    mode: 'sunset',
+    label: 'Sunset',
+    hint: 'Show the city at sunset',
+    icon: (
+      <>
+        <path d="M7 16a5 5 0 0 1 10 0M3 16h18M7 20h10" />
+        <path d="M12 4v4m0 0l-2.200-2.200M12 8l2.200-2.200M4.500 9.500L6 11M19.500 9.500L18 11" />
+      </>
+    ),
+  },
   { mode: 'night', label: 'Night', hint: 'Show the city by night', icon: <path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" /> },
 ]
 
-/** Auto follows the visitor's clock; Day and Night hold the sky still. The choice is remembered. */
+/** Auto follows the visitor's clock; Day, Sunset and Night hold the sky still. The choice is remembered. */
 export default function TimeControl({ showLabels = false }: { showLabels?: boolean }) {
   const { mode, setMode } = useDayNight()
   return (
@@ -44,7 +55,7 @@ export default function TimeControl({ showLabels = false }: { showLabels?: boole
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             {o.icon}
           </svg>
-          <span className={showLabels ? '' : 'sr-only xl:not-sr-only'}>{o.label}</span>
+          <span className={showLabels ? '' : 'sr-only'}>{o.label}</span>
         </button>
       ))}
     </div>

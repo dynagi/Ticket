@@ -4,9 +4,12 @@ import { cityLive, useFrame } from '../scene/cityFrame'
 import gsap from 'gsap'
 import * as THREE from 'three'
 import { navigateTo } from '../app/navigator'
-import { FLAGSHIP, getCategory, shopLocalToWorld, shopPose, streetFrame } from '../data/categories'
-import { auraStore, useAura, type AuraState, type NavCommand } from '../store/useAuraStore'
-import { doorId, getNode, insideId, nearestNode, navLive, neighbours, shortestPath } from './graph'
+import { inSight, isOpen } from '../city/buildings'
+import { AERIAL, CITY } from '../city/plan'
+import { CATEGORIES, FLAGSHIP, getCategory, shopLocalToWorld, shopPose } from '../data/categories'
+import { cine } from '../intro/live'
+import { auraStore, useAura, walkKeys, type AuraState, type NavCommand } from '../store/useAuraStore'
+import { allNodes, doorId, getNode, insideId, navLive, neighbours, shortestPath, START } from './graph'
 
 const EYE = 1.7
 const WALK_SPEED = 5.5
@@ -16,13 +19,22 @@ const SHOP_PITCH = -0.14
 /** Look up at the cinema's sign from across the street. */
 const CINEMA_PITCH = 0.25
 
-/** Aerial overview: a point over the city and the camera's offset from it (rotated by the user's orbit). Aimed high enough to show the skyline. */
+/** A point over the city and the camera's offset from it, turned and scaled by the visitor. */
 const OVERVIEW = {
-  wide: { target: new THREE.Vector3(-30, 20, -18), offset: new THREE.Vector3(40, 50, 126) },
-  portrait: { target: new THREE.Vector3(0, 4, -4), offset: new THREE.Vector3(0, 125, 172) },
+  wide: { target: new THREE.Vector3(...AERIAL.wide.target), offset: new THREE.Vector3(...AERIAL.wide.offset) },
+  portrait: { target: new THREE.Vector3(...AERIAL.portrait.target), offset: new THREE.Vector3(...AERIAL.portrait.offset) },
 }
-const INTRO_POS = new THREE.Vector3(110, 140, 260)
-const INTRO_TARGET = new THREE.Vector3(0, 20, -40)
+const FOV = 50
+const ZOOM = { min: 0.42, max: 1.3 }
+/** However far in you zoom, the view stays above the rooftops. */
+const CEILING = 86
+/** From the air you land this far from the shop and walk the rest, so the way there is seen. */
+const APPROACH = 46
+const STROLL = { speed: 5.2, fast: 11, turn: 1.7 }
+/** At a shop's door within this distance, in metres. */
+const AT_DOOR = 8
+const INTRO_POS = new THREE.Vector3(120, 190, 360)
+const INTRO_TARGET = new THREE.Vector3(0, 10, -40)
 
 /** Camera yaw that looks along (dx, dz). Yaw 0 looks towards -z (north). */
 const yawToward = (dx: number, dz: number) => Math.atan2(-dx, -dz)
@@ -39,9 +51,10 @@ function yawPitchQuat(yaw: number, pitch: number) {
 }
 
 /**
- * Drives the camera. Two ways of seeing the bazaar:
- *  - overview: an aerial view that drifts gently and can be dragged round 360°;
- *  - walk: eye height on the streets, drag to look around, and walk along the waypoint graph.
+ * Drives the camera. Two ways of seeing the city:
+ *  - overview: an aerial view that drifts gently; drag to turn and tilt it, scroll or pinch to zoom;
+ *  - walk: eye height on the streets, drag to look around, walk freely or along the waypoint graph.
+ * While the welcome film plays, its director holds the camera instead.
  * Commands arrive through the store (see NavCommand) and play as GSAP tweens.
  */
 export default function CameraRig({ reducedMotion }: { reducedMotion: boolean }) {
@@ -56,10 +69,19 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
     yaw: 0,
     pitch: 0,
     orbit: 0,
+    tilt: 0,
+    zoom: 1,
+    /** Where the zoom and lens are heading; the real ones ease after them. */
+    zoomTo: 1,
+    fov: FOV,
+    fovTo: FOV,
+    speed: 0,
+    spin: 0,
+    stride: 0,
     drift: 0,
     bob: 0,
-    /** 'overview': pose comes from the overview orbit; 'look': from yaw/pitch; 'tween': set by a running tween. */
-    control: 'tween' as 'overview' | 'look' | 'tween',
+    /** 'overview': pose comes from the overview orbit; 'look': from yaw/pitch; 'tween': set by a running tween; 'cine': by the film. */
+    control: 'tween' as 'overview' | 'look' | 'tween' | 'cine',
     portrait: false,
   })
   const tween = useRef<gsap.core.Tween | gsap.core.Timeline | null>(null)
@@ -69,9 +91,14 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
 
   // ------------------------------------------------------------------ Moves
 
-  const overviewPose = (orbit: number) => {
+  const overviewPose = (orbit: number, tilt = 0, zoom = 1) => {
     const o = rig.current.portrait ? OVERVIEW.portrait : OVERVIEW.wide
-    const pos = o.offset.clone().applyAxisAngle(UP, orbit).add(o.target)
+    const flat = Math.hypot(o.offset.x, o.offset.z)
+    const reach = o.offset.length() * zoom
+    const rise = THREE.MathUtils.clamp(Math.atan2(o.offset.y, flat) + tilt, 0.3, 1.45)
+    const heading = Math.atan2(o.offset.x, o.offset.z) + orbit
+    const pos = new THREE.Vector3(Math.sin(heading) * Math.cos(rise), Math.sin(rise), Math.cos(heading) * Math.cos(rise)).multiplyScalar(reach).add(o.target)
+    pos.y = Math.max(pos.y, CEILING)
     return { pos, quat: lookQuat(pos, o.target) }
   }
 
@@ -116,7 +143,7 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
   /** Walk through a list of nodes along a smooth curve, facing the way we walk, then turn to finalYaw. */
   const walk = (
     ids: string[],
-    { finalYaw, finalPitch = -0.03, faceTravel = true }: { finalYaw?: number; finalPitch?: number; faceTravel?: boolean } = {},
+    { finalYaw, finalPitch = -0.03, faceTravel = true, to }: { finalYaw?: number; finalPitch?: number; faceTravel?: boolean; to?: { x: number; z: number } | null } = {},
   ) =>
     new Promise<void>((resolve) => {
       kill()
@@ -128,6 +155,7 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
         const v = new THREE.Vector3(n.x, n.y ?? EYE, n.z)
         if (v.distanceTo(pts[pts.length - 1]) > 0.3) pts.push(v)
       }
+      if (to) pts.push(new THREE.Vector3(to.x, EYE, to.z))
       const finish = () => {
         r.bob = 0
         if (finalYaw === undefined || reduced.current) {
@@ -151,7 +179,8 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
         return
       }
       const length = curve.getLength()
-      const duration = THREE.MathUtils.clamp(length / WALK_SPEED, 0.7, 18)
+      // A stroll for short hops; long ways go by at a jog.
+      const duration = length < 45 ? Math.max(0.7, length / WALK_SPEED) : 5 + length / 14
       const p = { u: 0 }
       const tmp = new THREE.Vector3()
       tween.current = gsap.to(p, {
@@ -161,12 +190,12 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
         onUpdate: () => {
           curve.getPointAt(p.u, tmp)
           r.pos.copy(tmp)
-          r.bob = Math.sin(p.u * length * 1.8) * 0.035
+          r.bob = Math.sin(p.u * length * 1.8) * (length < 45 ? 0.035 : 0.02)
           const remaining = (1 - p.u) * length
           let want = r.yaw
           if (finalYaw !== undefined && remaining < 2.5) want = finalYaw
           else if (faceTravel) {
-            const t = curve.getTangentAt(Math.min(1, p.u + 0.03))
+            const t = curve.getTangentAt(Math.min(1, p.u + 2.5 / Math.max(length, 2.5)))
             want = yawToward(t.x, t.z)
           }
           r.yaw = lerpAngle(r.yaw, want, 0.09)
@@ -189,15 +218,14 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
     })
   }
 
-  /** Where the walker is now, as a graph node. */
+  /** Where the walker is now, as a graph node: the nearest one with no wall in between. */
   const startNode = () => {
     const { atNode } = auraStore.get()
-    const r = rig.current
-    if (atNode) {
-      const n = getNode(atNode)
-      if (Math.hypot(n.x - r.pos.x, n.z - r.pos.z) < 1.5) return atNode
-    }
-    return nearestNode(r.pos.x, r.pos.z).id
+    const { x, z } = rig.current.pos
+    const far = (n: { x: number; z: number }) => Math.hypot(n.x - x, n.z - z)
+    if (atNode && far(getNode(atNode)) < 1.5) return atNode
+    const near = allNodes().filter((n) => !n.inside).sort((a, b) => far(a) - far(b)).slice(0, 8)
+    return (near.find((n) => inSight(x, z, n.x, n.z)) ?? near[0]).id
   }
 
   /** Path from here to a node; skips the first node if we've already walked past it. */
@@ -212,6 +240,33 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
     return path
   }
 
+  /** Draws the way on the ground and on the maps while it is being walked. */
+  const showRoute = (path: string[]) => {
+    const { pos } = rig.current
+    const pts = path.map((id): [number, number] => [getNode(id).x, getNode(id).z])
+    if (auraStore.get().mode === 'walk') pts.unshift([pos.x, pos.z])
+    set({ route: pts.length > 1 ? pts : null })
+  }
+
+  /** From the air: comes down a little way off, facing along the pavement, and returns the rest of the walk. */
+  const landNear = async (to: string) => {
+    const path = shortestPath(START, to)
+    let left = 0
+    let i = path.length - 1
+    while (i > 0 && left < APPROACH) {
+      const a = getNode(path[i])
+      const b = getNode(path[i - 1])
+      left += Math.hypot(a.x - b.x, a.z - b.z)
+      i--
+    }
+    const rest = path.slice(i)
+    showRoute(rest)
+    const a = getNode(rest[0])
+    const b = getNode(rest[1] ?? rest[0])
+    await descend(rest[0], yawToward(b.x - a.x, b.z - a.z))
+    return rest
+  }
+
   const standAtCinema = () => {
     kill()
     const r = rig.current
@@ -220,6 +275,7 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
     r.yaw = shopPose(getCategory('movies')).rotationY
     r.pitch = CINEMA_PITCH
     r.bob = 0
+    r.fov = r.fovTo = FOV
     r.control = 'look'
   }
 
@@ -239,6 +295,8 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
     const state = auraStore.get()
     const inAir = state.mode === 'overview'
     if (cmd.type !== 'turn') r.drift = 0
+    r.speed = r.spin = 0
+    if (cmd.type !== 'turn' && cmd.type !== 'step') set({ route: null })
 
     switch (cmd.type) {
       case 'intro': {
@@ -247,8 +305,11 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
           set({ phase: 'idle', mode: 'walk', atNode: doorId('movies'), startAtCinema: false })
           return
         }
+        r.orbit = r.tilt = 0
+        r.zoom = r.zoomTo = 1
+        r.fovTo = FOV
         const pose = overviewPose(0)
-        await fly(pose.pos, pose.quat, 3.8, 'even')
+        await fly(pose.pos, pose.quat, 3.4, 'even')
         if (!alive()) return
         settleOverview()
         set({ phase: 'idle' })
@@ -257,32 +318,54 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
       case 'goto': {
         set({ phase: 'moving', mode: 'walk', selected: null })
         if (inAir) await descend(cmd.node)
-        else await walk(route(cmd.node))
+        else {
+          const path = route(cmd.node)
+          showRoute(path)
+          await walk(path)
+        }
         if (!alive()) return
-        set({ phase: 'idle', atNode: cmd.node })
+        set({ phase: 'idle', atNode: cmd.node, route: null })
+        return
+      }
+      case 'walkTo': {
+        // Follow the pavements to the nearest waypoint, then step across to the spot itself.
+        const near = allNodes().filter((n) => !n.inside).sort((a, b) => Math.hypot(a.x - cmd.x, a.z - cmd.z) - Math.hypot(b.x - cmd.x, b.z - cmd.z))[0]
+        if (inAir) {
+          set({ phase: 'moving', mode: 'walk', selected: null })
+          await descend(near.id)
+          if (!alive()) return
+          set({ phase: 'idle', atNode: near.id })
+          return
+        }
+        const open = isOpen(cmd.x, cmd.z, 0.8)
+        const straight = open && Math.hypot(cmd.x - r.pos.x, cmd.z - r.pos.z) < 28 && inSight(r.pos.x, r.pos.z, cmd.x, cmd.z)
+        const path = straight ? [] : route(near.id)
+        const spot = open && (straight || inSight(near.x, near.z, cmd.x, cmd.z)) ? { x: cmd.x, z: cmd.z } : null
+        set({ phase: 'moving', mode: 'walk', selected: null })
+        showRoute(path)
+        await walk(path, { to: spot })
+        if (!alive()) return
+        set({ phase: 'idle', atNode: spot ? null : near.id, route: null })
         return
       }
       case 'enter': {
         const c = getCategory(cmd.id)
         const finalYaw = shopPose(c).rotationY
+        const isCinema = c.id === 'movies'
+        const to = isCinema ? doorId(c.id) : insideId(c.id)
         set({ phase: 'moving', mode: 'walk' })
-        if (c.id === 'movies') {
-          if (inAir) await descend(doorId(c.id), finalYaw)
-          if (!alive()) return
-          await walk(inAir ? [doorId(c.id)] : route(doorId(c.id)), { finalYaw, finalPitch: CINEMA_PITCH })
-          if (!alive()) return
-          set({ phase: 'idle', atNode: doorId(c.id) })
-          return
-        }
+        let path: string[]
         if (inAir) {
-          await descend(doorId(c.id), finalYaw)
+          // The mode was the overview when this started, so the way begins where we land.
+          path = await landNear(to)
           if (!alive()) return
-          await walk([insideId(c.id)], { finalYaw, finalPitch: SHOP_PITCH })
         } else {
-          await walk(route(insideId(c.id)), { finalYaw, finalPitch: SHOP_PITCH })
+          path = route(to)
+          showRoute(path)
         }
+        await walk(path, { finalYaw, finalPitch: isCinema ? CINEMA_PITCH : SHOP_PITCH })
         if (!alive()) return
-        set({ phase: 'focused', atNode: insideId(c.id) })
+        set({ phase: isCinema ? 'idle' : 'focused', atNode: to, route: null })
         return
       }
       case 'enterCinema': {
@@ -327,9 +410,8 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
         if (!selected) return
         if (atNode === insideId(selected)) {
           set({ phase: 'moving' })
-          // Step out and face down the street, back towards the chowk.
-          const { dir } = streetFrame(getCategory(selected).street)
-          await walk([doorId(selected)], { finalYaw: yawToward(-dir[0], -dir[1]) })
+          // Step out and face the street.
+          await walk([doorId(selected)], { finalYaw: shopPose(getCategory(selected)).rotationY + Math.PI })
           if (!alive()) return
           set({ atNode: doorId(selected) })
         }
@@ -339,7 +421,9 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
       case 'overview': {
         if (inAir && state.phase === 'idle') return
         set({ phase: 'moving', mode: 'overview', selected: null })
-        r.orbit = 0
+        r.orbit = r.tilt = 0
+        r.zoom = r.zoomTo = 1
+        r.fovTo = FOV
         const pose = overviewPose(0)
         await fly(pose.pos, pose.quat, 2.6, 'early')
         if (!alive()) return
@@ -381,6 +465,25 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
   }
 
   useEffect(() => {
+    if (phase !== 'opening') return
+    run.current++
+    kill()
+    const r = rig.current
+    r.drift = r.bob = 0
+    if (reduced.current) {
+      const pose = overviewPose(0)
+      r.pos.copy(pose.pos)
+      r.quat.copy(pose.quat)
+      r.control = 'tween'
+    } else r.control = 'cine'
+    return () => {
+      r.control = 'tween'
+      cine.on = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase === 'opening'])
+
+  useEffect(() => {
     if (phase === 'intro') void execute({ type: 'intro' })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase === 'intro'])
@@ -400,59 +503,141 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
   useEffect(() => {
     const el = gl.domElement
     el.style.touchAction = 'none'
-    let down = false
-    let lx = 0
-    let ly = 0
+    const fingers = new Map<number, { x: number; y: number }>()
+    const zoomBy = (k: number) => {
+      const r = rig.current
+      const s = auraStore.get()
+      if (s.phase !== 'idle') return
+      if (s.mode === 'overview') r.zoomTo = THREE.MathUtils.clamp(r.zoomTo * k, ZOOM.min, ZOOM.max)
+      else r.fovTo = THREE.MathUtils.clamp(r.fovTo * k, 24, 58)
+    }
     const onDown = (e: PointerEvent) => {
       if (cityLive.paused) return
-      down = true
-      lx = e.clientX
-      ly = e.clientY
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
     }
     const onMove = (e: PointerEvent) => {
-      if (!down) return
-      const dx = e.clientX - lx
-      const dy = e.clientY - ly
-      lx = e.clientX
-      ly = e.clientY
+      const at = fingers.get(e.pointerId)
+      if (!at) return
+      const dx = e.clientX - at.x
+      const dy = e.clientY - at.y
+      if (fingers.size === 2) {
+        const [other] = [...fingers].filter(([id]) => id !== e.pointerId).map(([, p]) => p)
+        const before = Math.hypot(at.x - other.x, at.y - other.y)
+        const after = Math.hypot(e.clientX - other.x, e.clientY - other.y)
+        if (before > 10 && after > 10) zoomBy(before / after)
+        at.x = e.clientX
+        at.y = e.clientY
+        return
+      }
+      at.x = e.clientX
+      at.y = e.clientY
       const r = rig.current
       const s = auraStore.get()
       const k = e.pointerType === 'touch' ? 1.5 : 1
       if (s.mode === 'walk' && s.phase === 'idle') {
-        r.yaw += dx * 0.0045 * k
-        r.pitch = THREE.MathUtils.clamp(r.pitch + dy * 0.0035 * k, -0.7, 0.55)
+        const lens = r.fov / FOV
+        r.yaw += dx * 0.0045 * k * lens
+        r.pitch = THREE.MathUtils.clamp(r.pitch + dy * 0.0035 * k * lens, -0.7, 1.1)
         el.style.cursor = 'grabbing'
       } else if (s.mode === 'overview' && s.phase === 'idle' && r.control === 'overview') {
         r.orbit -= dx * 0.0035 * k
+        r.tilt = THREE.MathUtils.clamp(r.tilt + dy * 0.0022 * k, -0.16, 0.95)
         el.style.cursor = 'grabbing'
       }
     }
-    const onUp = () => {
-      down = false
+    const onUp = (e: PointerEvent) => {
+      fingers.delete(e.pointerId)
       if (el.style.cursor === 'grabbing') el.style.cursor = ''
     }
+    const onWheel = (e: WheelEvent) => {
+      if (cityLive.paused) return
+      e.preventDefault()
+      zoomBy(Math.exp(THREE.MathUtils.clamp(e.deltaY, -120, 120) * 0.0011))
+    }
     el.addEventListener('pointerdown', onDown)
+    el.addEventListener('wheel', onWheel, { passive: false })
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
     return () => {
       el.removeEventListener('pointerdown', onDown)
+      el.removeEventListener('wheel', onWheel)
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
     }
   }, [gl])
 
+  // ------------------------------------------------------------------ Walking freely
+
+  /** One step of free walking: slides along walls, and stops at the edge of the city. */
+  const stroll = (dt: number) => {
+    const r = rig.current
+    const ease = 1 - Math.exp(-dt * 9)
+    const top = walkKeys.fast ? STROLL.fast : STROLL.speed
+    r.speed += (walkKeys.forward * top - r.speed) * ease
+    r.spin += (walkKeys.turn * STROLL.turn - r.spin) * ease
+    r.yaw += r.spin * dt
+    if (Math.abs(r.speed) < 0.05) {
+      r.bob *= 1 - ease
+      return
+    }
+    const go = r.speed * dt
+    const nx = r.pos.x - Math.sin(r.yaw) * go
+    const nz = r.pos.z - Math.cos(r.yaw) * go
+    const free = (x: number, z: number) =>
+      x > CITY.minX + 2 && x < CITY.maxX - 2 && z > CITY.minZ + 2 && z < CITY.maxZ - 2 && Math.hypot(x, z) > 4.2 && isOpen(x, z, 0.6)
+    if (free(nx, nz)) r.pos.set(nx, EYE, nz)
+    else if (free(nx, r.pos.z)) r.pos.x = nx
+    else if (free(r.pos.x, nz)) r.pos.z = nz
+    else r.speed = 0
+    r.pos.y = EYE
+    r.stride += Math.abs(go)
+    r.bob = reduced.current ? 0 : Math.sin(r.stride * 1.8) * 0.03
+  }
+
+  const doors = useRef(CATEGORIES.filter((c) => c.id !== 'movies').map((c) => ({ id: c.id, x: getNode(doorId(c.id)).x, z: getNode(doorId(c.id)).z })))
+  const nextLook = useRef(0)
+  /** A few times a second: which shop's door are we at, and what is this place called? */
+  const lookAround = (time: number) => {
+    if (time < nextLook.current) return
+    nextLook.current = time + 0.2
+    const s = auraStore.get()
+    const { x, z } = rig.current.pos
+    const near = s.mode === 'walk' && s.phase === 'idle' ? (doors.current.find((d) => Math.hypot(d.x - x, d.z - z) < AT_DOOR)?.id ?? null) : null
+    const p: Partial<AuraState> = {}
+    if (near !== s.nearShop) p.nearShop = near
+    if (s.mode === 'walk' && s.phase === 'idle' && Math.abs(rig.current.speed) > 0.1) {
+      const node = startNode()
+      if (node !== s.atNode) p.atNode = node
+    }
+    if (Object.keys(p).length) set(p)
+  }
+
   // ------------------------------------------------------------------ Per frame
 
-  const tmp = useRef({ dir: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler(0, 0, 0, 'YXZ') })
-  useFrame(({ clock, pointer, size }) => {
+  const tmp = useRef({ dir: new THREE.Vector3(), look: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler(0, 0, 0, 'YXZ') })
+  useFrame(({ clock, pointer, size }, delta) => {
     const r = rig.current
     const t = clock.elapsedTime
+    const dt = Math.min(delta, 0.05)
+    const s = auraStore.get()
     r.portrait = size.width / size.height < 0.9
 
-    if (r.control === 'overview') {
-      const pose = overviewPose(r.orbit)
+    const ease = 1 - Math.exp(-dt * 7)
+    r.zoom += (r.zoomTo - r.zoom) * ease
+    r.fov += (r.fovTo - r.fov) * ease
+    if (r.control === 'look' && s.phase === 'idle' && s.mode === 'walk') stroll(dt)
+    lookAround(t)
+
+    let fov = r.fov
+    if (r.control === 'cine') {
+      fov = cine.fov
+      r.fov = fov
+      r.pos.set(...cine.pos)
+      r.quat.copy(lookQuat(r.pos, tmp.current.look.set(...cine.look)))
+    } else if (r.control === 'overview') {
+      const pose = overviewPose(r.orbit, r.tilt, r.zoom)
       r.pos.copy(pose.pos)
       r.quat.copy(pose.quat)
     } else if (r.control === 'look') {
@@ -466,6 +651,11 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
       r.pos.z + Math.cos(t * 0.05) * 2 * d,
     )
     camera.quaternion.copy(r.quat)
+    const lens = camera as THREE.PerspectiveCamera
+    if (Math.abs(lens.fov - fov) > 0.01) {
+      lens.fov = fov
+      lens.updateProjectionMatrix()
+    }
 
     // Share where we are with the minimap, shadows and fog.
     const dir = tmp.current.dir.set(0, 0, -1).applyQuaternion(camera.quaternion)

@@ -10,7 +10,6 @@ import TrailerDialog from '../ui/TrailerDialog'
 import { btn } from '../ui/kit'
 import { listen, wish } from '../world/stage'
 
-const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six']
 
 /** What floats over the 3D lobby: the welcome panel and how to move around. */
 export default function Lobby() {
@@ -77,7 +76,7 @@ export default function Lobby() {
           >
             <p className="text-[15px] font-semibold text-grape-dark">WELCOME TO RAJ MAHAL TALKIES</p>
             <h1 id="lobby-title" className="mt-1.5 font-sora text-3xl font-extrabold leading-tight sm:text-[2.6rem]">
-              {films.length ? WORDS[films.length] : 'Great'} films. Every seat in 3D.
+              Look around, then pick tonight’s film.
             </h1>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
               <button type="button" onClick={() => go('/cinema/city')} className={`${btn.primary} min-h-13 px-7 text-lg`}>

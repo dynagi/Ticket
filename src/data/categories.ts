@@ -1,24 +1,25 @@
-// Booking categories and where their flagship shops stand in the bazaar.
+// Booking categories and where their landmarks stand in the city.
 // Kept free of three.js so the UI bundle stays small.
 
 export type CategoryId = 'flights' | 'trains' | 'movies' | 'hotels' | 'events' | 'buses'
-export type StreetId = 'north' | 'east' | 'south' | 'west'
 export type Vec3 = [number, number, number]
 
 export interface Category {
   id: CategoryId
   name: string
+  /** One word, for small buttons. */
+  short: string
   /** Invented shop / agency name shown on the sign board. */
   shopName: string
   /** Shop colour used inside the shop. */
   color: string
   /** Neon colour for the outside of the shop, its label, buttons and map marker. */
   glow: string
-  street: StreetId
-  /** Distance from the chowk centre along the street, in metres. */
-  along: number
-  /** Which side of the street: +1 / -1 (see streetFrame). */
-  side: 1 | -1
+  /** Centre of the entrance hall in the city, and which way its front faces (0 = south). */
+  at: [number, number]
+  facing: number
+  /** The landmark behind it: how far it reaches to each side and back from the hall's centre. */
+  site: { half: number; back: number }
   /** Height of the floating sign above the roof props (relative to the old 5.25 m roof). */
   labelHeight: number
   blurb: string
@@ -26,34 +27,20 @@ export interface Category {
   steps: string[]
 }
 
-export const STREET_HALF = 5
-/** Flagship shop size (metres). `floor` is the height of the shop floor above the street. */
+/** Entrance hall size (metres). `floor` is the height of the shop floor above the street. */
 export const FLAGSHIP = { width: 12, depth: 11, front: 5.5, roof: 9.35, floor: 0.3 }
-const SETBACK = STREET_HALF + FLAGSHIP.depth / 2
-
-export const STREETS: Record<StreetId, { name: string; dir: [number, number]; length: number }> = {
-  north: { name: 'Royal Street', dir: [0, -1], length: 70 },
-  east: { name: 'Travel Street', dir: [1, 0], length: 86 },
-  south: { name: 'Gate Street', dir: [0, 1], length: 86 },
-  west: { name: 'Show Street', dir: [-1, 0], length: 86 },
-}
-
-/** Unit vector along a street (away from the chowk) and the perpendicular for side +1. */
-export function streetFrame(street: StreetId) {
-  const [dx, dz] = STREETS[street].dir
-  return { dir: [dx, dz] as [number, number], perp: [-dz, dx] as [number, number] }
-}
 
 export const CATEGORIES: Category[] = [
   {
     id: 'flights',
     name: 'Flights',
+    short: 'Flights',
     shopName: 'Sky Bazaar Travels',
     color: '#4fa3d9',
     glow: '#4FA8FF',
-    street: 'east',
-    along: 28,
-    side: -1,
+    at: [180, 0],
+    facing: -Math.PI / 2,
+    site: { half: 46, back: 34 },
     labelHeight: 9.2,
     blurb: 'Walk the cabin and compare legroom before you pick a seat.',
     keywords: ['flight', 'flights', 'fly', 'plane', 'air', 'airport', 'airline'],
@@ -62,12 +49,13 @@ export const CATEGORIES: Category[] = [
   {
     id: 'trains',
     name: 'Trains',
+    short: 'Trains',
     shopName: 'Rajpath Rail Booking',
     color: '#3fa27e',
     glow: '#3EE6D2',
-    street: 'east',
-    along: 56,
-    side: 1,
+    at: [54, 42.5],
+    facing: 0,
+    site: { half: 20, back: 20 },
     labelHeight: 10.6,
     blurb: 'See coaches and berths in 3D, then pick where you’ll sleep.',
     keywords: ['train', 'trains', 'rail', 'railway', 'station', 'berth'],
@@ -76,26 +64,28 @@ export const CATEGORIES: Category[] = [
   {
     id: 'movies',
     name: 'Movies',
+    short: 'Movies',
     shopName: 'Raj Mahal Talkies',
     color: '#d2414b',
     glow: '#FF5C7A',
-    street: 'west',
-    along: 28,
-    side: 1,
+    at: [-54, -15.5],
+    facing: 0,
+    site: { half: 20, back: 22 },
     labelHeight: 10.4,
-    blurb: 'Sit in any seat of the hall and check the screen before you book.',
+    blurb: 'Walk into the lobby, find your film and choose a theatre and showtime.',
     keywords: ['movie', 'movies', 'cinema', 'film', 'films', 'show', 'theatre', 'theater'],
     steps: ['Pick a film and a showtime', 'Walk the hall in 3D', 'Book the seat with the view you like'],
   },
   {
     id: 'hotels',
     name: 'Hotels',
+    short: 'Hotels',
     shopName: 'Haveli Stays',
     color: '#d9a441',
     glow: '#FFB547',
-    street: 'north',
-    along: 26,
-    side: 1,
+    at: [42, -85.5],
+    facing: 0,
+    site: { half: 28, back: 20 },
     labelHeight: 11.8,
     blurb: 'Tour the room and the view from the window before you book.',
     keywords: ['hotel', 'hotels', 'stay', 'room', 'rooms', 'resort', 'lodge'],
@@ -104,12 +94,13 @@ export const CATEGORIES: Category[] = [
   {
     id: 'events',
     name: 'Concerts & Events',
+    short: 'Events',
     shopName: 'Mela Live',
     color: '#a464d6',
     glow: '#B48CFF',
-    street: 'west',
-    along: 56,
-    side: -1,
+    at: [-122, -15.5],
+    facing: 0,
+    site: { half: 28, back: 38.5 },
     labelHeight: 10.2,
     blurb: 'Stand in your section and see the stage from there.',
     keywords: ['event', 'events', 'concert', 'concerts', 'gig', 'sports', 'match', 'stadium', 'festival', 'comedy', 'music'],
@@ -118,18 +109,22 @@ export const CATEGORIES: Category[] = [
   {
     id: 'buses',
     name: 'Buses',
+    short: 'Buses',
     shopName: 'Rajpath Travels',
     color: '#e07a2e',
     glow: '#FF8A3D',
-    street: 'south',
-    along: 56,
-    side: 1,
+    at: [122, 42.5],
+    facing: 0,
+    site: { half: 28, back: 20 },
     labelHeight: 9.2,
     blurb: 'Check seater and sleeper layouts from the inside.',
     keywords: ['bus', 'buses', 'coach', 'sleeper', 'seater'],
     steps: ['Search buses on your route', 'Look inside sleeper and seater layouts', 'Pick your seat'],
   },
 ]
+
+/** Only the cinema can be used so far; every other shop is a preview. */
+export const isBookable = (id: CategoryId) => id === 'movies'
 
 export function getCategory(id: CategoryId): Category {
   return CATEGORIES.find((c) => c.id === id)!
@@ -148,14 +143,9 @@ export function matchCategories(query: string): Category[] {
   )
 }
 
-/** World position and Y rotation of a flagship; its front (+z locally) faces the street. */
+/** World position and Y rotation of an entrance hall; its front (+z locally) faces the street. */
 export function shopPose(c: Category): { position: Vec3; rotationY: number } {
-  const { dir, perp } = streetFrame(c.street)
-  const x = dir[0] * c.along + perp[0] * c.side * SETBACK
-  const z = dir[1] * c.along + perp[1] * c.side * SETBACK
-  const fx = -perp[0] * c.side
-  const fz = -perp[1] * c.side
-  return { position: [x, 0, z], rotationY: Math.atan2(fx, fz) }
+  return { position: [c.at[0], 0, c.at[1]], rotationY: c.facing }
 }
 
 /** Convert a point in a shop's local space (x across the front, y up, z towards the street) to world space. */

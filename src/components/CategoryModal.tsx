@@ -12,7 +12,7 @@ export default function CategoryModal() {
 
   useEffect(() => {
     if (!open) return
-    panel.current?.focus()
+    panel.current?.focus({ preventScroll: true })
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeCategory()
     }
@@ -40,7 +40,7 @@ export default function CategoryModal() {
         <button
           type="button"
           onClick={closeCategory}
-          aria-label="Close and step back out to the bazaar"
+          aria-label="Close and step back out to the street"
           className="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-full text-ivory/70 transition hover:bg-ivory/10 hover:text-ivory"
         >
           <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -49,7 +49,7 @@ export default function CategoryModal() {
         </button>
 
         <p className="text-sm font-semibold text-gold">Coming soon</p>
-        <h2 id="category-title" className="mt-1 font-display text-4xl leading-tight text-ivory">
+        <h2 id="category-title" className="mt-1 font-display text-3xl font-bold leading-tight text-ivory">
           {category.name}
         </h2>
         <p className="mt-1 text-[15px] text-gold-bright">Inside {category.shopName}</p>
@@ -78,7 +78,7 @@ export default function CategoryModal() {
           onClick={closeCategory}
           className="mt-6 w-full rounded-full border border-ivory/25 px-5 py-3 font-semibold text-ivory transition hover:border-gold hover:text-gold-bright"
         >
-          Back to the bazaar
+          Back to the street
         </button>
       </div>
     </aside>

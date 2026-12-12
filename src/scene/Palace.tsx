@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { PALACE_Z } from './world/layout'
+import { PALACE_Z } from '../city/plan'
 import { useMats } from './materials'
 import Merged from './Merged'
 import { Chhatri, Finial } from './parts'

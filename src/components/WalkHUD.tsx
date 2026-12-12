@@ -1,101 +1,154 @@
 import { useEffect, type ReactNode } from 'react'
+import { ArrowDown, ArrowUp, RotateCcw, RotateCw } from 'lucide-react'
+import { getCategory, isBookable } from '../data/categories'
 import { getNode } from '../navigation/graph'
-import { backToOverview, enterCinema, step, turn, useAura } from '../store/useAuraStore'
+import { backToOverview, enterNearby, step, turn, useAura, walkKeys } from '../store/useAuraStore'
+import CategoryIcon from './CategoryIcon'
 import CategoryNav from './CategoryNav'
 import MiniMap from './MiniMap'
 
 const QUARTER = Math.PI / 4
 
-function RoundButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled: boolean; children: ReactNode }) {
+const stopWalking = () => {
+  walkKeys.forward = walkKeys.turn = 0
+  walkKeys.fast = false
+}
+
+/** Moves for as long as it is held down. A keyboard press, which can't be held the same way, makes one step or turn. */
+function HoldButton({ label, hold, tap, children }: { label: string; hold: () => void; tap: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
-      onClick={onClick}
-      disabled={disabled}
-      className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-ivory/20 bg-umber/80 text-ivory backdrop-blur-md transition hover:border-gold hover:text-gold-bright disabled:opacity-40"
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        hold()
+      }}
+      onPointerUp={stopWalking}
+      onPointerCancel={stopWalking}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={(e) => {
+        if (e.detail === 0) tap()
+      }}
+      className="grid h-12 w-12 shrink-0 touch-none select-none place-items-center rounded-full border border-ivory/25 bg-umber/80 text-ivory backdrop-blur-md transition hover:border-gold active:bg-gold active:text-umber"
     >
-      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        {children}
-      </svg>
+      {children}
     </button>
   )
 }
 
-/** Street-level controls: where you are, a minimap, step/turn buttons, the shop list and the way back up. */
+/** Street-level controls: a map, where you are, the six shops, walking controls, and the door you are standing at. */
 export default function WalkHUD() {
   const mode = useAura((s) => s.mode)
   const phase = useAura((s) => s.phase)
   const atNode = useAura((s) => s.atNode)
+  const panel = useAura((s) => s.panel)
+  const nearShop = useAura((s) => s.nearShop)
+  const heading = useAura((s) => (s.phase === 'moving' && s.command?.cmd.type === 'enter' ? s.command.cmd.id : null))
   const open = mode === 'walk' && phase !== 'focused'
-  const busy = phase !== 'idle'
-  const place = atNode ? getNode(atNode).label ?? 'The bazaar' : 'The bazaar'
+  const keys = open && !panel
+  const place = heading ? `Walking to ${getCategory(heading).shopName}` : ((atNode && getNode(atNode).label) ?? 'AURA City')
+  const door = nearShop && phase === 'idle' ? getCategory(nearShop) : null
 
   useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
+    if (!keys) return
+    const held = new Set<string>()
+    const apply = () => {
+      const on = (...k: string[]) => (k.some((x) => held.has(x)) ? 1 : 0)
+      walkKeys.forward = on('w', 'arrowup') - on('s', 'arrowdown')
+      walkKeys.turn = on('a', 'arrowleft') - on('d', 'arrowright')
+      walkKeys.fast = held.has('shift')
+    }
+    const MOVES = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift']
+    const onDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement
       if (e.altKey || e.ctrlKey || e.metaKey || target.closest('input, textarea, select')) return
       const key = e.key.toLowerCase()
-      if (key === 'arrowup' || key === 'w') step(1)
-      else if (key === 'arrowdown' || key === 's') step(-1)
-      else if (key === 'arrowleft' || key === 'a') turn(QUARTER)
-      else if (key === 'arrowright' || key === 'd') turn(-QUARTER)
-      else if (key === 'e') enterCinema()
+      if (MOVES.includes(key)) {
+        held.add(key)
+        apply()
+        if (key !== 'shift') e.preventDefault()
+      } else if (key === 'e' && !e.repeat) enterNearby()
       else if (key === 'escape') backToOverview()
-      else return
-      e.preventDefault()
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open])
+    const onUp = (e: KeyboardEvent) => {
+      held.delete(e.key.toLowerCase())
+      apply()
+    }
+    const release = () => {
+      held.clear()
+      stopWalking()
+    }
+    window.addEventListener('keydown', onDown)
+    window.addEventListener('keyup', onUp)
+    window.addEventListener('blur', release)
+    return () => {
+      release()
+      window.removeEventListener('keydown', onDown)
+      window.removeEventListener('keyup', onUp)
+      window.removeEventListener('blur', release)
+    }
+  }, [keys])
 
   return (
-    <div
-      inert={!open}
-      className={`pointer-events-none absolute inset-0 z-30 transition-opacity duration-500 ${open ? 'opacity-100' : 'opacity-0'}`}
-    >
+    <div inert={!open} className={`pointer-events-none absolute inset-0 z-30 transition-opacity duration-500 ${open ? 'opacity-100' : 'invisible opacity-0'}`}>
       {/* Map, top right under the navbar */}
-      <div className="pointer-events-auto absolute right-3 top-20 h-32 w-32 overflow-hidden rounded-2xl border border-gold/35 bg-umber/75 p-1.5 shadow-xl backdrop-blur-md sm:right-6 sm:top-24 sm:h-48 sm:w-48">
+      <div className="pointer-events-auto absolute right-4 top-20 h-36 w-36 overflow-hidden rounded-2xl border border-ivory/25 bg-umber/75 p-1.5 shadow-xl backdrop-blur-md sm:top-24 sm:h-52 sm:w-52 md:right-10">
         <MiniMap />
       </div>
 
+      {/* The door you are standing at */}
+      <div aria-live="polite" className="absolute inset-x-4 bottom-64 flex justify-center lg:bottom-52">
+        {door && (
+          <div key={door.id} className="pointer-events-auto flex w-full max-w-[30rem] animate-rise items-center gap-4 rounded-2xl border-2 bg-umber/90 p-3.5 pr-4 shadow-2xl backdrop-blur-xl" style={{ borderColor: door.glow }}>
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl text-[#0b1226] max-sm:hidden" style={{ background: door.glow }}>
+              <CategoryIcon id={door.id} className="h-7 w-7" />
+            </span>
+            <p className="min-w-0">
+              <span className="block font-display text-lg font-bold leading-tight">{door.shopName}</span>
+              <span className="text-[15px] text-ivory/85">
+                {door.name}. {isBookable(door.id) ? 'Open now' : 'Coming soon, look inside'}
+              </span>
+            </p>
+            <button type="button" onClick={enterNearby} className="ml-auto flex min-h-11 shrink-0 items-center gap-2.5 rounded-full bg-gold py-1.5 pl-2 pr-5 font-bold text-umber transition hover:bg-gold-bright">
+              <kbd className="grid h-7 w-7 place-items-center rounded-lg bg-umber/90 font-display text-sm font-extrabold text-gold-bright">E</kbd>
+              Enter
+            </button>
+          </div>
+        )}
+      </div>
+
       {/* Where you are and the shops, bottom left */}
-      <div className="pointer-events-auto absolute bottom-[8.5rem] left-3 right-3 rounded-2xl bg-umber/75 px-4 py-3 backdrop-blur-md sm:bottom-6 sm:left-6 sm:right-auto sm:max-w-[30rem]">
-        <p className="font-display text-2xl leading-tight text-ivory [text-shadow:0_2px_14px_var(--color-umber)] sm:text-3xl">{place}</p>
-        <p className="mt-1 text-[15px] text-ivory [text-shadow:0_0_6px_var(--color-umber),0_1px_10px_var(--color-umber)]">
-          Drag to look around. Click a shop or the street to walk there.
-        </p>
-        <div className="mt-3 max-sm:hidden">
+      <div className="pointer-events-auto absolute inset-x-4 bottom-[5.5rem] rounded-2xl border border-ivory/15 bg-umber/80 px-4 py-3 backdrop-blur-md sm:right-auto md:left-10 md:max-lg:bottom-24 lg:bottom-8">
+        <p className="font-display text-xl font-bold leading-tight text-ivory">{place}</p>
+        <p className="mt-1 text-sm text-ivory/85 max-sm:hidden">W A S D or arrows to walk, Shift to hurry. Drag to look, click a street to go there.</p>
+        <div className="mt-3">
           <CategoryNav />
         </div>
       </div>
 
-      {/* Step and turn, bottom centre on phones, bottom right elsewhere */}
-      <div className="pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-2 sm:left-auto sm:right-6 sm:translate-x-0">
-        <RoundButton label="Turn left" onClick={() => turn(QUARTER)} disabled={busy}>
-          <path d="M9 14L4 9l5-5" />
-          <path d="M4 9h10a6 6 0 010 12h-2" />
-        </RoundButton>
-        <div className="flex flex-col gap-2">
-          <RoundButton label="Walk forward" onClick={() => step(1)} disabled={busy}>
-            <path d="M12 19V5M5 12l7-7 7 7" />
-          </RoundButton>
-          <RoundButton label="Walk back" onClick={() => step(-1)} disabled={busy}>
-            <path d="M12 5v14M19 12l-7 7-7-7" />
-          </RoundButton>
-        </div>
-        <RoundButton label="Turn right" onClick={() => turn(-QUARTER)} disabled={busy}>
-          <path d="M15 14l5-5-5-5" />
-          <path d="M20 9H10a6 6 0 000 12h2" />
-        </RoundButton>
+      {/* Walking, bottom right */}
+      <div className="pointer-events-auto absolute inset-x-4 bottom-5 flex items-center justify-end gap-2 max-sm:justify-between sm:bottom-8 sm:left-auto md:right-10">
+        <HoldButton label="Turn left" hold={() => (walkKeys.turn = 1)} tap={() => turn(QUARTER)}>
+          <RotateCcw className="h-5 w-5" aria-hidden="true" />
+        </HoldButton>
+        <HoldButton label="Walk forward" hold={() => (walkKeys.forward = 1)} tap={() => step(1)}>
+          <ArrowUp className="h-5 w-5" aria-hidden="true" />
+        </HoldButton>
+        <HoldButton label="Walk back" hold={() => (walkKeys.forward = -1)} tap={() => step(-1)}>
+          <ArrowDown className="h-5 w-5" aria-hidden="true" />
+        </HoldButton>
+        <HoldButton label="Turn right" hold={() => (walkKeys.turn = -1)} tap={() => turn(-QUARTER)}>
+          <RotateCw className="h-5 w-5" aria-hidden="true" />
+        </HoldButton>
         <button
           type="button"
           onClick={backToOverview}
-          className="ml-2 shrink-0 whitespace-nowrap rounded-full border border-gold/50 bg-umber/75 px-4 py-2.5 text-[15px] font-semibold text-ivory backdrop-blur-md transition hover:border-gold hover:text-gold-bright"
+          className="ml-1 min-h-12 shrink-0 whitespace-nowrap rounded-full border border-gold/60 bg-umber/80 px-4 text-[15px] font-semibold text-ivory backdrop-blur-md transition hover:border-gold"
         >
-          View from above
+          <span className="sm:hidden">Overview</span>
+          <span className="max-sm:hidden">View from above</span>
         </button>
       </div>
     </div>

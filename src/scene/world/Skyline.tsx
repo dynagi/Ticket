@@ -5,8 +5,8 @@ import { dayLive } from '../../store/useDayNight'
 import { skyLive } from '../skyColors'
 import { seededRandom, useDisposeOnUnmount } from '../utils'
 
-const R = 470
-const H = 92
+const R = 640
+const H = 118
 
 /** Far-off city on the horizon: one ring with a drawn silhouette, hazy by day and dotted with light at night. */
 export default function Skyline() {

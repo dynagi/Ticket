@@ -6,9 +6,9 @@ import { dayLive } from '../../store/useDayNight'
 import { useMats } from '../materials'
 import { mat4, useDisposeOnUnmount } from '../utils'
 import { Instances } from './Instances'
-import { LAMPS } from './layout'
+import { LAMPS } from '../../city/buildings'
 
-const HEIGHT = 5.2
+const HEIGHT = 5.6
 const REACH = 1.5
 
 /**

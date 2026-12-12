@@ -16,7 +16,7 @@ export default function Merged({ children }: { children: ReactNode }) {
     if (!group) return
     group.updateWorldMatrix(true, true)
     const toLocal = group.matrixWorld.clone().invert()
-    const byMaterial = new Map<THREE.Material, { parts: THREE.BufferGeometry[]; shadow: boolean }>()
+    const byMaterial = new Map<THREE.Material, { parts: THREE.BufferGeometry[]; shadow: boolean; painted: boolean }>()
     const hidden: { mesh: THREE.Mesh; raycast: THREE.Mesh['raycast'] }[] = []
     const matrix = new THREE.Matrix4()
     const instance = new THREE.Matrix4()
@@ -24,11 +24,14 @@ export default function Merged({ children }: { children: ReactNode }) {
     group.traverse((o) => {
       const mesh = o as THREE.Mesh
       if (!mesh.isMesh || Array.isArray(mesh.material)) return
-      const entry = byMaterial.get(mesh.material) ?? { parts: [], shadow: mesh.material.type !== 'MeshBasicMaterial' }
+      const entry = byMaterial.get(mesh.material) ?? { parts: [], shadow: mesh.material.type !== 'MeshBasicMaterial', painted: mesh.material.vertexColors }
       byMaterial.set(mesh.material, entry)
       const add = (m: THREE.Matrix4) => {
         const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()
-        for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name)
+        // Painted parts carry their colours in their corners, and have no picture to map.
+        const keep = entry.painted ? ['position', 'normal', 'color'] : ['position', 'normal', 'uv']
+        for (const name of Object.keys(g.attributes)) if (!keep.includes(name)) g.deleteAttribute(name)
+        if (entry.painted && !g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3))
         entry.parts.push(g.applyMatrix4(m))
       }
       matrix.multiplyMatrices(toLocal, mesh.matrixWorld)

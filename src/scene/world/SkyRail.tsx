@@ -4,15 +4,17 @@ import * as THREE from 'three'
 import { useMats } from '../materials'
 import { mat4, useDisposeOnUnmount } from '../utils'
 import { Instances } from './Instances'
-import { RAIL, RAIL_LENGTH, RAIL_PILLARS, railAt } from './layout'
+import { RAIL, RAIL_LENGTH, RAIL_PILLARS, railAt } from '../../city/rail'
 
-const CARS = 4
-const CAR_GAP = 4.3
-const SPEED = 9
+const CARS = 6
+const CAR_GAP = 7.9
+const SPEED = 13
+/** Frame legs stand this far either side of the middle of the road. */
+const LEG = 7
 
 /** A closed band that follows the loop: a flat strip between two offsets and two heights. */
 function sweep(left: number, right: number, bottom: number, top: number) {
-  const N = 160
+  const N = 260
   const profile = [[left, top], [right, top], [right, bottom], [left, bottom]]
   const at = { x: 0, z: 0, yaw: 0 }
   const positions: number[] = []
@@ -38,7 +40,7 @@ function sweep(left: number, right: number, bottom: number, top: number) {
   return g
 }
 
-/** Raised loop track over the side lanes with a pod train that never stops. */
+/** Raised metro over the avenues, with a train that never stops. */
 export default function SkyRail() {
   const { city } = useMats()
   const cars = useRef<THREE.InstancedMesh>(null)
@@ -47,12 +49,12 @@ export default function SkyRail() {
   const own = useMemo(() => {
     const y = RAIL.height
     return {
-      deck: sweep(-0.95, 0.95, y - 0.55, y),
-      glowL: sweep(-1.02, -0.93, y - 0.32, y - 0.14),
-      glowR: sweep(0.93, 1.02, y - 0.32, y - 0.14),
+      deck: sweep(-1.2, 1.2, y - 0.55, y),
+      glowL: sweep(-1.28, -1.18, y - 0.32, y - 0.14),
+      glowR: sweep(1.18, 1.28, y - 0.32, y - 0.14),
       box: new THREE.BoxGeometry(1, 1, 1),
-      car: new THREE.CapsuleGeometry(0.85, 2.3, 6, 14).rotateX(Math.PI / 2).translate(0, 0.95, 0),
-      band: new THREE.CapsuleGeometry(0.87, 1.9, 6, 14).rotateX(Math.PI / 2).scale(1, 0.42, 1).translate(0, 1.12, 0),
+      car: new THREE.CapsuleGeometry(1.15, 5.1, 6, 14).rotateX(Math.PI / 2).translate(0, 1.25, 0),
+      band: new THREE.CapsuleGeometry(1.17, 4.7, 6, 14).rotateX(Math.PI / 2).scale(1, 0.42, 1).translate(0, 1.48, 0),
     }
   }, [])
   useDisposeOnUnmount(own)
@@ -62,8 +64,8 @@ export default function SkyRail() {
     const beams: THREE.Matrix4[] = []
     for (const p of RAIL_PILLARS) {
       const base = mat4(p.position, p.rotationY)
-      for (const s of [1, -1]) legs.push(base.clone().multiply(mat4([s * 2.2, (RAIL.height - 0.9) / 2, 0], 0, [0.36, RAIL.height - 0.9, 0.5])))
-      beams.push(base.clone().multiply(mat4([0, RAIL.height - 0.85, 0], 0, [4.9, 0.6, 0.6])))
+      for (const s of [1, -1]) legs.push(base.clone().multiply(mat4([s * LEG, (RAIL.height - 0.9) / 2, 0], 0, [0.36, RAIL.height - 0.9, 0.5])))
+      beams.push(base.clone().multiply(mat4([0, RAIL.height - 0.85, 0], 0, [LEG * 2 + 0.5, 0.6, 0.7])))
     }
     return { legs, beams }
   }, [])

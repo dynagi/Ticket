@@ -116,6 +116,91 @@ export function makeHeritageTextures() {
   return { map: texture(stone.el), lights: texture(lights.el) }
 }
 
+/** More kinds of facade, each with its own window pattern. `lights` is which rooms are lit at night. */
+export const FACADES = {
+  /** Tall pale piers between narrow strips of glass. */
+  fins: { cols: 12, rows: 12, width: 1.15, height: 3.5 },
+  /** Brick with separate framed windows and a ledge on every floor. */
+  brick: { cols: 6, rows: 8, width: 1.9, height: 3.2 },
+  /** Flats: wide windows behind balcony rails. */
+  homes: { cols: 5, rows: 8, width: 2.9, height: 3.1 },
+}
+export type Facade = keyof typeof FACADES
+export function makeFacadeTextures(kind: Facade) {
+  const rand = seededRandom(kind.length * 97 + kind.charCodeAt(0))
+  const { cols, rows } = FACADES[kind]
+  const cw = kind === 'fins' ? 48 : kind === 'brick' ? 80 : 112
+  const ch = 80
+  const wall = canvas(cols * cw, rows * ch)
+  const lights = canvas(cols * cw, rows * ch)
+  const g = wall.ctx
+  const l = lights.ctx
+  g.fillStyle = kind === 'fins' ? '#e6e9ee' : kind === 'brick' ? '#dccfc4' : '#eeeae4'
+  g.fillRect(0, 0, wall.el.width, wall.el.height)
+  l.fillStyle = '#000'
+  l.fillRect(0, 0, lights.el.width, lights.el.height)
+  if (kind === 'brick') {
+    for (let y = 0; y < wall.el.height; y += 8) {
+      for (let x = (y / 8) % 2 ? -8 : 0; x < wall.el.width; x += 16) {
+        const v = 196 + Math.floor(rand() * 46)
+        g.fillStyle = `rgb(${v}, ${v - 8}, ${v - 14})`
+        g.fillRect(x + 1, y + 1, 14, 6)
+      }
+    }
+  }
+  const rooms = kind === 'homes' ? ['#ffd08a', '#ffe1b0', '#ffc070', '#ffe9c9'] : ['#ffd9a0', '#ffc67a', '#ffe9c9', '#bfe9ff', '#c9b8ff']
+  for (let r = 0; r < rows; r++) {
+    const busy = kind === 'homes' ? 0.5 : rand() < 0.2 ? 0.75 : 0.34
+    for (let c = 0; c < cols; c++) {
+      const x = c * cw
+      const y = r * ch
+      const [wx, wy, ww, wh] = kind === 'fins' ? [x + 15, y + 6, cw - 22, ch - 14] : kind === 'brick' ? [x + 20, y + 14, 40, 48] : [x + 14, y + 12, cw - 28, 46]
+      const tone = 62 + Math.floor(rand() * 36)
+      if (kind !== 'fins') {
+        g.fillStyle = kind === 'brick' ? '#f1e8dc' : '#b9b4ac'
+        g.fillRect(wx - 5, wy - 5, ww + 10, wh + 10)
+      }
+      g.fillStyle = `rgb(${tone}, ${tone + 22}, ${tone + 40})`
+      g.fillRect(wx, wy, ww, wh)
+      if (rand() < busy) {
+        l.globalAlpha = 0.35 + rand() * 0.65
+        l.fillStyle = rooms[Math.floor(rand() * rooms.length)]
+        l.fillRect(wx, wy, ww, wh)
+        l.globalAlpha = 1
+        if (rand() < 0.4) {
+          // Half-drawn curtains.
+          l.fillStyle = 'rgba(0,0,0,0.5)'
+          l.fillRect(wx, wy, ww * 0.35, wh)
+        }
+      }
+      g.strokeStyle = kind === 'brick' ? '#f1e8dc' : '#c9ced6'
+      g.lineWidth = 3
+      g.beginPath()
+      g.moveTo(wx + ww / 2, wy)
+      g.lineTo(wx + ww / 2, wy + wh)
+      g.stroke()
+      if (kind === 'homes') {
+        // Balcony: slab, rail and bars, with a plant now and then.
+        g.fillStyle = '#8f8a84'
+        g.fillRect(x + 6, y + 64, cw - 12, 7)
+        g.fillRect(x + 6, y + 40, cw - 12, 3)
+        for (let b = x + 8; b < x + cw - 8; b += 7) g.fillRect(b, y + 40, 1.6, 25)
+        if (rand() < 0.4) {
+          g.fillStyle = '#5b8a4a'
+          g.beginPath()
+          g.arc(x + 24 + rand() * 60, y + 46, 9, 0, 7)
+          g.fill()
+        }
+      }
+    }
+    if (kind === 'brick') {
+      g.fillStyle = '#efe4d6'
+      g.fillRect(0, r * ch + ch - 8, cols * cw, 6)
+    }
+  }
+  return { map: texture(wall.el), lights: texture(lights.el) }
+}
+
 /** Ground-floor shop windows, eight kinds of shop in a 4 × 2 sheet; each building shows one. */
 export const STOREFRONT_CELLS = { cols: 4, rows: 2 }
 export function makeStorefrontTexture() {
@@ -310,4 +395,146 @@ export function makeHologramTexture() {
     t.needsUpdate = true
   })
   return t
+}
+
+/** Names over the shops: one column per kind of shop in the storefront sheet, four names each. */
+export const SHOP_NAMES = { cols: 8, rows: 4 }
+export function makeShopNameTexture() {
+  const names = [
+    ['Nila Silks', 'Saree Mahal', 'Resham House', 'Banaras Weaves'],
+    ['Mithai Ghar', 'Laddoo Lane', 'Kesar Sweets', 'Gulab & Co'],
+    ['Chai Junction', 'Filter Kaapi', 'Cutting Chai', 'Monsoon Café'],
+    ['Book Bazaar', 'Pustak House', 'The Last Page', 'Kitab Corner'],
+    ['Phool Gali', 'Marigold', 'Jasmine & Rose', 'Garland House'],
+    ['Pixel Point', 'Neon Gadgets', 'Byte Bazaar', 'Screen Street'],
+    ['Clay & Brass', 'Mitti Studio', 'Pital House', 'Terracotta'],
+    ['Darzi & Sons', 'Kurta Co', 'Thread & Tale', 'The Tailor'],
+  ]
+  const W = 256
+  const H = 64
+  const { el, ctx } = canvas(W * SHOP_NAMES.cols, H * SHOP_NAMES.rows)
+  const draw = () => {
+    ctx.fillStyle = '#0a0e1a'
+    ctx.fillRect(0, 0, el.width, el.height)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#fff'
+    names.forEach((list, c) =>
+      list.forEach((name, r) => {
+        ctx.font = `700 ${r % 2 ? 34 : 38}px ${r % 2 ? 'Sora, sans-serif' : "'Rozha One', Georgia, serif"}`
+        ctx.fillText(name, (c + 0.5) * W, (r + 0.54) * H, W - 22)
+      }),
+    )
+  }
+  draw()
+  const t = texture(el, false)
+  void Promise.all([document.fonts?.load("38px 'Rozha One'"), document.fonts?.load('700 34px Sora')]).then(() => {
+    draw()
+    t.needsUpdate = true
+  })
+  return t
+}
+
+/** Neon signs that stick out from a wall, letters stacked from top to bottom. */
+export const BLADES = { cols: 8, rows: 2 }
+export function makeBladeTexture() {
+  const words = ['CAFE', 'MUSIC', 'BOOKS', 'DANCE', 'SILK', 'CHAI', 'HOTEL', 'GAMES', 'TANDOOR', 'JAZZ', 'DOSA', 'ART', 'KITES', 'STUDIO', 'SPICE', 'RADIO']
+  const colors = ['#3EE6D2', '#FF5C7A', '#FFB547', '#B48CFF', '#FF8A3D', '#8df0a8', '#4FA8FF', '#ff9be0']
+  const W = 128
+  const H = 512
+  const { el, ctx } = canvas(W * BLADES.cols, H * BLADES.rows)
+  const draw = () => {
+    ctx.fillStyle = '#0b0f1d'
+    ctx.fillRect(0, 0, el.width, el.height)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    words.forEach((word, i) => {
+      const x = (i % BLADES.cols) * W
+      const y = Math.floor(i / BLADES.cols) * H
+      const color = colors[i % colors.length]
+      ctx.strokeStyle = color
+      ctx.lineWidth = 7
+      ctx.strokeRect(x + 11, y + 11, W - 22, H - 22)
+      const step = (H - 70) / word.length
+      const size = Math.min(78, step * 0.98)
+      ctx.font = `800 ${size}px Sora, system-ui, sans-serif`
+      ctx.fillStyle = color
+      ;[...word].forEach((ch, k) => ctx.fillText(ch, x + W / 2, y + 35 + step * (k + 0.53)))
+    })
+  }
+  draw()
+  const t = texture(el, false)
+  void document.fonts?.load('800 64px Sora').then(() => {
+    draw()
+    t.needsUpdate = true
+  })
+  return t
+}
+
+/** Looking into a landmark's glass hall: two lit floors, hanging lamps and people, behind slim mullions. */
+export function makeHallTextures() {
+  const rand = seededRandom(73)
+  const [w, h] = [2048, 512]
+  const draw = (night: boolean) => {
+    const el = document.createElement('canvas')
+    el.width = w
+    el.height = h
+    const ctx = el.getContext('2d')!
+    const sky = ctx.createLinearGradient(0, 0, 0, h)
+    if (night) {
+      sky.addColorStop(0, '#6b4a2c')
+      sky.addColorStop(0.45, '#a87440')
+      sky.addColorStop(0.5, '#5b3d26')
+      sky.addColorStop(1, '#b98250')
+    } else {
+      sky.addColorStop(0, '#a9d3ee')
+      sky.addColorStop(0.5, '#6da5cb')
+      sky.addColorStop(1, '#3f6f92')
+    }
+    ctx.fillStyle = sky
+    ctx.fillRect(0, 0, w, h)
+    if (night) {
+      for (const floor of [h * 0.5, h]) {
+        for (let x = 30; x < w; x += 74 + rand() * 40) {
+          // Pools of light from hanging lamps.
+          const g = ctx.createRadialGradient(x, floor - 170, 0, x, floor - 170, 120)
+          g.addColorStop(0, 'rgba(255,226,170,0.95)')
+          g.addColorStop(0.12, 'rgba(255,205,140,0.45)')
+          g.addColorStop(1, 'rgba(255,190,120,0)')
+          ctx.fillStyle = g
+          ctx.fillRect(x - 120, floor - 250, 240, 250)
+        }
+        for (let x = 10; x < w; x += 22 + rand() * 60) {
+          ctx.fillStyle = `rgba(38,22,18,${0.55 + rand() * 0.35})`
+          const tall = 46 + rand() * 12
+          ctx.fillRect(x, floor - tall, 13, tall)
+          ctx.beginPath()
+          ctx.arc(x + 6.5, floor - tall - 7, 6.5, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        for (let x = 60; x < w; x += 230 + rand() * 160) {
+          ctx.fillStyle = ['#3EE6D2', '#8fd0ff', '#ffc978'][Math.floor(rand() * 3)]
+          ctx.fillRect(x, floor - 150, 84, 36)
+        }
+      }
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,0.16)'
+      for (let x = -200; x < w; x += 260) {
+        ctx.beginPath()
+        ctx.moveTo(x, h)
+        ctx.lineTo(x + 190, 0)
+        ctx.lineTo(x + 270, 0)
+        ctx.lineTo(x + 80, h)
+        ctx.fill()
+      }
+    }
+    ctx.fillStyle = night ? '#120c10' : '#e6edf4'
+    for (let x = 0; x <= w; x += 64) ctx.fillRect(x - 2, 0, 4, h)
+    for (const y of [0, h * 0.25, h * 0.5, h * 0.75, h - 4]) ctx.fillRect(0, y, w, y === h * 0.5 ? 16 : 4)
+    const t = new THREE.CanvasTexture(el)
+    t.colorSpace = THREE.SRGBColorSpace
+    t.anisotropy = 8
+    return t
+  }
+  return { map: draw(false), lights: draw(true) }
 }

@@ -14,7 +14,7 @@ const MOON = new THREE.Vector3(0.42, 0.72, 0.55).normalize()
 const MOONLIGHT = new THREE.Color('#8fb0ff')
 const SUN_NOON = new THREE.Color('#fff3e0')
 const SUN_LOW = new THREE.Color('#ff9a4d')
-const LIGHT_DISTANCE = 95
+const LIGHT_DISTANCE = 210
 /** Shops are lit by their own lamps, so stepping inside after dark brings this warm light up. */
 const INDOOR = { sky: new THREE.Color('#ffd9b0'), ground: new THREE.Color('#8a5c3c'), hemi: 2.1, fill: new THREE.Color('#ffc895') }
 
@@ -142,7 +142,7 @@ function useSkyReflections() {
 }
 
 /** Sky, fog and light for the time of day. One shadow-casting light plays the sun, then the moon. */
-export default function Environment({ tier }: { tier: DeviceTier }) {
+export default function Environment({ tier, shadows }: { tier: DeviceTier; shadows: boolean }) {
   const key = useRef<THREE.DirectionalLight>(null)
   const fill = useRef<THREE.DirectionalLight>(null)
   const hemi = useRef<THREE.HemisphereLight>(null)
@@ -155,7 +155,7 @@ export default function Environment({ tier }: { tier: DeviceTier }) {
   const bakeReflections = useSkyReflections()
 
   const own = useMemo(
-    () => ({ domeMaterial: makeDomeMaterial(), domeGeometry: new THREE.SphereGeometry(1100, 32, 24), fog: new THREE.Fog('#121B38', 160, 620) }),
+    () => ({ domeMaterial: makeDomeMaterial(), domeGeometry: new THREE.SphereGeometry(1300, 32, 24), fog: new THREE.Fog('#121B38', 160, 620) }),
     [],
   )
   useDisposeOnUnmount({ a: own.domeMaterial, b: own.domeGeometry })
@@ -188,14 +188,14 @@ export default function Environment({ tier }: { tier: DeviceTier }) {
       light.target.updateMatrixWorld()
       if (isSun) {
         light.color.copy(SUN_LOW).lerp(SUN_NOON, smooth(altitude, 2, 28))
-        light.intensity = 3.1 * sunUp
+        light.intensity = 3.1 * sunUp + golden * 1.5
       } else {
         light.color.copy(MOONLIGHT)
         light.intensity = 0.55 * moonUp
       }
       if (light.castShadow) {
         // Sharp shadows at street level, a wider box from the air. Redrawn on alternate frames.
-        const want = navLive.street ? 36 : 84
+        const want = navLive.street ? 46 : 150
         const cam = light.shadow.camera
         if (want !== extent.current) {
           extent.current = want
@@ -236,8 +236,8 @@ export default function Environment({ tier }: { tier: DeviceTier }) {
 
     own.fog.color.copy(skyLive.horizon)
     // Haze is closer at street level and thins out from the air.
-    const near = navLive.street ? 60 : 170
-    const far = navLive.street ? 420 : 640
+    const near = navLive.street ? 90 : 240
+    const far = navLive.street ? 520 : 860
     own.fog.near += (near - own.fog.near) * 0.05
     own.fog.far += (far - own.fog.far) * 0.05
 
@@ -258,10 +258,10 @@ export default function Environment({ tier }: { tier: DeviceTier }) {
       <hemisphereLight ref={hemi} />
       <directionalLight
         ref={key}
-        castShadow={tier === 'desktop'}
+        castShadow={tier === 'desktop' && shadows}
         shadow-mapSize={[2048, 2048]}
         shadow-camera-near={1}
-        shadow-camera-far={230}
+        shadow-camera-far={440}
         shadow-bias={-0.0004}
         shadow-normalBias={0.06}
       />

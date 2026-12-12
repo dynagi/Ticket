@@ -1,34 +1,63 @@
-import { CATEGORIES } from '../data/categories'
+import { CATEGORIES, isBookable, type Category } from '../data/categories'
 import { auraStore, selectCategory, setHovered, useAura } from '../store/useAuraStore'
+import CategoryIcon from './CategoryIcon'
 
-/** Plain buttons for every shop: keyboard, screen-reader and touch access to the 3D marketplace. */
-export default function CategoryNav() {
+/** Points the shop out in the 3D city while its button is hovered or focused. */
+const pointOut = (c: Category) => {
+  const enter = () => setHovered(c.id)
+  const leave = () => {
+    if (auraStore.get().hovered === c.id) setHovered(null)
+  }
+  return { onMouseEnter: enter, onMouseLeave: leave, onFocus: enter, onBlur: leave, onClick: () => selectCategory(c.id) }
+}
+
+/** The way to all six shops for keyboards, screen readers and touch. `bar` is the homepage's row; otherwise small icons. */
+export default function CategoryNav({ bar = false }: { bar?: boolean }) {
   const selected = useAura((s) => s.selected)
 
-  return (
-    <ul className="flex flex-wrap gap-2" aria-label="Booking categories">
-      {CATEGORIES.map((c) => {
-        const leave = () => {
-          if (auraStore.get().hovered === c.id) setHovered(null)
-        }
-        return (
+  if (!bar)
+    return (
+      <ul className="flex gap-1.5" aria-label="Walk to a shop">
+        {CATEGORIES.map((c) => (
           <li key={c.id}>
             <button
               type="button"
-              onClick={() => selectCategory(c.id)}
-              onMouseEnter={() => setHovered(c.id)}
-              onMouseLeave={leave}
-              onFocus={() => setHovered(c.id)}
-              onBlur={leave}
+              {...pointOut(c)}
               aria-pressed={selected === c.id}
-              className="flex items-center gap-2 rounded-full border border-ivory/15 bg-umber/80 px-3.5 py-2 text-[15px] text-ivory backdrop-blur-md transition hover:border-gold/60 hover:text-ivory aria-pressed:border-gold"
+              aria-label={c.name}
+              title={c.name}
+              className="grid h-11 w-11 place-items-center rounded-xl border border-ivory/15 bg-umber/70 text-ivory transition hover:border-[var(--glow)] aria-pressed:border-[var(--glow)] aria-pressed:bg-[var(--glow)] aria-pressed:text-[#0b1226]"
+              style={{ '--glow': c.glow } as React.CSSProperties}
             >
-              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: c.glow }} aria-hidden="true" />
-              {c.name}
+              <CategoryIcon id={c.id} className="h-[22px] w-[22px]" />
             </button>
           </li>
-        )
-      })}
+        ))}
+      </ul>
+    )
+
+  return (
+    <ul aria-label="Booking categories" className="grid grid-cols-3 overflow-hidden rounded-2xl border border-ivory/15 bg-umber/75 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.6)] backdrop-blur-xl md:landscape:grid-cols-6">
+      {CATEGORIES.map((c) => (
+        <li key={c.id} className="border-ivory/10 max-md:[&:nth-child(n+4)]:border-t md:portrait:[&:nth-child(n+4)]:border-t [&:not(:nth-child(3n+1))]:border-l md:landscape:[&:not(:first-child)]:border-l">
+          <button
+            type="button"
+            {...pointOut(c)}
+            aria-pressed={selected === c.id}
+            className="group relative flex h-full w-full flex-col items-start gap-2 p-3 text-left transition-colors hover:bg-ivory/8 focus-visible:-outline-offset-4 sm:flex-row sm:items-center sm:gap-3 sm:px-4 sm:py-4"
+            style={{ '--glow': c.glow } as React.CSSProperties}
+          >
+            <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] origin-left scale-x-0 bg-[var(--glow)] transition-transform duration-300 group-hover:scale-x-100 group-focus-visible:scale-x-100" />
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--glow)] text-[#0b1226] sm:h-10 sm:w-10">
+              <CategoryIcon id={c.id} className="h-[22px] w-[22px]" />
+            </span>
+            <span className="min-w-0">
+              <span className="block font-display text-[15px] font-semibold leading-tight text-ivory xl:text-base">{c.short}</span>
+              <span className="mt-0.5 block text-[13px] text-ivory/75">{isBookable(c.id) ? 'Open now' : 'Coming soon'}</span>
+            </span>
+          </button>
+        </li>
+      ))}
     </ul>
   )
 }

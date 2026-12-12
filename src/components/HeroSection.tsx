@@ -1,9 +1,7 @@
 import { useEffect, useRef } from 'react'
 import gsap from 'gsap'
 import { enterWalk, useAura } from '../store/useAuraStore'
-import SearchBar from './SearchBar'
 import CategoryNav from './CategoryNav'
-import FeatureIndicators from './FeatureIndicators'
 
 export default function HeroSection({ reducedMotion }: { reducedMotion: boolean }) {
   const phase = useAura((s) => s.phase)
@@ -17,7 +15,7 @@ export default function HeroSection({ reducedMotion }: { reducedMotion: boolean 
   useEffect(() => {
     if (!isIntro || reducedMotion || !root.current) return
     const ctx = gsap.context(() => {
-      gsap.from('[data-reveal]', { y: 28, opacity: 0, duration: 1.1, ease: 'power3.out', stagger: 0.12, delay: 1.4 })
+      gsap.from('[data-reveal]', { y: 28, opacity: 0, duration: 1.1, ease: 'power3.out', stagger: 0.12, delay: 1.2 })
     }, root)
     return () => ctx.revert()
   }, [isIntro, reducedMotion])
@@ -26,45 +24,30 @@ export default function HeroSection({ reducedMotion }: { reducedMotion: boolean 
     <div
       ref={root}
       inert={hidden}
-      className={`pointer-events-none absolute inset-0 z-20 flex flex-col justify-end px-5 pb-5 pt-24 transition duration-500 md:px-12 lg:px-16 md:landscape:justify-center ${
+      className={`pointer-events-none absolute inset-0 z-20 flex flex-col justify-end gap-6 px-4 pb-4 pt-24 transition duration-500 md:px-10 md:pb-8 md:landscape:justify-between ${
         hidden ? '-translate-x-6 opacity-0' : 'opacity-100'
       }`}
     >
-      <div className="pointer-events-auto w-full max-w-[34rem]">
-        <h1
-          data-reveal
-          className="font-display text-[2.5rem] leading-[1.02] text-ivory [text-shadow:0_2px_24px_color-mix(in_srgb,var(--color-umber)_70%,transparent)] sm:text-6xl lg:text-[4.4rem]"
-        >
-          Your One-Stop Ticketing Destination
+      <div className="pointer-events-auto w-full max-w-[36rem] md:landscape:my-auto">
+        <h1 data-reveal className="text-balance font-display text-[2rem] font-extrabold leading-[1.08] tracking-[-0.03em] text-ivory sm:text-5xl xl:text-[3.6rem]">
+          Your One-Stop Destination for Every Experience.
         </h1>
-        <p data-reveal className="mt-3 text-lg text-gold-bright sm:text-xl">
-          Explore. Book. Experience.
+        <p data-reveal className="mt-4 max-w-[30rem] text-base leading-relaxed text-ivory/90 sm:text-lg">
+          Explore a living 3D city. Discover flights, hotels, movies, trains, buses and events. Experience your choices before you book.
         </p>
-        <div data-reveal className="mt-6 sm:mt-8">
-          <SearchBar />
-        </div>
-        <div data-reveal className="mt-4 sm:mt-5">
-          <CategoryNav />
-        </div>
         {has3D && (
-          <div data-reveal className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <button
-              type="button"
-              onClick={enterWalk}
-              className="rounded-full bg-gold px-5 py-2.5 font-semibold text-umber transition hover:bg-gold-bright"
-            >
-              Walk the bazaar
-            </button>
-            <span className="text-[15px] text-ivory/90">or drag the view to look around</span>
-          </div>
+          <button
+            data-reveal
+            type="button"
+            onClick={enterWalk}
+            className="mt-6 min-h-13 rounded-full bg-gold px-7 font-display text-base font-bold text-umber shadow-[0_0_40px_-6px_color-mix(in_srgb,var(--color-gold)_60%,transparent)] transition hover:bg-gold-bright"
+          >
+            EXPLORE THE CITY
+          </button>
         )}
       </div>
-
-      <div
-        data-reveal
-        className="pointer-events-auto mt-5 md:landscape:absolute md:landscape:bottom-8 md:landscape:left-12 md:landscape:mt-0 lg:landscape:left-16"
-      >
-        <FeatureIndicators />
+      <div data-reveal className="pointer-events-auto">
+        <CategoryNav bar />
       </div>
     </div>
   )

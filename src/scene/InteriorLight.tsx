@@ -2,13 +2,15 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from './cityFrame'
 import * as THREE from 'three'
 import { CATEGORIES, FLAGSHIP, shopLocalToWorld } from '../data/categories'
+import { cine } from '../intro/live'
 import { interiorLive } from './skyColors'
 
 const RANGE = 32
 
 /**
  * Shop interiors sit in the shade of their ceilings, so one warm light follows the camera into
- * whichever flagship is nearest. A single light keeps the shader cost flat.
+ * whichever flagship is nearest. The welcome film borrows it for its other dim places: adding or
+ * removing a light would stall the picture while every material is prepared again.
  */
 export default function InteriorLight() {
   const light = useRef<THREE.PointLight>(null)
@@ -16,6 +18,13 @@ export default function InteriorLight() {
   useFrame(({ camera }, dt) => {
     const l = light.current
     if (!l) return
+    l.distance = cine.on && cine.lamp ? 40 : 16
+    if (cine.on && cine.lamp) {
+      interiorLive.inside = 0
+      l.position.set(...cine.lampAt)
+      l.intensity = cine.lamp
+      return
+    }
     let best = spots[0]
     let bestD = Infinity
     for (const p of spots) {

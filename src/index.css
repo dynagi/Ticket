@@ -1,8 +1,8 @@
 @import 'tailwindcss';
 
 @theme {
-  --font-display: 'Rozha One', 'Georgia', serif;
-  --font-body: 'Mukta', system-ui, sans-serif;
+  --font-display: 'Sora', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
 
   /* The UI wears the sky: these five flip between night and day (see [data-theme='light']).
      ivory = text, umber = glass panels, gold = accent. */
@@ -100,6 +100,7 @@
   --map-ground: #101b35;
   --map-road: #6f83a8;
   --map-lane: #46587c;
+  --map-walk: #8b7fa8;
   transition:
     --color-ivory 0.9s ease,
     --color-gold 0.9s ease,
@@ -115,7 +116,8 @@
   --color-umber: #f6faff;
   --map-ground: #c9d8e8;
   --map-road: #ffffff;
-  --map-lane: #e6eef7;
+  --map-lane: #a9bdd3;
+  --map-walk: #f3dfc4;
 }
 
 /* The cinema is always bright, whatever the sky outside is doing. */
@@ -123,7 +125,7 @@
   color-scheme: light;
 }
 :root[data-place='city'] body {
-  overflow: hidden;
+  overflow: clip;
 }
 :root[data-place='cinema'] body {
   background: #fff;

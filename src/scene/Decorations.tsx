@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { useMats } from './materials'
 import { mat4, seededRandom, useDisposeOnUnmount } from './utils'
 import { Instances } from './world/Instances'
-import { FLAGS, STALLS, TREES } from './world/layout'
+import { BENCHES, FLAGS, STALLS, TREES } from '../city/buildings'
 
 // ---------------------------------------------------------------- Flags
 
@@ -155,11 +155,31 @@ function Trees() {
   )
 }
 
+function Benches() {
+  const m = useMats()
+  const own = useMemo(() => ({ box: new THREE.BoxGeometry(1, 1, 1) }), [])
+  useDisposeOnUnmount(own)
+  const data = useMemo(() => {
+    const part = (p: [number, number, number], s: [number, number, number]) => BENCHES.map((b) => mat4(b.position, b.rotationY).multiply(mat4(p, 0, s)))
+    return {
+      wood: [...part([0, 0.46, 0], [1.9, 0.07, 0.5]), ...part([0, 0.8, -0.24], [1.9, 0.34, 0.06])],
+      legs: [...part([-0.75, 0.22, 0], [0.08, 0.44, 0.46]), ...part([0.75, 0.22, 0], [0.08, 0.44, 0.46])],
+    }
+  }, [])
+  return (
+    <group>
+      <Instances geometry={own.box} material={m.wood} matrices={data.wood} />
+      <Instances geometry={own.box} material={m.iron} matrices={data.legs} shadows={false} />
+    </group>
+  )
+}
+
 export default function Decorations() {
   return (
     <group>
       <Flags />
       <Stalls />
+      <Benches />
       <Trees />
     </group>
   )

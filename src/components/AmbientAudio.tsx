@@ -10,6 +10,7 @@ class Ambience {
   private ctx = new AudioContext()
   private master = this.ctx.createGain()
   private bellTimer: number | undefined
+  private rest: number | undefined
 
   constructor() {
     this.master.gain.value = 0
@@ -115,18 +116,21 @@ class Ambience {
   }
 
   async play() {
+    window.clearTimeout(this.rest)
     await this.ctx.resume()
     this.fadeTo(0.55, 1.8)
   }
 
   pause() {
     this.fadeTo(0, 0.5)
-    window.setTimeout(() => {
-      if (!auraStore.get().audioOn) void this.ctx.suspend()
+    window.clearTimeout(this.rest)
+    this.rest = window.setTimeout(() => {
+      void this.ctx.suspend()
     }, 600)
   }
 
   dispose() {
+    window.clearTimeout(this.rest)
     window.clearTimeout(this.bellTimer)
     void this.ctx.close()
   }
@@ -144,27 +148,24 @@ export default function AmbientAudioToggle() {
     [],
   )
 
-  const toggle = () => {
-    const next = !on
-    auraStore.set({ audioOn: next })
-    if (next) {
-      // Created on click so the browser allows audio.
+  // Sound can also be switched on during the welcome film, which has its own score.
+  const playing = useAura((s) => s.audioOn && s.phase !== 'opening' && s.phase !== 'loading')
+  useEffect(() => {
+    if (playing) {
       engine.current ??= new Ambience()
       void engine.current.play()
-    } else {
-      engine.current?.pause()
-    }
-  }
+    } else engine.current?.pause()
+  }, [playing])
 
   return (
     <button
       type="button"
-      onClick={toggle}
+      onClick={() => auraStore.set({ audioOn: !on })}
       aria-pressed={on}
-      aria-label={on ? 'Turn marketplace sound off' : 'Turn marketplace sound on'}
-      className="flex items-center gap-2 rounded-full border border-ivory/20 bg-umber/60 px-3 py-2 text-sm text-ivory/90 backdrop-blur-md transition hover:border-gold/60 hover:text-ivory"
+      aria-label={on ? 'Turn city sound off' : 'Turn city sound on'}
+      className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-ivory/20 bg-umber/70 text-ivory backdrop-blur-md transition hover:border-gold"
     >
-      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
         <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="none" />
         {on ? (
           <>
@@ -175,7 +176,6 @@ export default function AmbientAudioToggle() {
           <path d="M16 9.5l5 5m0-5l-5 5" strokeLinecap="round" />
         )}
       </svg>
-      <span className="hidden xl:inline">{on ? 'Sound on' : 'Sound off'}</span>
     </button>
   )
 }

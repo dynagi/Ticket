@@ -37,7 +37,7 @@ export default function CinemaCard() {
           className="cinema pointer-events-auto w-[19rem] animate-float cursor-pointer rounded-card border border-lav-2 bg-white p-4 text-center font-inter text-navy shadow-soft sm:w-[26rem] sm:p-5"
         >
           <p className="font-sora text-xl font-extrabold sm:text-2xl">Raj Mahal Talkies</p>
-          <p className="mt-1 text-sm text-muted">Movies · {films || ''} films now showing · 3D seat preview</p>
+          <p className="mt-1 text-sm text-muted">Movies · {films || ''} films now showing</p>
           <div className="mt-4 flex items-center justify-center gap-2">
             <button
               type="button"
