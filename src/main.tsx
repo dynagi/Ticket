@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import gsap from 'gsap'
+import { BrowserRouter } from 'react-router'
 import App from './App'
 import { auraStore } from './store/useAuraStore'
 import './index.css'
@@ -16,6 +17,8 @@ if (import.meta.env.DEV) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
   </StrictMode>,
 )

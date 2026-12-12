@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame } from './cityFrame'
 import * as THREE from 'three'
 import { CROWD_PATHS, STALLS } from './world/layout'
 import { fillInstances, seededRandom, useDisposeOnUnmount } from './utils'

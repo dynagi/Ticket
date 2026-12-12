@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame } from './cityFrame'
 import * as THREE from 'three'
 import { CATEGORIES, FLAGSHIP, shopLocalToWorld } from '../data/categories'
 import { interiorLive } from './skyColors'

@@ -1,3 +1,5 @@
 node_modules
 dist
 *.local
+src/data/cinema/generated/
+public/cinema/tmdb/

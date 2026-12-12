@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame } from '../cityFrame'
 import * as THREE from 'three'
 import { dayLive } from '../../store/useDayNight'
 import { skyLive } from '../skyColors'

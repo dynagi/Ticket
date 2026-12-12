@@ -1,0 +1,71 @@
+import { ArrowLeft, Check } from 'lucide-react'
+import { Link, useLocation } from 'react-router'
+import AuraMark from '../../components/AuraMark'
+import { useBack } from '../nav'
+
+const STEPS = ['Cinema', 'City', 'Movie', 'Theatre', 'Seats', 'Pay']
+
+function currentStep(pathname: string) {
+  if (pathname.endsWith('/seats')) return 4
+  if (pathname.endsWith('/theatres')) return 3
+  if (pathname.includes('/movie')) return 2
+  if (pathname.startsWith('/cinema/city')) return 1
+  return 0
+}
+
+/** Back, logo and how far through booking you are. On every cinema screen. */
+export default function TopBar({ overlay = false }: { overlay?: boolean }) {
+  const { pathname } = useLocation()
+  const back = useBack()
+  const at = currentStep(pathname)
+
+  return (
+    <header className={`${overlay ? 'absolute inset-x-0 top-0' : 'sticky top-0 border-b border-lav-2 bg-white/90 backdrop-blur-md'} z-30`}>
+      <div className="mx-auto flex max-w-[84rem] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
+        <button
+          type="button"
+          onClick={back}
+          className="flex h-11 shrink-0 items-center gap-2 rounded-full border border-lav-2 bg-white pl-3.5 pr-5 text-[15px] font-semibold text-navy shadow-soft transition hover:border-grape hover:text-grape-dark"
+        >
+          <ArrowLeft className="h-[18px] w-[18px]" aria-hidden="true" />
+          Back
+        </button>
+        <Link to="/" aria-label="AURA home" className="flex h-11 shrink-0 items-center gap-2 rounded-full px-1 text-navy">
+          <AuraMark className="h-8 w-8 text-grape" />
+          <span className="font-sora text-xl font-extrabold tracking-wide max-sm:sr-only">AURA</span>
+        </Link>
+
+        <nav aria-label="Booking progress" className="ml-auto">
+          <p className="rounded-full bg-sun px-4 py-2 text-sm font-semibold text-navy lg:hidden">
+            Step {at + 1} of {STEPS.length}: {STEPS[at]}
+          </p>
+          <ol className="hidden items-center gap-1.5 lg:flex">
+            {STEPS.map((label, i) => {
+              const done = i < at
+              const now = i === at
+              return (
+                <li
+                  key={label}
+                  aria-current={now ? 'step' : undefined}
+                  className={`flex h-9 items-center gap-2 rounded-full border px-3 text-sm font-semibold ${
+                    now ? 'border-sun bg-sun text-navy' : 'border-lav-2 bg-white text-muted'
+                  }`}
+                >
+                  {done ? (
+                    <span className="grid h-5 w-5 place-items-center rounded-full bg-grape text-white">
+                      <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />
+                      <span className="sr-only">Done:</span>
+                    </span>
+                  ) : (
+                    <span aria-hidden="true">{i + 1}</span>
+                  )}
+                  {label}
+                </li>
+              )
+            })}
+          </ol>
+        </nav>
+      </div>
+    </header>
+  )
+}

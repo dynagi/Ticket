@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
+import { useFrame } from './cityFrame'
 import { Sky, Stars } from '@react-three/drei'
 import * as THREE from 'three'
 import type { DeviceTier } from '../hooks/useDeviceTier'

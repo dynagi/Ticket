@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
+import { setNavigator } from './app/navigator'
 import Navbar from './components/Navbar'
 import HeroSection from './components/HeroSection'
 import CategoryModal from './components/CategoryModal'
@@ -11,6 +13,7 @@ import { startDayNight, TIME_DEBUG, useDayNight, useTheme, type DayPhase } from 
 
 // three.js and the scene load as a separate chunk behind the loading screen.
 const MarketplaceScene = lazy(() => import('./scene/MarketplaceScene'))
+const CinemaApp = lazy(() => import('./cinema/CinemaApp'))
 
 function detectWebGL() {
   try {
@@ -61,33 +64,15 @@ function StaticBackdrop() {
   )
 }
 
-export default function App() {
-  const tier = useDeviceTier()
-  const reducedMotion = useReducedMotion()
-  const [webgl] = useState(detectWebGL)
-
-  useEffect(() => {
-    if (!webgl) auraStore.set({ has3D: false, phase: 'idle' })
-  }, [webgl])
-
-  const theme = useTheme()
-
-  useEffect(() => startDayNight(), [])
-  useLayoutEffect(() => {
-    document.documentElement.dataset.theme = theme
-  }, [theme])
-
+/** The homepage: the city and everything laid over it. */
+function CityOverlay({ webgl, reducedMotion }: { webgl: boolean; reducedMotion: boolean }) {
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-umber font-body text-ivory">
-      <div className="absolute inset-0">
-        {webgl ? (
-          <Suspense fallback={null}>
-            <MarketplaceScene tier={tier} reducedMotion={reducedMotion} />
-          </Suspense>
-        ) : (
+    <div className="fixed inset-0 overflow-hidden font-body text-ivory">
+      {!webgl && (
+        <div className="absolute inset-0">
           <StaticBackdrop />
-        )}
-      </div>
+        </div>
+      )}
       <Scrims />
       <Navbar />
       <main>
@@ -98,5 +83,51 @@ export default function App() {
       {TIME_DEBUG && <TimeDebug />}
       {webgl && <LoadingScreen />}
     </div>
+  )
+}
+
+export default function App() {
+  const tier = useDeviceTier()
+  const reducedMotion = useReducedMotion()
+  const [webgl] = useState(detectWebGL)
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const inCinema = pathname.startsWith('/cinema')
+  // One canvas draws the city and the cinema lobby; the other cinema screens are plain pages.
+  const view = !inCinema ? 'city' : pathname.replace(/\/$/, '') === '/cinema' ? 'lobby' : 'off'
+  // Not created until a 3D screen is opened, then kept so going back is instant.
+  const [needs3D, setNeeds3D] = useState(view !== 'off')
+  if (view !== 'off' && !needs3D) setNeeds3D(true)
+
+  useEffect(() => {
+    if (!webgl) auraStore.set({ has3D: false, phase: 'idle' })
+  }, [webgl])
+  useEffect(() => setNavigator((to) => void navigate(to)), [navigate])
+
+  const theme = useTheme()
+
+  useEffect(() => startDayNight(), [])
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme
+    document.documentElement.dataset.place = inCinema ? 'cinema' : 'city'
+  }, [theme, inCinema])
+
+  return (
+    <>
+      {webgl && needs3D && (
+        <div className={`fixed inset-0 ${view === 'lobby' ? 'bg-lav' : 'bg-umber'} ${view === 'off' ? 'invisible' : ''}`}>
+          <Suspense fallback={null}>
+            <MarketplaceScene tier={tier} reducedMotion={reducedMotion} view={view} />
+          </Suspense>
+        </div>
+      )}
+      {inCinema ? (
+        <Suspense fallback={<div className="min-h-dvh bg-white" />}>
+          <CinemaApp />
+        </Suspense>
+      ) : (
+        <CityOverlay webgl={webgl} reducedMotion={reducedMotion} />
+      )}
+    </>
   )
 }

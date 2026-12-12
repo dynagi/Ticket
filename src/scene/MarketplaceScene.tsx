@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { PerformanceMonitor, useProgress } from '@react-three/drei'
 import { CATEGORIES } from '../data/categories'
 import type { DeviceTier } from '../hooks/useDeviceTier'
 import { auraStore, setHovered } from '../store/useAuraStore'
 import CameraRig from '../navigation/CameraRig'
+import { cityLive } from './cityFrame'
 import Crowd from './Crowd'
 import Decorations from './Decorations'
 import Effects from './Effects'
@@ -56,10 +57,57 @@ const LAMP_LIGHTS: Record<DeviceTier, number> = { desktop: 4, tablet: 2, mobile:
 const DRONES: Record<DeviceTier, number> = { desktop: 9, tablet: 6, mobile: 4 }
 const CROWD: Record<DeviceTier, number> = { desktop: 130, tablet: 60, mobile: 30 }
 
-export default function MarketplaceScene({ tier, reducedMotion }: { tier: DeviceTier; reducedMotion: boolean }) {
+export type SceneView = 'city' | 'lobby' | 'off'
+
+/** The whole city. Once built it stays in memory; hidden and frozen while the visitor is in the cinema. */
+function City({ tier, reducedMotion, active }: { tier: DeviceTier; reducedMotion: boolean; active: boolean }) {
+  return (
+    <group visible={active}>
+      <Environment tier={tier} />
+      <Suspense fallback={null}>
+        <MaterialsProvider>
+          <DayNightDriver />
+          <Streets />
+          <HeritageBlocks />
+          <Towers tier={tier} />
+          <CityGates />
+          <Palace />
+          <Beacon />
+          <SkyRail />
+          <StreetLamps lights={LAMP_LIGHTS[tier]} />
+          <Drones count={DRONES[tier]} />
+          <Skyline />
+          {CATEGORIES.map((c) => {
+            const Props = SHOP_PROPS[c.id]
+            return (
+              <MarketplaceBuilding key={c.id} category={c} interior={SHOP_INTERIORS[c.id]}>
+                <Props />
+              </MarketplaceBuilding>
+            )
+          })}
+          <Decorations />
+          {tier !== 'mobile' && <InteriorLight />}
+          {CROWD[tier] > 0 && <Crowd count={CROWD[tier]} />}
+          <Ready />
+        </MaterialsProvider>
+      </Suspense>
+      <CameraRig reducedMotion={reducedMotion} />
+    </group>
+  )
+}
+
+/** The one canvas. `view` picks what it draws; 'off' stops it while a plain page covers it. */
+export default function MarketplaceScene({ tier, reducedMotion, view }: { tier: DeviceTier; reducedMotion: boolean; view: SceneView }) {
   // Never sharper than the screen itself, and capped so big displays stay smooth.
   const maxDpr = Math.min(window.devicePixelRatio || 1, tier === 'desktop' ? 1.5 : 1.25)
   const [fast, setFast] = useState(true)
+  const inCity = view === 'city'
+  const [cityBuilt, setCityBuilt] = useState(inCity)
+  if (inCity && !cityBuilt) setCityBuilt(true)
+
+  useLayoutEffect(() => {
+    cityLive.paused = !inCity
+  }, [inCity])
 
   return (
     <>
@@ -67,10 +115,12 @@ export default function MarketplaceScene({ tier, reducedMotion }: { tier: Device
       <Canvas
         shadows={tier === 'desktop' ? 'percentage' : false}
         dpr={fast ? maxDpr : Math.min(maxDpr, 1)}
+        frameloop={view === 'off' ? 'never' : 'always'}
         gl={{ antialias: tier !== 'desktop', powerPreference: 'high-performance' }}
         camera={{ fov: 50, near: 0.2, far: 1200, position: [110, 140, 260] }}
         onPointerMissed={() => setHovered(null)}
-        aria-hidden="true"
+        // Only the picture is hidden from screen readers; buttons floating in the scene are not.
+        onCreated={({ gl }) => gl.domElement.setAttribute('aria-hidden', 'true')}
       >
         {/* If the device struggles, drops to 1x and lighter edge smoothing; stays there if it can't settle. */}
         <PerformanceMonitor bounds={() => [50, 58]} flipflops={2} onDecline={() => setFast(false)} onIncline={() => setFast(true)} onFallback={() => setFast(false)} />
@@ -79,36 +129,8 @@ export default function MarketplaceScene({ tier, reducedMotion }: { tier: Device
             <DevStats />
           </Suspense>
         )}
-        <Environment tier={tier} />
-        <Suspense fallback={null}>
-          <MaterialsProvider>
-            <DayNightDriver />
-            <Streets />
-            <HeritageBlocks />
-            <Towers tier={tier} />
-            <CityGates />
-            <Palace />
-            <Beacon />
-            <SkyRail />
-            <StreetLamps lights={LAMP_LIGHTS[tier]} />
-            <Drones count={DRONES[tier]} />
-            <Skyline />
-            {CATEGORIES.map((c) => {
-              const Props = SHOP_PROPS[c.id]
-              return (
-                <MarketplaceBuilding key={c.id} category={c} interior={SHOP_INTERIORS[c.id]}>
-                  <Props />
-                </MarketplaceBuilding>
-              )
-            })}
-            <Decorations />
-            {tier !== 'mobile' && <InteriorLight />}
-            {CROWD[tier] > 0 && <Crowd count={CROWD[tier]} />}
-            <Ready />
-          </MaterialsProvider>
-        </Suspense>
-        <CameraRig reducedMotion={reducedMotion} />
-        {tier === 'desktop' && <Effects samples={fast ? 4 : 2} />}
+        {cityBuilt && <City tier={tier} reducedMotion={reducedMotion} active={inCity} />}
+        {tier === 'desktop' && inCity && <Effects samples={fast ? 4 : 2} />}
       </Canvas>
     </>
   )

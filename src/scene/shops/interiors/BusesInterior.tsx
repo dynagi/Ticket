@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame } from '../../cityFrame'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Vec3 } from '../../../data/categories'

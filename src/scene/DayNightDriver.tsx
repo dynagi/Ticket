@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame } from './cityFrame'
 import { runDayNight, tickDayNight } from '../store/useDayNight'
 import { useMats } from './materials'
 import { updateSkyColors } from './skyColors'

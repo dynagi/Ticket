@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame } from '../cityFrame'
 import * as THREE from 'three'
 import { useMats } from '../materials'
 import { Roof, useShop } from '../MarketplaceBuilding'

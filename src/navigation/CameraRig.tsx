@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
+import { useFrame } from '../scene/cityFrame'
 import gsap from 'gsap'
 import * as THREE from 'three'
 import { getCategory, shopPose, streetFrame } from '../data/categories'

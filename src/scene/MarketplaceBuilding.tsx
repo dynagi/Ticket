@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useRef, type ComponentType, type ReactNode } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame } from './cityFrame'
 import * as THREE from 'three'
 import { FLAGSHIP, shopPose, type Category } from '../data/categories'
 import { useAura } from '../store/useAuraStore'

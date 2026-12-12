@@ -1,0 +1,110 @@
+// What the cinema screens work with. Any backend only has to produce these shapes.
+
+export type Format = '2D' | '3D' | 'IMAX 3D' | '4DX' | 'Dolby Atmos'
+export const FORMATS: Format[] = ['2D', '3D', 'IMAX 3D', '4DX', 'Dolby Atmos']
+
+/** soldout shows are listed but can't be picked. */
+export type Availability = 'available' | 'fast' | 'almost' | 'soldout'
+
+export type Landmark =
+  | 'gateway' | 'indiagate' | 'vidhana' | 'charminar' | 'gopuram' | 'bridge' | 'wada' | 'minarets' | 'hawamahal' | 'nets' | 'skyline'
+
+export interface City {
+  id: string
+  name: string
+  state: string
+  lat: number
+  lng: number
+  popular: boolean
+  landmark: Landmark
+}
+
+/** A city with the counts shown on its tile. */
+export interface CitySummary extends City {
+  cinemas: number
+  showsToday: number
+}
+
+export interface Person {
+  name: string
+  /** Character for cast, job for crew. */
+  role: string
+  photoUrl: string | null
+}
+
+export interface Review {
+  id: string
+  author: string
+  date: string
+  /** Out of 10. */
+  score: number | null
+  text: string
+  /** Null when the source doesn't report it. */
+  helpful: number | null
+}
+
+export interface Trailer {
+  id: string
+  title: string
+  youtubeId: string | null
+  clipUrl: string | null
+}
+
+export interface Movie {
+  id: string
+  title: string
+  tagline: string
+  posterUrl: string
+  /** Short muted loop. Null when there is only a still poster. */
+  clipUrl: string | null
+  backdropUrl: string
+  durationMin: number
+  genres: string[]
+  certificate: string | null
+  formats: Format[]
+  languages: string[]
+  /** Out of 10. */
+  rating: number
+  votes: number
+  /** Null when the source doesn't report it. */
+  interested: number | null
+  releaseDate: string
+  summary: string
+  cast: Person[]
+  crew: Person[]
+  reviews: Review[]
+  /** Share of votes for 5, 4, 3, 2 and 1 stars, adding up to 100. Null when not reported. */
+  starShares: number[] | null
+  hashtags: string[]
+  trailers: Trailer[]
+  source: 'aura' | 'tmdb'
+}
+
+export interface Theatre {
+  id: string
+  cityId: string
+  name: string
+  area: string
+  distanceKm: number
+  lat: number
+  lng: number
+  amenities: string[]
+  formats: Format[]
+  cancellable: boolean
+}
+
+export interface Show {
+  id: string
+  theatreId: string
+  movieId: string
+  /** Local time, e.g. 2026-12-12T19:15. */
+  start: string
+  format: Format
+  availability: Availability
+  price: number
+}
+
+export interface TheatreShows {
+  theatre: Theatre
+  shows: Show[]
+}

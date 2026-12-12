@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { Html } from '@react-three/drei'
-import { useFrame, type ThreeEvent } from '@react-three/fiber'
+import { type ThreeEvent } from '@react-three/fiber'
+import { useFrame } from './cityFrame'
 import * as THREE from 'three'
 import { FLAGSHIP, STREET_HALF, shopLocalToWorld, streetFrame, type Category } from '../data/categories'
 import { CHOWK } from './world/layout'
