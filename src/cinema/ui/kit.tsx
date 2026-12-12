@@ -32,8 +32,8 @@ export const Skeleton = ({ className }: { className: string }) => (
   <div aria-hidden="true" className={`animate-pulse rounded-card bg-lav-2/70 ${className}`} />
 )
 
-export const Page = ({ children, className = '' }: { children: ReactNode; className?: string }) => (
-  <main className={`mx-auto w-full max-w-[84rem] px-4 pb-16 pt-6 sm:px-8 sm:pt-10 ${className}`}>{children}</main>
+export const Page = ({ children, className = '', as: Tag = 'main' }: { children: ReactNode; className?: string; as?: 'main' | 'div' }) => (
+  <Tag className={`mx-auto w-full max-w-[84rem] px-4 pb-16 pt-6 sm:px-8 sm:pt-10 ${className}`}>{children}</Tag>
 )
 
 /** Shown when an address points at a city, film or show that doesn't exist (any more). */

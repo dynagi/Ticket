@@ -100,7 +100,6 @@ function ShowChip({ show, onPick }: { show: Show; onPick: () => void }) {
     <button
       type="button"
       onClick={onPick}
-      aria-label={`${time}, ${show.format}, ${show.price} rupees, ${label.toLowerCase()}`}
       className={`min-h-14 rounded-2xl border border-current/25 px-4 text-left transition hover:border-current motion-safe:hover:-translate-y-0.5 ${look}`}
     >
       <span className="flex items-center gap-1.5 font-bold">
@@ -109,6 +108,7 @@ function ShowChip({ show, onPick }: { show: Show; onPick: () => void }) {
       </span>
       <span className="block text-[13px] font-medium">
         {show.format}, ₹{show.price}
+        <span className="sr-only">, {label.toLowerCase()}</span>
       </span>
     </button>
   )

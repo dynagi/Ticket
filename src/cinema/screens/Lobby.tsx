@@ -38,9 +38,9 @@ export default function Lobby() {
     <main className="pointer-events-none absolute inset-0 flex flex-col justify-end">
       {!has3D && (
         <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-b from-white to-lav-2">
-          <div className="mx-auto mt-28 grid max-w-5xl grid-cols-3 gap-4 px-6 sm:grid-cols-6">
+          <div className="mx-auto mt-32 grid max-w-6xl grid-cols-3 gap-3 px-6 sm:mt-44 sm:grid-cols-6 sm:gap-5">
             {films.map((m) => (
-              <img key={m.id} src={m.posterUrl} alt="" className="rounded-card shadow-soft" />
+              <img key={m.id} src={m.posterUrl} alt="" className="aspect-[2/3] w-full rounded-card object-cover shadow-soft" />
             ))}
           </div>
         </div>

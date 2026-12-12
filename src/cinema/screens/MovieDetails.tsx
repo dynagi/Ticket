@@ -150,7 +150,7 @@ function Details({ city, movie }: { city: City; movie: Movie }) {
   const book = () => go(`/cinema/${city.id}/movie/${movie.id}/theatres`)
 
   return (
-    <>
+    <main>
       <div className="relative isolate overflow-hidden bg-lav">
         <img src={movie.backdropUrl} alt="" className="absolute inset-0 -z-10 h-full w-full scale-125 object-cover opacity-[0.13] blur-3xl saturate-150" />
         <div className="mx-auto flex max-w-[84rem] flex-col gap-8 px-4 pb-6 pt-8 sm:px-8 lg:flex-row lg:items-center lg:gap-16 lg:pb-4 lg:pl-14 lg:pt-12">
@@ -216,7 +216,7 @@ function Details({ city, movie }: { city: City; movie: Movie }) {
         </div>
       </div>
 
-      <Page>
+      <Page as="div">
         <section aria-labelledby="about">
           <h2 id="about" className="font-sora text-2xl font-bold sm:text-3xl">
             About the movie
@@ -238,7 +238,7 @@ function Details({ city, movie }: { city: City; movie: Movie }) {
         </section>
       </Page>
       {trailers && <TrailerDialog movies={[movie]} onClose={() => setTrailers(false)} />}
-    </>
+    </main>
   )
 }
 
