@@ -9,16 +9,21 @@ import Crowd from './Crowd'
 import Decorations from './Decorations'
 import Effects from './Effects'
 import Environment from './Environment'
-import Fountain from './Fountain'
 import MarketplaceBuilding from './MarketplaceBuilding'
 import { MaterialsProvider } from './materials'
-import Palace, { CityBackdrop } from './Palace'
+import DayNightDriver from './DayNightDriver'
+import Palace from './Palace'
 import { SHOP_INTERIORS, SHOP_PROPS } from './shops'
 import InteriorLight from './InteriorLight'
-import CityWall from './world/CityWall'
-import FillerShops from './world/FillerShops'
-import Havelis from './world/Havelis'
+import Beacon from './world/Beacon'
+import CityGates from './world/CityGates'
+import Drones from './world/Drones'
+import HeritageBlocks from './world/HeritageBlocks'
+import Skyline from './world/Skyline'
+import SkyRail from './world/SkyRail'
+import StreetLamps from './world/StreetLamps'
 import Streets from './world/Streets'
+import Towers from './world/Towers'
 
 // Frame-rate panel: development builds only, with ?stats in the URL.
 const DevStats =
@@ -46,10 +51,14 @@ function Ready() {
   return null
 }
 
+/** Real lights that follow the camera from lamp to lamp. */
+const LAMP_LIGHTS: Record<DeviceTier, number> = { desktop: 4, tablet: 2, mobile: 0 }
+const DRONES: Record<DeviceTier, number> = { desktop: 9, tablet: 6, mobile: 4 }
 const CROWD: Record<DeviceTier, number> = { desktop: 130, tablet: 60, mobile: 30 }
 
 export default function MarketplaceScene({ tier, reducedMotion }: { tier: DeviceTier; reducedMotion: boolean }) {
-  const maxDpr = tier === 'desktop' ? 1.5 : 1.25
+  // Never sharper than the screen itself, and capped so big displays stay smooth.
+  const maxDpr = Math.min(window.devicePixelRatio || 1, tier === 'desktop' ? 1.5 : 1.25)
   const [dpr, setDpr] = useState(maxDpr)
 
   useEffect(() => setDpr(maxDpr), [maxDpr])
@@ -58,14 +67,15 @@ export default function MarketplaceScene({ tier, reducedMotion }: { tier: Device
     <>
       <ProgressReporter />
       <Canvas
-        shadows={tier !== 'mobile' ? 'percentage' : false}
+        shadows={tier === 'desktop' ? 'percentage' : false}
         dpr={dpr}
         gl={{ antialias: tier !== 'desktop', powerPreference: 'high-performance' }}
         camera={{ fov: 50, near: 0.2, far: 1200, position: [110, 140, 260] }}
         onPointerMissed={() => setHovered(null)}
         aria-hidden="true"
       >
-        <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(maxDpr)} />
+        {/* Drops to 1x if the device struggles; stays there if it can't settle. */}
+        <PerformanceMonitor flipflops={2} onDecline={() => setDpr(1)} onIncline={() => setDpr(maxDpr)} onFallback={() => setDpr(1)} />
         {DevStats && (
           <Suspense fallback={null}>
             <DevStats />
@@ -74,13 +84,17 @@ export default function MarketplaceScene({ tier, reducedMotion }: { tier: Device
         <Environment tier={tier} />
         <Suspense fallback={null}>
           <MaterialsProvider>
+            <DayNightDriver />
             <Streets />
-            <FillerShops />
-            <Havelis />
-            <CityWall />
+            <HeritageBlocks />
+            <Towers tier={tier} />
+            <CityGates />
             <Palace />
-            <CityBackdrop />
-            <Fountain />
+            <Beacon />
+            <SkyRail />
+            <StreetLamps lights={LAMP_LIGHTS[tier]} />
+            <Drones count={DRONES[tier]} />
+            <Skyline />
             {CATEGORIES.map((c) => {
               const Props = SHOP_PROPS[c.id]
               return (
@@ -89,7 +103,7 @@ export default function MarketplaceScene({ tier, reducedMotion }: { tier: Device
                 </MarketplaceBuilding>
               )
             })}
-            <Decorations tier={tier} />
+            <Decorations />
             {tier !== 'mobile' && <InteriorLight />}
             {CROWD[tier] > 0 && <Crowd count={CROWD[tier]} />}
             <Ready />

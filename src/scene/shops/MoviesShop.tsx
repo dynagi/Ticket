@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { dayLive } from '../../store/useDayNight'
 import { useMats } from '../materials'
 import { Front, Roof, useShop } from '../MarketplaceBuilding'
 import { fillInstances, mat4, useDisposeOnUnmount } from '../utils'
@@ -99,6 +100,8 @@ export default function MoviesShop() {
       }
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }
+    // Searchlights only show after dark.
+    own.beam.opacity = 0.07 * dayLive.glow
     if (beams.current) {
       beams.current.children[0].rotation.z = 0.35 + Math.sin(t * 0.4) * 0.35
       beams.current.children[1].rotation.z = -0.35 - Math.sin(t * 0.4 + 1.2) * 0.35

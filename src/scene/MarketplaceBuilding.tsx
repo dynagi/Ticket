@@ -4,7 +4,9 @@ import * as THREE from 'three'
 import { FLAGSHIP, shopPose, type Category } from '../data/categories'
 import { useAura } from '../store/useAuraStore'
 import { useMats } from './materials'
+import Merged from './Merged'
 import { Chhatri } from './parts'
+import { dayLive } from '../store/useDayNight'
 import { ShopLabel, useShopInteraction } from './CategoryInteraction'
 import { makeSignTexture } from './signage'
 import { archGeo, onionGeo, useCastShadows, useDisposeOnUnmount } from './utils'
@@ -44,6 +46,10 @@ export function Front({ children }: { children: ReactNode }) {
   return <group position={[0, 0, F - 3.4]}>{children}</group>
 }
 
+/** Upright beam of light over each shop. */
+const beamGeo = new THREE.CylinderGeometry(2.2, 1.1, 44, 24, 1, true).translate(0, 22, 0)
+const ignore = () => {}
+
 const PILLARS = [-5.65, -2.1, 2.1, 5.65]
 const ARCHES: [number, number][] = [
   [-3.875, 1.775],
@@ -66,6 +72,7 @@ export default function MarketplaceBuilding({
   children?: ReactNode
 }) {
   const m = useMats()
+  const { city } = m
   const hovered = useAura((s) => s.hovered === category.id)
   const selected = useAura((s) => s.selected === category.id)
   const overview = useAura((s) => s.mode === 'overview')
@@ -96,6 +103,7 @@ export default function MarketplaceBuilding({
     const active = hovered || selected
     if (lift.current) lift.current.position.y += ((hovered && overview && !selected ? 0.25 : 0) - lift.current.position.y) * k
     local.trim.emissiveIntensity += ((active ? 0.85 : 0) - local.trim.emissiveIntensity) * k
+    local.sign.emissiveIntensity = 0.2 + dayLive.glow * 0.65
     if (inside.current) {
       const [px, , pz] = pose.position
       inside.current.visible = Math.hypot(camera.position.x - px, camera.position.z - pz) < INTERIOR_RANGE
@@ -108,6 +116,7 @@ export default function MarketplaceBuilding({
     <group position={pose.position} rotation-y={pose.rotationY}>
       <group ref={lift} {...handlers}>
         <group ref={shell}>
+          <Merged>
           {/* Plinth, step and polished floor */}
           <mesh position={[0, FLOOR / 2, 0]} material={m.sandstone}>
             <boxGeometry args={[W + 0.6, FLOOR, D + 0.4]} />
@@ -185,7 +194,7 @@ export default function MarketplaceBuilding({
             <boxGeometry args={[7.45, 1.6, 0.05]} />
           </mesh>
           {[-2.4, -0.8, 0.8, 2.4].map((x) => (
-            <mesh key={x} position={[x, 7.55, F - 0.39]} geometry={archGeo(0.7, 1.25)} material={m.windowGlow} />
+            <mesh key={x} position={[x, 7.55, F - 0.39]} geometry={archGeo(0.7, 1.25)} material={city.window} />
           ))}
           {[-4.7, 4.7].map((x) => (
             <group key={x} position={[x, 7.1, F - 0.1]}>
@@ -195,7 +204,7 @@ export default function MarketplaceBuilding({
               <mesh material={m.marble}>
                 <boxGeometry args={[1.6, 1.7, 0.7]} />
               </mesh>
-              <mesh position={[0, -0.2, 0.36]} geometry={archGeo(0.8, 1.1)} material={m.windowGlow} />
+              <mesh position={[0, -0.2, 0.36]} geometry={archGeo(0.8, 1.1)} material={city.window} />
               <mesh position={[0, 0.85, 0]} geometry={onionGeo(0.6, 0.9)} material={m.marble} />
             </group>
           ))}
@@ -223,6 +232,24 @@ export default function MarketplaceBuilding({
           <Chhatri position={[-5.4, ROOF, F - 1.1]} scale={1.2} />
           <Chhatri position={[5.4, ROOF, F - 1.1]} scale={1.2} />
 
+          {/* Neon along the roof edge in the shop's colour */}
+          {[F - 0.36, -D / 2 + 0.06].map((z) => (
+            <mesh key={z} position={[0, ROOF + 0.46, z]} material={city.shopNeon[category.id]}>
+              <boxGeometry args={[W + 0.5, 0.14, 0.14]} />
+            </mesh>
+          ))}
+          {[-1, 1].map((s) => (
+            <mesh key={s} position={[s * (W / 2 + 0.18), ROOF + 0.46, -0.15]} material={city.shopNeon[category.id]}>
+              <boxGeometry args={[0.14, 0.14, D - 0.28]} />
+            </mesh>
+          ))}
+          {[-1, 1].map((s) => (
+            <mesh key={s} position={[s * (W / 2 + 0.04), ROOF / 2 + 2.6, F - 0.3]} material={city.shopNeon[category.id]}>
+              <boxGeometry args={[0.08, ROOF - 5.4, 0.08]} />
+            </mesh>
+          ))}
+          </Merged>
+
           <ShopContext.Provider value={ctx}>{children}</ShopContext.Provider>
         </group>
         {Interior && (
@@ -233,6 +260,7 @@ export default function MarketplaceBuilding({
           </group>
         )}
       </group>
+      <mesh position={[0, ROOF, -1.5]} geometry={beamGeo} material={city.shopBeam[category.id]} renderOrder={2} raycast={ignore} />
       <ShopLabel category={category} />
     </group>
   )

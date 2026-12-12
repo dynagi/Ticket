@@ -1,4 +1,4 @@
-// Everything placed in the bazaar, generated from the street plan so nothing overlaps.
+// Everything placed in the city, generated from the street plan so nothing overlaps.
 // Coordinates: x east, z south, metres. The chowk (with the fountain) is at the origin.
 
 import {
@@ -20,14 +20,16 @@ export const CHOWK = 14
 export const LANE_HALF = 2.5
 export const LOT_DEPTH = 8
 export const PALACE_Z = -84
-export const MAST_TOP: Vec3 = [0, 10.6, 0]
+/** Inside this distance from the plaza buildings are sandstone heritage blocks; beyond it, glass. */
+export const HERITAGE_EDGE = 47
 
 const rand = seededRandom(2024)
 const pick = <T,>(list: T[]) => list[Math.floor(rand() * list.length)]
 
-/** Facade tints: Jaipur pink, ochre, Jodhpur blue, cream, terracotta. */
-const FACADE = ['#e8a38c', '#e39a7d', '#f0c48a', '#e9b872', '#8fb3d9', '#9fc0e0', '#f3dcc0', '#d98a6c', '#efc9a8']
-const AWNING = ['#c0262d', '#ee7b22', '#1f7a7a', '#f2a922', '#7b2d8b', '#2e5aa8', '#2e8b57', '#c2185b']
+/** Sandstone tints for the heritage blocks, and glass tints for the towers. */
+const STONE = ['#f0c79a', '#e6b485', '#f5d8b2', '#e2a77c', '#efcfa6', '#dcae86']
+const GLASS = ['#c4d6ea', '#a9c4de', '#d5dde8', '#9fb8d4', '#b8d8dc', '#cfc9c0']
+const SIGNS = ['#3EE6D2', '#FFB547', '#FF5C7A', '#4FA8FF', '#B48CFF', '#FF8A3D']
 
 interface Rect {
   minX: number
@@ -48,14 +50,31 @@ export interface Lot {
   rotY: number
   w: number
   h: number
-  floors: number
-  facade: string
-  awning: string
-  jharokha: boolean
-  tank: boolean
+  /** Glass and steel rather than sandstone. */
+  modern: boolean
+  tint: string
+  sign: string
   dome: boolean
 }
 export const LOTS: Lot[] = []
+
+/**
+ * Tallest a building here may be without hiding a shop or the plaza from the opening aerial view,
+ * which looks in from the south-east.
+ */
+const VIEW: [number, number] = [0.3, 0.954]
+const KEEP_VISIBLE: [number, number][] = [[0, 0], ...CATEGORIES.map((c) => [shopPose(c).position[0], shopPose(c).position[2]] as [number, number])]
+function sightCap(x: number, z: number) {
+  let cap = Infinity
+  for (const [px, pz] of KEEP_VISIBLE) {
+    const dx = x - px
+    const dz = z - pz
+    const towards = dx * VIEW[0] + dz * VIEW[1]
+    const across = Math.abs(dx * VIEW[1] - dz * VIEW[0])
+    if (towards > 3 && towards < 60 && across < 12) cap = Math.min(cap, Math.max(6.5, 6 + (towards - 6) * 0.45))
+  }
+  return cap
+}
 
 /** Fill a straight frontage with lots. Origin/dir describe the frontage line; `face` points to the street. */
 function frontage(ox: number, oz: number, dx: number, dz: number, from: number, to: number, face: [number, number], skip: [number, number][]) {
@@ -75,7 +94,6 @@ function frontage(ox: number, oz: number, dx: number, dz: number, from: number, 
       continue
     }
     const mid = a + w / 2
-    const floors = 2 + (rand() < 0.45 ? 1 : 0)
     const x = ox + dx * mid - face[0] * (LOT_DEPTH / 2)
     const z = oz + dz * mid - face[1] * (LOT_DEPTH / 2)
     const hx = Math.abs(dx) * (w / 2) + Math.abs(face[0]) * (LOT_DEPTH / 2)
@@ -85,18 +103,21 @@ function frontage(ox: number, oz: number, dx: number, dz: number, from: number, 
       a += 1
       continue
     }
+    const reach = Math.max(Math.abs(x), Math.abs(z))
+    const modern = reach > HERITAGE_EDGE
+    const floors = modern ? 3 + Math.floor(rand() * 4) : 2 + (rand() < 0.45 ? 1 : 0)
+    const h = Math.min(floors * 3.4 + 0.6, sightCap(x, z) + 1)
     LOTS.push({
       x,
       z,
       rotY: Math.atan2(face[0], face[1]),
       w: w - 0.15,
-      floors,
-      h: floors * 3.4 + 0.6,
-      facade: pick(FACADE),
-      awning: pick(AWNING),
-      jharokha: rand() < 0.5,
-      tank: rand() < 0.15,
-      dome: rand() < 0.18,
+      h,
+      modern,
+      tint: pick(modern ? GLASS : STONE),
+      sign: pick(SIGNS),
+      // Blocks around the plaza nearly all carry a dome, so the centre reads as the old city.
+      dome: !modern && rand() < (reach < 26 ? 0.8 : 0.22),
     })
     occupied.push(rect)
     a += w
@@ -143,7 +164,7 @@ for (const [sx, sz] of [[1, -1], [1, 1], [-1, 1], [-1, -1]]) {
   }
 }
 
-// ------------------------------------------------------------------ Gates, palace and the havelis that fill every block
+// ------------------------------------------------------------------ Gates, palace and everything that fills the blocks
 
 export const GATES: { position: Vec3; rotationY: number }[] = [
   { position: [0, 0, WALL], rotationY: Math.PI },
@@ -162,44 +183,94 @@ for (const s of [1, -1]) {
 occupied.push({ minX: -32, maxX: 32, minZ: PALACE_Z - 8, maxZ: PALACE_Z + 9 })
 for (const g of GATES) occupied.push(rectAround(g.position[0], g.position[2], 12, 12))
 
-export interface Haveli {
+/** A building away from the streets: `stone` heritage houses inside, glass towers further out. */
+export interface Block {
   x: number
   z: number
   w: number
   d: number
   h: number
-  facade: string
+  tint: string
   dome: boolean
-  tank: boolean
 }
-export const HAVELIS: Haveli[] = []
+export const HERITAGE: Block[] = []
+export interface Tower extends Block {
+  roof: 'garden' | 'helipad' | 'mast' | 'plain'
+  /** Neon crown: cyan, saffron or none. */
+  crown: 'cyan' | 'saffron' | null
+  /** Beyond the gates: only ever seen from a distance. */
+  outer: boolean
+}
+export const TOWERS: Tower[] = []
 export const TREES: { position: Vec3; scale: number }[] = []
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * Math.min(1, Math.max(0, t))
+
+function addTower(x: number, z: number, w: number, d: number, h: number, outer: boolean) {
+  const roll = rand()
+  TOWERS.push({
+    x,
+    z,
+    w,
+    d,
+    h,
+    tint: pick(GLASS),
+    dome: false,
+    roof: h > 26 && roll < 0.3 ? 'mast' : roll < 0.5 ? 'garden' : roll < 0.6 && w > 10 ? 'helipad' : 'plain',
+    crown: rand() < 0.34 ? (rand() < 0.65 ? 'cyan' : 'saffron') : null,
+    outer,
+  })
+}
+
+// Two-by-two plots first, so the outer blocks get full-size towers.
+for (let x = -WALL + 9.5; x <= WALL - 9.5; x += 7) {
+  for (let z = -WALL + 9.5; z <= WALL - 9.5; z += 7) {
+    if (Math.max(Math.abs(x), Math.abs(z)) < HERITAGE_EDGE + 6) continue
+    const r = rectAround(x, z, 6.8, 6.8)
+    if (!isFree(r)) continue
+    occupied.push(r)
+    // Low in front of the aerial camera, tall behind the palace side.
+    const back = (40 - z) / 130
+    const h = mix(10, 38, back) * (0.65 + rand() * 0.5)
+    addTower(x, z, 10 + rand() * 2.6, 10 + rand() * 2.6, Math.min(h, sightCap(x, z), 42), false)
+  }
+}
 
 for (let x = -WALL + 6; x <= WALL - 6; x += 7) {
   for (let z = -WALL + 6; z <= WALL - 6; z += 7) {
     const r = rectAround(x, z, 3.3, 3.3)
     if (!isFree(r)) continue
     occupied.push(r)
-    if (rand() < 0.12) {
+    const modern = Math.max(Math.abs(x), Math.abs(z)) > HERITAGE_EDGE
+    if (rand() < (modern ? 0.3 : 0.16)) {
       TREES.push({ position: [x, 0, z], scale: 1 + rand() * 0.5 })
       continue
     }
-    HAVELIS.push({
-      x,
-      z,
-      w: 6.4,
-      d: 6.4,
-      h: rand() < 0.6 ? 6.4 : 9.6,
-      facade: pick(FACADE),
-      dome: rand() < 0.14,
-      tank: rand() < 0.12,
-    })
+    if (modern) addTower(x, z, 6.2, 6.2, Math.min(mix(8, 24, (40 - z) / 130) * (0.7 + rand() * 0.5), sightCap(x, z)), false)
+    else HERITAGE.push({ x, z, w: 6.4, d: 6.4, h: Math.min(rand() < 0.6 ? 7.4 : 10.8, sightCap(x, z) + 1), tint: pick(STONE), dome: rand() < 0.16 })
+  }
+}
+
+/**
+ * The new city beyond the gates. The aerial camera circles about 130 m out when dragged, so towers
+ * stay well below it there; the real skyscrapers stand outside that circle, tallest to the north.
+ */
+for (let x = -264; x <= 264; x += 17) {
+  for (let z = -264; z <= 264; z += 17) {
+    const px = x + (rand() - 0.5) * 5
+    const pz = z + (rand() - 0.5) * 5
+    const dist = Math.hypot(px, pz)
+    if (Math.max(Math.abs(px), Math.abs(pz)) < WALL + 14 || dist > 262) continue
+    // Roads run on from each gate.
+    if (Math.abs(px) < 16 || Math.abs(pz) < 16) continue
+    if (rand() < (dist < 198 ? 0.22 : 0.4)) continue
+    const north = Math.min(1, Math.max(0, (60 - pz) / 260))
+    const h = dist < 198 ? mix(10, 30, north) * (0.6 + rand() * 0.5) : mix(20, 62, north * north + 0.08) * (0.5 + rand() * 0.5 + (rand() < 0.12 ? 0.45 : 0))
+    addTower(px, pz, 8 + rand() * 5, 8 + rand() * 5, h, true)
   }
 }
 
 // ------------------------------------------------------------------ Street furniture and life
-
-const rad = (d: number) => (d * Math.PI) / 180
 
 export interface Placement {
   position: Vec3
@@ -225,18 +296,67 @@ for (const street of Object.keys(STREETS) as StreetId[]) {
   })
 }
 
-/** Hanging lanterns: one at every shop front, three under each flagship arcade, and poles at the street mouths. */
-export const LANTERNS: Vec3[] = []
-for (const lot of LOTS) {
-  const fx = Math.sin(lot.rotY)
-  const fz = Math.cos(lot.rotY)
-  LANTERNS.push([lot.x + fx * (LOT_DEPTH / 2 + 0.5), 3.5, lot.z + fz * (LOT_DEPTH / 2 + 0.5)])
+/** Street lamps along both kerbs, and round the plaza. `out` points from the pole over the street. */
+export const LAMPS: { position: Vec3; out: [number, number] }[] = []
+for (let i = 0; i < 8; i++) {
+  const a = ((i + 0.5) / 8) * Math.PI * 2
+  // Between the street mouths, just inside the plaza edge.
+  LAMPS.push({ position: [Math.sin(a) * 13, 0, Math.cos(a) * 13], out: [-Math.sin(a), -Math.cos(a)] })
 }
-for (const c of CATEGORIES) for (const x of [-3.9, 0, 3.9]) LANTERNS.push(shopLocalToWorld(c, [x, 4.6, FLAGSHIP.front - 0.1]))
+for (const street of Object.keys(STREETS) as StreetId[]) {
+  const { dir, perp } = streetFrame(street)
+  for (let along = 20, i = 0; along < STREETS[street].length - 2; along += 10, i++) {
+    const side = i % 2 ? 1 : -1
+    // Leave shop fronts and lane crossings open.
+    if (Math.abs(along - RING_LANE) < 4) continue
+    if (CATEGORIES.some((c) => c.street === street && c.side === side && Math.abs(c.along - along) < 7)) continue
+    const lat = side * (STREET_HALF - 0.35)
+    LAMPS.push({
+      position: [dir[0] * along + perp[0] * lat, 0, dir[1] * along + perp[1] * lat],
+      out: [-perp[0] * side, -perp[1] * side],
+    })
+  }
+}
 
-export const LANTERN_POLES: Vec3[] = []
-for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-  LANTERN_POLES.push([sx * 6.4, 0, sz * 14.6], [sx * 14.6, 0, sz * 6.4])
+// ------------------------------------------------------------------ Sky-rail
+
+/** The rail loop runs above the side lanes: a square with rounded corners. */
+export const RAIL = { half: RING_LANE, corner: 9, height: 13.2 }
+const RAIL_STRAIGHT = (RAIL.half - RAIL.corner) * 2
+const RAIL_ARC = (Math.PI / 2) * RAIL.corner
+export const RAIL_LENGTH = 4 * (RAIL_STRAIGHT + RAIL_ARC)
+
+/** Point on the loop at distance s, written into `out`. yaw is the direction of travel (0 = +z). */
+export function railAt(s: number, out: { x: number; z: number; yaw: number }) {
+  const leg = RAIL_STRAIGHT + RAIL_ARC
+  const u = ((s % RAIL_LENGTH) + RAIL_LENGTH) % RAIL_LENGTH
+  const side = Math.floor(u / leg)
+  const v = u - side * leg
+  const inner = RAIL.half - RAIL.corner
+  // Solve on the east side (travelling +z), then rotate by quarter turns.
+  let x = RAIL.half
+  let z = v - inner
+  let yaw = 0
+  if (v > RAIL_STRAIGHT) {
+    const a = (v - RAIL_STRAIGHT) / RAIL.corner
+    x = inner + Math.cos(a) * RAIL.corner
+    z = inner + Math.sin(a) * RAIL.corner
+    yaw = -a
+  }
+  const c = side === 0 ? 1 : side === 2 ? -1 : 0
+  const n = side === 1 ? 1 : side === 3 ? -1 : 0
+  out.x = x * c - z * n
+  out.z = x * n + z * c
+  out.yaw = yaw - (side * Math.PI) / 2
+  return out
+}
+
+/** Pillar pairs straddle the lane, so the walking path runs between their legs. */
+export const RAIL_PILLARS: Placement[] = []
+for (const u of [-31, -20, -9.5, 9.5, 20, 31]) {
+  for (const s of [1, -1]) {
+    RAIL_PILLARS.push({ position: [s * RAIL.half, 0, u], rotationY: 0 }, { position: [u, 0, s * RAIL.half], rotationY: Math.PI / 2 })
+  }
 }
 
 export interface FlagSpec {
@@ -254,23 +374,7 @@ export const FLAGS: FlagSpec[] = [
   { top: [23, 22.6, PALACE_Z], pole: 1.9, color: '#ee7b22', scale: 1.7 },
   { top: [-12.5, 17.8, PALACE_Z], pole: 1.7, color: '#f2a922', scale: 1.4 },
   { top: [12.5, 17.8, PALACE_Z], pole: 1.7, color: '#f2a922', scale: 1.4 },
-  { top: [0, 11.7, 0], pole: 0, color: '#c0262d', scale: 1.6 },
-  ...HAVELIS.filter(() => rand() < 0.06).map((h) => ({ top: [h.x + 2.5, h.h + 2.4, h.z - 2.5] as Vec3, pole: 2.4, color: pick(AWNING), scale: 0.9 })),
 ]
-
-/** Pennant strings: radiating from the mast over the chowk, and zig-zagging across every street. */
-export const BUNTING: [Vec3, Vec3][] = []
-for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-  BUNTING.push([MAST_TOP, [sx * STREET_HALF, 6.6, sz * (CHOWK + 1)]], [MAST_TOP, [sx * (CHOWK + 1), 6.6, sz * STREET_HALF]])
-}
-for (const street of Object.keys(STREETS) as StreetId[]) {
-  const { dir, perp } = streetFrame(street)
-  for (let along = 18; along < STREETS[street].length - 6; along += 10) {
-    const a: Vec3 = [dir[0] * along + perp[0] * STREET_HALF, 6.6, dir[1] * along + perp[1] * STREET_HALF]
-    const b: Vec3 = [dir[0] * (along + 5) - perp[0] * STREET_HALF, 6.6, dir[1] * (along + 5) - perp[1] * STREET_HALF]
-    BUNTING.push([a, b])
-  }
-}
 
 /** Walking routes for the crowd. */
 export type CrowdPath =
@@ -304,4 +408,3 @@ for (const g of GATES) {
   }
 }
 
-export { rad }

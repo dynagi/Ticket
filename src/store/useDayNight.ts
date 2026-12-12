@@ -107,7 +107,7 @@ function apply() {
   dayLive.sunDir.z = -Math.cos(alt) * Math.cos(az)
   dayLive.dayFactor = smooth(-6, 6, current.altitude)
   dayLive.glow = 1 - smooth(0.35, 1, dayLive.dayFactor)
-  dayLive.golden = smooth(-7, 0, current.altitude) * (1 - smooth(3, 20, current.altitude))
+  dayLive.golden = smooth(-5, 1.5, current.altitude) * (1 - smooth(3, 20, current.altitude))
 
   const phase = phaseNow()
   if (phase !== state.phase || mode !== state.mode || Math.abs(dayLive.dayFactor - state.dayFactor) > 0.04) {

@@ -20,7 +20,7 @@ function texture(el: HTMLCanvasElement, repeat = true) {
 }
 
 /** Glass towers: 8 windows by 16 floors. `map` is the glass, `lights` is which rooms are lit at night. */
-export const TOWER_CELLS = { cols: 8, rows: 16, width: 2.6, height: 3.3 }
+export const TOWER_CELLS = { cols: 8, rows: 16, width: 1.9, height: 3.3 }
 export function makeTowerTextures() {
   const rand = seededRandom(101)
   const { cols, rows } = TOWER_CELLS
@@ -35,17 +35,17 @@ export function makeTowerTextures() {
   const rooms = ['#ffd9a0', '#ffc67a', '#ffe9c9', '#bfe9ff', '#8fd8f0']
   for (let r = 0; r < rows; r++) {
     // Whole floors tend to be lit or dark together, like real offices.
-    const busy = rand() < 0.3 ? 0.85 : rand() < 0.3 ? 0.08 : 0.4
+    const busy = rand() < 0.14 ? 0.8 : rand() < 0.35 ? 0.05 : 0.26
     for (let c = 0; c < cols; c++) {
-      const x = c * cw + 5
-      const y = r * ch + 9
-      const w = cw - 10
-      const h = ch - 18
-      const tone = 58 + Math.floor(rand() * 22)
-      glass.ctx.fillStyle = `rgb(${tone}, ${tone + 26}, ${tone + 48})`
+      const x = c * cw + 4
+      const y = r * ch + 13
+      const w = cw - 8
+      const h = ch - 26
+      const tone = 84 + Math.floor(rand() * 34)
+      glass.ctx.fillStyle = `rgb(${tone}, ${tone + 30}, ${tone + 52})`
       glass.ctx.fillRect(x, y, w, h)
       if (rand() < busy) {
-        lights.ctx.globalAlpha = 0.45 + rand() * 0.55
+        lights.ctx.globalAlpha = 0.3 + rand() * 0.7
         lights.ctx.fillStyle = rooms[Math.floor(rand() * rooms.length)]
         lights.ctx.fillRect(x, y, w, h)
         lights.ctx.globalAlpha = 1
@@ -116,31 +116,157 @@ export function makeHeritageTextures() {
   return { map: texture(stone.el), lights: texture(lights.el) }
 }
 
-/** Ground-floor shop windows: shelves and silhouettes behind glass. */
+/** Ground-floor shop windows, eight kinds of shop in a 4 × 2 sheet; each building shows one. */
+export const STOREFRONT_CELLS = { cols: 4, rows: 2 }
 export function makeStorefrontTexture() {
   const rand = seededRandom(303)
-  const { el, ctx } = canvas(1024, 256)
-  const back = ctx.createLinearGradient(0, 0, 0, 256)
-  back.addColorStop(0, '#ffe0b0')
-  back.addColorStop(1, '#c98a4c')
-  ctx.fillStyle = back
-  ctx.fillRect(0, 0, 1024, 256)
-  const goods = ['#b23a48', '#2f6f8f', '#3b7d5a', '#e0a030', '#6b4a8f', '#f3e4cc', '#8a4b2a']
-  for (const shelf of [88, 150, 214]) {
-    for (let x = 12; x < 1010; x += 14 + rand() * 18) {
-      const w = 8 + rand() * 16
-      const h = 14 + rand() * 30
-      ctx.fillStyle = goods[Math.floor(rand() * goods.length)]
-      ctx.fillRect(x, shelf - h, w, h)
-    }
-    ctx.fillStyle = '#5a3a22'
-    ctx.fillRect(0, shelf, 1024, 6)
+  const W = 512
+  const H = 256
+  const { el, ctx } = canvas(W * STOREFRONT_CELLS.cols, H * STOREFRONT_CELLS.rows)
+  const pick = (list: string[]) => list[Math.floor(rand() * list.length)]
+  const rect = (color: string, x: number, y: number, w: number, h: number) => {
+    ctx.fillStyle = color
+    ctx.fillRect(x, y, w, h)
   }
-  // Mullions and the door frame.
-  ctx.fillStyle = '#1c222c'
-  for (let x = 0; x <= 1024; x += 256) ctx.fillRect(x - 5, 0, 10, 256)
-  ctx.fillRect(0, 0, 1024, 8)
-  ctx.fillRect(0, 246, 1024, 10)
+  const disc = (color: string, x: number, y: number, rx: number, ry = rx) => {
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  const shelves = (ys: number[], color: string) => ys.forEach((y) => rect(color, 0, y, W, 6))
+  const bright = ['#b23a48', '#2f6f8f', '#3b7d5a', '#e0a030', '#6b4a8f', '#e8d7b8', '#c2592e', '#c2185b']
+
+  const shops: { wall: [string, string]; draw: () => void }[] = [
+    {
+      // Sarees: bolts of cloth hanging in folds.
+      wall: ['#f2d3a8', '#b07a4e'],
+      draw: () => {
+        for (let x = 14; x < W - 30; x += 40) {
+          const c = pick(bright)
+          rect(c, x, 26, 32, 176)
+          rect('rgba(0,0,0,0.18)', x + 10, 26, 5, 176)
+          rect('rgba(0,0,0,0.18)', x + 23, 26, 4, 176)
+          rect('#f0c75e', x, 186, 32, 8)
+        }
+      },
+    },
+    {
+      // Sweets: trays stacked on stepped counters.
+      wall: ['#ffe9cf', '#d9a066'],
+      draw: () => {
+        shelves([120, 170, 222], '#8a5a34')
+        for (const y of [120, 170, 222]) for (let x = 22; x < W; x += 34) disc(pick(['#f2a93b', '#f6e3b4', '#c9772b', '#e8c0a0', '#8fae5d']), x, y - 10, 15, 12)
+        for (let x = 64; x < W; x += 128) disc('#fff2cf', x, 40, 16, 10)
+      },
+    },
+    {
+      // Café: pendant lamps, tables and people.
+      wall: ['#a9683c', '#4a2a1c'],
+      draw: () => {
+        for (let x = 60; x < W; x += 98) {
+          rect('#2a1a12', x - 1, 0, 2, 44)
+          disc('#ffe2a0', x, 52, 15, 12)
+        }
+        for (let x = 50; x < W; x += 120) {
+          rect('#2a1a12', x, 176, 64, 6)
+          rect('#2a1a12', x + 29, 182, 6, 60)
+          for (const dx of [-10, 74]) {
+            disc('#3a2418', x + dx, 130, 12)
+            rect(pick(bright), x + dx - 14, 142, 28, 64)
+          }
+        }
+      },
+    },
+    {
+      // Books.
+      wall: ['#ecd2a4', '#a87442'],
+      draw: () => {
+        shelves([84, 146, 210], '#5a3a22')
+        for (const y of [84, 146, 210]) for (let x = 8; x < W - 8; x += 8 + rand() * 9) rect(pick(bright), x, y - 30 - rand() * 18, 7, 48)
+        shelves([84, 146, 210], '#5a3a22')
+      },
+    },
+    {
+      // Flowers: garlands above, buckets below.
+      wall: ['#cfe0c0', '#6f8f62'],
+      draw: () => {
+        for (let x = 20; x < W; x += 26) for (let y = 14; y < 110; y += 13) disc(x % 52 < 26 ? '#f39a1f' : '#f6d743', x, y, 7)
+        for (let x = 36; x < W; x += 64) {
+          for (let k = 0; k < 9; k++) disc(pick(['#e0526e', '#f7f0e0', '#b3457f', '#f0b43a']), x + (rand() - 0.5) * 44, 160 + rand() * 26, 9)
+          rect('#5f6f7a', x - 20, 188, 40, 46)
+        }
+      },
+    },
+    {
+      // Electronics: cool screens on a dark wall.
+      wall: ['#3a4c66', '#1c2636'],
+      draw: () => {
+        for (let x = 22; x < W - 80; x += 98) {
+          rect('#0c1018', x, 36, 80, 52)
+          rect(pick(['#4fd6e8', '#7aa8ff', '#f07aa0', '#ffd070']), x + 4, 40, 72, 44)
+          rect('#0c1018', x + 8, 122, 64, 42)
+          rect(pick(['#4fd6e8', '#9fe8b0', '#ffd070']), x + 11, 125, 58, 36)
+        }
+        rect('#8fa0b8', 0, 176, W, 8)
+      },
+    },
+    {
+      // Pottery and brass.
+      wall: ['#e6c19a', '#9c6238'],
+      draw: () => {
+        shelves([104, 176, 236], '#6b4327')
+        for (const y of [104, 176, 236]) for (let x = 34; x < W; x += 52) {
+          const c = pick(['#b5532f', '#cf8a3a', '#2f6f8f', '#d9b25a'])
+          disc(c, x, y - 18, 18, 18)
+          rect(c, x - 8, y - 46, 16, 14)
+        }
+      },
+    },
+    {
+      // Tailor: mannequins.
+      wall: ['#e9dccb', '#a98f78'],
+      draw: () => {
+        for (let x = 60; x < W; x += 98) {
+          const c = pick(bright)
+          disc('#d8b48c', x, 56, 13)
+          ctx.fillStyle = c
+          ctx.beginPath()
+          ctx.moveTo(x - 20, 74)
+          ctx.lineTo(x + 20, 74)
+          ctx.lineTo(x + 34, 208)
+          ctx.lineTo(x - 34, 208)
+          ctx.fill()
+          rect('#3a2a20', x - 2, 208, 4, 36)
+        }
+      },
+    },
+  ]
+  shops.forEach(({ wall, draw }, i) => {
+    ctx.save()
+    ctx.translate((i % STOREFRONT_CELLS.cols) * W, Math.floor(i / STOREFRONT_CELLS.cols) * H)
+    ctx.beginPath()
+    ctx.rect(0, 0, W, H)
+    ctx.clip()
+    const back = ctx.createLinearGradient(0, 0, 0, H)
+    back.addColorStop(0, wall[0])
+    back.addColorStop(1, wall[1])
+    ctx.fillStyle = back
+    ctx.fillRect(0, 0, W, H)
+    draw()
+    // Glass: a soft reflection, then the steel frame.
+    ctx.fillStyle = 'rgba(255,255,255,0.10)'
+    ctx.beginPath()
+    ctx.moveTo(60, 0)
+    ctx.lineTo(150, 0)
+    ctx.lineTo(40, H)
+    ctx.lineTo(-50, H)
+    ctx.fill()
+    for (const x of [0, W / 3, (W * 2) / 3, W]) rect('#1c222c', x - 5, 0, 10, H)
+    rect('#1c222c', 0, 0, W, 8)
+    rect('#1c222c', 0, H - 12, W, 12)
+    ctx.restore()
+  })
   return texture(el, false)
 }
 

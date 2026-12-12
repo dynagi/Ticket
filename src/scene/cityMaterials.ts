@@ -4,7 +4,7 @@
 import * as THREE from 'three'
 import { CATEGORIES, type CategoryId } from '../data/categories'
 import { dayLive } from '../store/useDayNight'
-import { HERITAGE_CELLS, makeHeritageTextures, makeHologramTexture, makeLightPoolTexture, makeStorefrontTexture, makeTowerTextures, TOWER_CELLS } from './cityTextures'
+import { HERITAGE_CELLS, makeHeritageTextures, makeHologramTexture, makeLightPoolTexture, makeStorefrontTexture, makeTowerTextures, STOREFRONT_CELLS, TOWER_CELLS } from './cityTextures'
 
 export const CYAN = '#3EE6D2'
 export const SAFFRON = '#FFB547'
@@ -38,6 +38,26 @@ function fitWindows(material: THREE.MeshStandardMaterial, cells: { cols: number;
   }
 }
 
+/** Shows one shop from the storefront sheet per instance, chosen by where the building stands. */
+function pickStorefront(material: THREE.MeshStandardMaterial) {
+  const { cols, rows } = STOREFRONT_CELLS
+  material.customProgramCacheKey = () => 'storefronts'
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <uv_vertex>',
+      `#include <uv_vertex>
+      #ifdef USE_INSTANCING
+      {
+        float n = floor(fract(sin(dot(floor(instanceMatrix[3].xz), vec2(12.9898, 78.233))) * 43758.5453) * ${(cols * rows).toFixed(1)});
+        vec2 cell = vec2(mod(n, ${cols.toFixed(1)}), floor(n / ${cols.toFixed(1)}));
+        vMapUv = (cell + clamp(uv, 0.004, 0.996)) / vec2(${cols.toFixed(1)}, ${rows.toFixed(1)});
+        vEmissiveMapUv = vMapUv;
+      }
+      #endif`,
+    )
+  }
+}
+
 /** Light beam: bright at the foot, fading to nothing at the top and at its edges. */
 function makeBeamMaterial(color: string) {
   return new THREE.ShaderMaterial({
@@ -57,7 +77,8 @@ function makeBeamMaterial(color: string) {
       varying vec2 vUv;
       varying float vFacing;
       void main() {
-        float fade = pow(1.0 - vUv.y, 1.8) * smoothstep(0.0, 0.8, vFacing);
+        // Clamped: antialiased edges can land just outside 0–1, and pow() of a negative is undefined.
+        float fade = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.8) * smoothstep(0.0, 0.8, vFacing);
         gl_FragColor = vec4(uColor * uStrength * fade, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -120,6 +141,9 @@ export function createCityMaterials() {
   })
   fitWindows(stone, HERITAGE_CELLS)
 
+  const storefront = new THREE.MeshStandardMaterial({ map: storefrontTex, emissive: '#ffffff', emissiveMap: storefrontTex, roughness: 0.25 })
+  pickStorefront(storefront)
+
   const shopNeon = {} as Record<CategoryId, THREE.MeshBasicMaterial>
   const shopBeam = {} as Record<CategoryId, THREE.ShaderMaterial>
   for (const c of CATEGORIES) {
@@ -132,7 +156,7 @@ export function createCityMaterials() {
   }
   const column = makeBeamMaterial(CYAN)
   ramps.push((g, t) => {
-    column.uniforms.uStrength.value = (0.1 + g * 0.75) * (0.93 + 0.07 * Math.sin(t * 1.7))
+    column.uniforms.uStrength.value = (0.08 + g * 0.42) * (0.93 + 0.07 * Math.sin(t * 1.7))
   })
 
   const aviation = new THREE.MeshBasicMaterial()
@@ -143,20 +167,22 @@ export function createCityMaterials() {
   })
 
   const city = {
-    glass: lit(glass, 0.0, 1.25),
-    stone: lit(stone, 0.0, 1.5),
-    storefront: lit(
-      new THREE.MeshStandardMaterial({ map: storefrontTex, emissive: '#ffffff', emissiveMap: storefrontTex, roughness: 0.25 }),
-      0.18,
-      0.95,
-    ),
-    asphalt: new THREE.MeshStandardMaterial({ color: '#2b3038', roughness: 0.82 }),
+    glass: lit(glass, 0.0, 1.05),
+    stone: lit(stone, 0.0, 1.3),
+    storefront: lit(storefront, 0.12, 0.5),
+    asphalt: new THREE.MeshStandardMaterial({ color: '#3a4049', roughness: 0.78 }),
     paving: new THREE.MeshStandardMaterial({ color: '#6c727c', roughness: 0.95 }),
     outskirts: new THREE.MeshStandardMaterial({ color: '#454b55', roughness: 1 }),
-    concrete: new THREE.MeshStandardMaterial({ color: '#b9bec6', roughness: 0.8 }),
+    concrete: new THREE.MeshStandardMaterial({ color: '#a2a8b1', roughness: 0.8 }),
     steel: new THREE.MeshStandardMaterial({ color: '#8a94a3', roughness: 0.35, metalness: 0.75 }),
+    track: new THREE.MeshStandardMaterial({ color: '#c9ced6', roughness: 0.6, side: THREE.DoubleSide }),
+    /** Dark blue panels on the sandstone roofs. */
+    solar: new THREE.MeshStandardMaterial({ color: '#1d3a6b', roughness: 0.18, metalness: 0.6 }),
+    terrace: new THREE.MeshStandardMaterial({ color: '#b98d68', roughness: 1 }),
     garden: new THREE.MeshStandardMaterial({ color: '#4f7d45', roughness: 1 }),
     pod: new THREE.MeshStandardMaterial({ color: '#eef3f8', roughness: 0.2, metalness: 0.3 }),
+    /** Arched windows on the palace, gates and shop fronts. */
+    window: neon('#ffb866', 1.5, 0.22),
     neonCyan: neon(CYAN, 2.3),
     neonSaffron: neon(SAFFRON, 2.3),
     laneEdge: neon(CYAN, 1.25, 0.5),

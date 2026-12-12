@@ -8,73 +8,78 @@ import { Instances, walkToClicked } from './Instances'
 import { CHOWK, LANE_HALF, WALL } from './layout'
 
 const FLAT = -Math.PI / 2
+/** The roads carry on into the new city outside the gates. */
+const BEYOND = 250
 
-/** Paving inside the walls, the countryside outside, kerbs along every street and rings around the chowk. */
+/** Pale paving, dark asphalt streets with glowing lane markings, and the sandstone plaza. */
 export default function Streets() {
   const m = useMats()
-
-  const own = useMemo(() => {
-    const floor = m.floor.clone()
-    const repeat = (t: THREE.Texture | null) => {
-      if (!t) return null
-      const c = t.clone()
-      c.repeat.set(46, 46)
-      c.needsUpdate = true
-      return c
-    }
-    floor.map = repeat(m.floor.map)
-    floor.normalMap = repeat(m.floor.normalMap)
-    return {
-      floor,
-      outside: new THREE.MeshStandardMaterial({ color: '#b98256', roughness: 1 }),
-      kerbGeo: new THREE.BoxGeometry(1, 0.14, 0.35),
-      drainGeo: new THREE.BoxGeometry(1, 0.02, 0.5),
-    }
-  }, [m])
-  useDisposeOnUnmount({ a: own.floor, b: own.outside, c: own.kerbGeo, d: own.drainGeo, e: own.floor.map, f: own.floor.normalMap })
+  const { city } = m
+  const own = useMemo(() => ({ box: new THREE.BoxGeometry(1, 1, 1) }), [])
+  useDisposeOnUnmount(own)
 
   const data = useMemo(() => {
-    const kerbs: THREE.Matrix4[] = []
-    const drains: THREE.Matrix4[] = []
-    // Kerb lines run along both edges of each main street, outward from the chowk.
+    const roads: THREE.Matrix4[] = []
+    const edges: THREE.Matrix4[] = []
+    const dashes: THREE.Matrix4[] = []
     for (const street of Object.keys(STREETS) as StreetId[]) {
       const { dir, perp } = streetFrame(street)
-      const len = STREETS[street].length - CHOWK
-      const mid = CHOWK + len / 2
+      // Royal Street ends at the palace; the others run out through their gates.
+      const end = street === 'north' ? STREETS.north.length + 4 : BEYOND
+      const len = end - CHOWK + 1
+      const mid = CHOWK - 1 + len / 2
       const rotY = Math.atan2(-dir[1], dir[0])
+      roads.push(mat4([dir[0] * mid, 0.008, dir[1] * mid], rotY, [len, 0.016, STREET_HALF * 2 - 0.5]))
       for (const s of [1, -1]) {
-        const lat = s * (STREET_HALF - 0.2)
-        kerbs.push(mat4([dir[0] * mid + perp[0] * lat, 0.07, dir[1] * mid + perp[1] * lat], rotY, [len, 1, 1]))
+        // Broken where the side lane crosses, so the lines read as lanes.
+        const spans = [[CHOWK + 0.4, RING_LANE - LANE_HALF], [RING_LANE + LANE_HALF, end]]
+        for (const [a, b] of spans) {
+          const c = (a + b) / 2
+          const lat = s * (STREET_HALF - 0.72)
+          edges.push(mat4([dir[0] * c + perp[0] * lat, 0.03, dir[1] * c + perp[1] * lat], rotY, [b - a, 0.03, 0.1]))
+        }
       }
-      drains.push(mat4([dir[0] * mid, 0.011, dir[1] * mid], rotY, [len, 1, 1]))
+      for (let a = CHOWK + 2; a < end - 3; a += 4) {
+        if (Math.abs(a + 1 - RING_LANE) < LANE_HALF + 1) continue
+        dashes.push(mat4([dir[0] * (a + 1), 0.03, dir[1] * (a + 1)], rotY, [1.8, 0.03, 0.14]))
+      }
     }
-    // Ring lanes get a central drain too.
     for (const s of [1, -1]) {
-      drains.push(mat4([s * RING_LANE, 0.011, 0], Math.PI / 2, [RING_LANE * 2, 1, LANE_HALF / 2.5]))
-      drains.push(mat4([0, 0.011, s * RING_LANE], 0, [RING_LANE * 2, 1, LANE_HALF / 2.5]))
+      roads.push(mat4([s * RING_LANE, 0.006, 0], Math.PI / 2, [RING_LANE * 2 + LANE_HALF * 2, 0.012, LANE_HALF * 2 - 0.3]))
+      roads.push(mat4([0, 0.006, s * RING_LANE], 0, [RING_LANE * 2 + LANE_HALF * 2, 0.012, LANE_HALF * 2 - 0.3]))
+      for (let a = -RING_LANE + 4; a <= RING_LANE - 4; a += 5) {
+        if (Math.abs(a) < STREET_HALF + 1) continue
+        dashes.push(mat4([s * RING_LANE, 0.03, a], Math.PI / 2, [1.2, 0.03, 0.1]), mat4([a, 0.03, s * RING_LANE], 0, [1.2, 0.03, 0.1]))
+      }
     }
-    return { kerbs, drains }
+    return { roads, edges, dashes }
   }, [])
 
   return (
     <group>
-      <mesh rotation-x={FLAT} position={[0, -0.04, 0]} material={own.outside} receiveShadow onClick={walkToClicked}>
-        <circleGeometry args={[480, 48]} />
+      <mesh rotation-x={FLAT} position-y={-0.04} material={city.outskirts} onClick={walkToClicked}>
+        <circleGeometry args={[520, 64]} />
       </mesh>
-      <mesh rotation-x={FLAT} material={own.floor} receiveShadow onClick={walkToClicked}>
+      <mesh rotation-x={FLAT} material={city.paving} receiveShadow onClick={walkToClicked}>
         <planeGeometry args={[WALL * 2, WALL * 2]} />
       </mesh>
+      <Instances geometry={own.box} material={city.asphalt} matrices={data.roads} shadows={false} receive onClick={walkToClicked} />
+      <Instances geometry={own.box} material={city.laneEdge} matrices={data.edges} shadows={false} />
+      <Instances geometry={own.box} material={city.laneDash} matrices={data.dashes} shadows={false} />
 
-      {/* Chowk: an octagonal path around the fountain and an outer ring */}
-      <mesh rotation-x={FLAT} position={[0, 0.012, 0]} material={m.path} receiveShadow>
-        <ringGeometry args={[3.3, 4.6, 8, 1, Math.PI / 8]} />
+      {/* Plaza: the old sandstone paving, ringed with light */}
+      <mesh rotation-x={FLAT} position-y={0.02} material={m.floor} receiveShadow onClick={walkToClicked}>
+        <circleGeometry args={[CHOWK, 64]} />
       </mesh>
-      <mesh rotation-x={FLAT} position={[0, 0.012, 0]} material={m.path} receiveShadow>
-        <ringGeometry args={[CHOWK - 0.6, CHOWK, 64]} />
+      <mesh rotation-x={FLAT} position-y={0.035} material={city.laneEdge}>
+        <ringGeometry args={[CHOWK - 0.25, CHOWK, 96]} />
       </mesh>
-
-      <Instances geometry={own.kerbGeo} material={m.carved} matrices={data.kerbs} shadows={false} receive />
-      <Instances geometry={own.drainGeo} material={m.path} matrices={data.drains} shadows={false} receive />
+      <mesh rotation-x={FLAT} position-y={0.035} material={city.laneDash}>
+        <ringGeometry args={[8.9, 9, 96]} />
+      </mesh>
+      <mesh rotation-x={FLAT} position-y={0.035} material={city.laneEdge}>
+        <ringGeometry args={[4.3, 4.42, 96]} />
+      </mesh>
     </group>
   )
 }

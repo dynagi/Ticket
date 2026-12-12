@@ -12,10 +12,10 @@ const UP = new THREE.Vector3(0, 1, 0)
 /** Look slightly down inside a shop, so products on the floor and the back wall are both in view. */
 const SHOP_PITCH = -0.14
 
-/** Aerial overview: a point on the ground and the camera's offset from it (rotated by the user's orbit). */
+/** Aerial overview: a point over the city and the camera's offset from it (rotated by the user's orbit). Aimed high enough to show the skyline. */
 const OVERVIEW = {
-  wide: { target: new THREE.Vector3(-30, 0, -18), offset: new THREE.Vector3(40, 78, 126) },
-  portrait: { target: new THREE.Vector3(0, 0, -4), offset: new THREE.Vector3(0, 150, 168) },
+  wide: { target: new THREE.Vector3(-30, 20, -18), offset: new THREE.Vector3(40, 50, 126) },
+  portrait: { target: new THREE.Vector3(0, 4, -4), offset: new THREE.Vector3(0, 125, 172) },
 }
 const INTRO_POS = new THREE.Vector3(110, 140, 260)
 const INTRO_TARGET = new THREE.Vector3(0, 20, -40)

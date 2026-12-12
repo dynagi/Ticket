@@ -1,121 +1,10 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import type { DeviceTier } from '../hooks/useDeviceTier'
 import { useMats } from './materials'
-import { fillInstances, mat4, seededRandom, useDisposeOnUnmount } from './utils'
+import { mat4, seededRandom, useDisposeOnUnmount } from './utils'
 import { Instances } from './world/Instances'
-import { BUNTING, FLAGS, LANTERN_POLES, LANTERNS, STALLS, TREES } from './world/layout'
-
-// ---------------------------------------------------------------- Lanterns
-
-const LIGHTS = 6
-
-function Lanterns({ pointLights }: { pointLights: boolean }) {
-  const m = useMats()
-  const glowRef = useRef<THREE.InstancedMesh>(null)
-  const lightRefs = useRef<(THREE.PointLight | null)[]>([])
-
-  const data = useMemo(() => {
-    // Each pole's arm reaches towards the fountain and the lantern hangs from its end.
-    const towardsCentre = (p: readonly number[]) => {
-      const len = Math.hypot(p[0], p[2])
-      return [-p[0] / len, -p[2] / len]
-    }
-    const poles = LANTERN_POLES.map((p) => mat4([p[0], 1.7, p[2]]))
-    const arms = LANTERN_POLES.map((p) => {
-      const [dx, dz] = towardsCentre(p)
-      return mat4([p[0] + dx * 0.25, 3.35, p[2] + dz * 0.25], Math.atan2(-dz, dx))
-    })
-    const lanternPos = [
-      ...LANTERN_POLES.map((p) => {
-        const [dx, dz] = towardsCentre(p)
-        return [p[0] + dx * 0.48, 2.95, p[2] + dz * 0.48] as [number, number, number]
-      }),
-      ...LANTERNS,
-    ]
-    const glows = lanternPos.map((p) => mat4(p))
-    const caps = lanternPos.map((p) => mat4([p[0], p[1] + 0.3, p[2]]))
-    const chains = LANTERNS.map((p) => mat4([p[0], p[1] + 0.75, p[2]]))
-    return { poles, arms, glows, caps, chains, lanternPos, count: lanternPos.length }
-  }, [])
-
-  const own = useMemo(
-    () => ({
-      poleGeo: new THREE.CylinderGeometry(0.06, 0.09, 3.4, 8),
-      armGeo: new THREE.BoxGeometry(0.5, 0.06, 0.06),
-      chainGeo: new THREE.CylinderGeometry(0.015, 0.015, 0.8, 4),
-      glowGeo: new THREE.CylinderGeometry(0.16, 0.2, 0.42, 6),
-      capGeo: new THREE.ConeGeometry(0.24, 0.22, 6),
-      glow: new THREE.MeshBasicMaterial({ toneMapped: false }),
-    }),
-    [],
-  )
-  useDisposeOnUnmount(own)
-
-  const base = useMemo(() => data.glows.map(() => '#ffffff'), [data])
-  const color = useMemo(() => new THREE.Color(), [])
-  const nearest = useRef({ at: -1, ids: [] as number[] })
-
-  useFrame(({ clock, camera }) => {
-    const t = clock.elapsedTime
-    const mesh = glowRef.current
-    if (mesh) {
-      for (let i = 0; i < data.count; i++) {
-        const f = 0.86 + 0.1 * Math.sin(t * 7.3 + i * 1.7) + 0.05 * Math.sin(t * 13.1 + i)
-        color.setRGB(2.6 * f, 1.35 * f, 0.45 * f)
-        mesh.setColorAt(i, color)
-      }
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-    }
-    if (!pointLights) return
-    // Only a handful of real lights: move them to the lanterns nearest the camera a few times a second.
-    if (t - nearest.current.at > 0.4) {
-      const cx = camera.position.x
-      const cz = camera.position.z
-      nearest.current.at = t
-      nearest.current.ids = data.lanternPos
-        .map((p, i) => [Math.hypot(p[0] - cx, p[2] - cz), i] as const)
-        .sort((a, b) => a[0] - b[0])
-        .slice(0, LIGHTS)
-        .map(([, i]) => i)
-    }
-    lightRefs.current.forEach((l, k) => {
-      const i = nearest.current.ids[k]
-      if (!l || i === undefined) return
-      const p = data.lanternPos[i]
-      l.position.set(p[0], p[1] - 0.1, p[2])
-      l.intensity = 18 * (0.88 + 0.12 * Math.sin(t * 6.1 + i * 2.3))
-    })
-  })
-
-  useLayoutEffect(() => {
-    if (glowRef.current) fillInstances(glowRef.current, data.glows, base)
-  }, [data, base])
-
-  return (
-    <group>
-      <Instances geometry={own.poleGeo} material={m.iron} matrices={data.poles} />
-      <Instances geometry={own.armGeo} material={m.iron} matrices={data.arms} shadows={false} />
-      <Instances geometry={own.chainGeo} material={m.iron} matrices={data.chains} shadows={false} />
-      <Instances geometry={own.capGeo} material={m.gold} matrices={data.caps} shadows={false} />
-      <instancedMesh ref={glowRef} args={[own.glowGeo, own.glow, data.count]} />
-      {pointLights &&
-        Array.from({ length: LIGHTS }, (_, i) => (
-          <pointLight
-            key={i}
-            ref={(l) => {
-              lightRefs.current[i] = l
-            }}
-            color="#ffa850"
-            intensity={18}
-            distance={13}
-            decay={2}
-          />
-        ))}
-    </group>
-  )
-}
+import { FLAGS, STALLS, TREES } from './world/layout'
 
 // ---------------------------------------------------------------- Flags
 
@@ -172,60 +61,6 @@ function Flags() {
     <group>
       <Instances geometry={own.clothGeo} material={own.cloth} matrices={data.flags} colors={data.colors} shadows={false} />
       <Instances geometry={own.poleGeo} material={m.gold} matrices={data.poles} shadows={false} />
-    </group>
-  )
-}
-
-// ---------------------------------------------------------------- Bunting
-
-const PENNANT_COLORS = ['#f2a922', '#c0262d', '#ee7b22', '#f6e7c8', '#2e8b57', '#c2185b']
-
-function Bunting() {
-  const own = useMemo(() => {
-    const tri = new THREE.BufferGeometry()
-    tri.setAttribute('position', new THREE.Float32BufferAttribute([-0.17, 0, 0, 0.17, 0, 0, 0, -0.38, 0], 3))
-    tri.computeVertexNormals()
-    const time = { value: 0 }
-    return {
-      time,
-      tri,
-      cloth: makeWaveMaterial(time, 0.0),
-      line: new THREE.LineBasicMaterial({ color: '#4a2c18' }),
-    }
-  }, [])
-  useDisposeOnUnmount({ a: own.tri, b: own.cloth, c: own.line })
-
-  const data = useMemo(() => {
-    const matrices: THREE.Matrix4[] = []
-    const colors: string[] = []
-    const linePoints: number[] = []
-    const pointAt = (a: readonly number[], b: readonly number[], t: number, sag: number) =>
-      [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t] as [number, number, number]
-
-    BUNTING.forEach(([a, b], s) => {
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
-      const sag = len * 0.07
-      const rotY = Math.atan2(-(b[2] - a[2]), b[0] - a[0])
-      const steps = 24
-      for (let i = 0; i < steps; i++) {
-        linePoints.push(...pointAt(a, b, i / steps, sag), ...pointAt(a, b, (i + 1) / steps, sag))
-      }
-      const count = Math.floor(len / 0.55)
-      for (let i = 1; i < count; i++) {
-        matrices.push(mat4(pointAt(a, b, i / count, sag), rotY))
-        colors.push(PENNANT_COLORS[(i + s) % PENNANT_COLORS.length])
-      }
-    })
-    const lineGeo = new THREE.BufferGeometry()
-    lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePoints, 3))
-    return { matrices, colors, lineGeo }
-  }, [])
-  useDisposeOnUnmount({ a: data.lineGeo })
-
-  return (
-    <group>
-      <lineSegments geometry={data.lineGeo} material={own.line} />
-      <Instances geometry={own.tri} material={own.cloth} matrices={data.matrices} colors={data.colors} shadows={false} />
     </group>
   )
 }
@@ -320,12 +155,10 @@ function Trees() {
   )
 }
 
-export default function Decorations({ tier }: { tier: DeviceTier }) {
+export default function Decorations() {
   return (
     <group>
-      <Lanterns pointLights={tier !== 'mobile'} />
       <Flags />
-      <Bunting />
       <Stalls />
       <Trees />
     </group>

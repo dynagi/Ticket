@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useMats } from '../materials'
 import { Roof, useShop } from '../MarketplaceBuilding'
+import Merged from '../Merged'
 import { Chhatri, Finial } from '../parts'
 import { archGeo, fillInstances, mat4, onionGeo } from '../utils'
 
@@ -26,10 +27,11 @@ export default function HotelsShop() {
   const top = 5.25 + UPPER.h
   return (
     <Roof>
+      <Merged>
       <mesh position={[0, 5.25 + UPPER.h / 2, UPPER.z]} material={m.sandstone}>
         <boxGeometry args={[UPPER.w, UPPER.h, UPPER.d]} />
       </mesh>
-      <instancedMesh ref={windows} args={[archGeo(0.55, 1.4), m.windowGlow, matrices.length]} />
+      <instancedMesh ref={windows} args={[archGeo(0.55, 1.4), m.city.window, matrices.length]} />
       <mesh position={[0, 5.4, UPPER.z + UPPER.d / 2 + 0.35]} material={mats.trim}>
         <boxGeometry args={[UPPER.w, 0.08, 0.7]} />
       </mesh>
@@ -49,6 +51,7 @@ export default function HotelsShop() {
       ].map(([x, dz]) => (
         <Chhatri key={`${x}${dz}`} position={[x, top + 0.16, UPPER.z + dz]} scale={0.75} />
       ))}
+      </Merged>
     </Roof>
   )
 }

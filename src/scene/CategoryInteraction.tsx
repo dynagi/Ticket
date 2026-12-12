@@ -73,17 +73,17 @@ export function ShopLabel({ category }: { category: Category }) {
       <div ref={wrap} aria-hidden="true" className="flex flex-col items-center opacity-0 transition-opacity duration-500 max-sm:hidden">
         <div
           className={`flex items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-1 font-display text-[19px] leading-tight text-ivory transition duration-300 ${
-            hovered ? 'scale-110 border-gold bg-umber/90' : 'border-gold/40 bg-umber/70'
+            hovered ? 'scale-110 border-gold bg-umber/95' : 'border-ivory/25 bg-umber/85'
           }`}
         >
           <span
             className="h-2.5 w-2.5 rounded-full"
-            style={{ backgroundColor: category.color, boxShadow: `0 0 12px ${category.color}` }}
+            style={{ backgroundColor: category.glow, boxShadow: `0 0 12px ${category.glow}` }}
           />
           {category.name}
         </div>
         <div
-          className={`mt-2 w-60 rounded-xl border border-gold/30 bg-umber/90 px-4 py-3 text-center font-body text-[15px] leading-snug text-ivory/85 shadow-xl transition duration-300 ${
+          className={`mt-2 w-60 rounded-xl border border-gold/30 bg-umber/90 px-4 py-3 text-center font-body text-[15px] leading-snug text-ivory shadow-xl transition duration-300 ${
             hovered ? 'translate-y-0 opacity-100' : '-translate-y-1 opacity-0'
           }`}
         >
