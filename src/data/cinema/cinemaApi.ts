@@ -3,6 +3,7 @@
 
 import { CITIES, distanceKm } from './cities'
 import { INVENTED_FILMS } from './films'
+import { withPreview } from './previews'
 import { isoDate, parseShowId, showsFor } from './shows'
 import { theatresIn } from './theatres'
 import type { City, CitySummary, Movie, Show, Theatre, TheatreShows } from './types'
@@ -17,7 +18,8 @@ function allMovies(): Promise<Movie[]> {
     const real = load ? (await load()).default : []
     // `status` is worked out again, since films come out after the last download.
     const today = isoDate(new Date())
-    return real.length ? real.map((m) => ({ ...m, status: m.releaseDate > today ? 'upcoming' : 'now' })) : INVENTED_FILMS
+    const all: Movie[] = real.length ? real.map((m) => ({ ...m, status: m.releaseDate > today ? 'upcoming' : 'now' })) : INVENTED_FILMS
+    return all.map(withPreview)
   })()
   return films
 }

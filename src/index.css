@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* A phone on its side: hardly any height to spare. */
+@custom-variant short (@media (max-height: 540px));
+
 @theme {
   --font-display: 'Sora', system-ui, sans-serif;
   --font-body: 'Inter', system-ui, sans-serif;

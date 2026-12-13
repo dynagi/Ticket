@@ -31,11 +31,12 @@ export default function Effects({ samples }: { samples: number }) {
   )
 }
 
-/** In the bright cinema lobby: only edge smoothing. The lobby paints its own colours. */
-export function LobbyEffects({ samples }: { samples: number }) {
+/** In the cinema: edge smoothing, and in the dark lobby a glow round its lights. Its worlds paint their own colours. */
+export function LobbyEffects({ samples, glow }: { samples: number; glow: boolean }) {
   return (
-    <EffectComposer multisampling={samples}>
-      <Vignette offset={0.35} darkness={0.18} />
+    <EffectComposer key={glow ? 'lobby' : 'world'} multisampling={samples}>
+      {glow ? <Bloom mipmapBlur intensity={0.75} luminanceThreshold={0.85} luminanceSmoothing={0.25} /> : <></>}
+      <Vignette offset={glow ? 0.28 : 0.35} darkness={glow ? 0.55 : 0.18} />
     </EffectComposer>
   )
 }

@@ -117,7 +117,11 @@ class Ambience {
 
   async play() {
     window.clearTimeout(this.rest)
-    await this.ctx.resume()
+    try {
+      await this.ctx.resume()
+    } catch {
+      return // Left again before the browser allowed any sound.
+    }
     this.fadeTo(0.55, 1.8)
   }
 

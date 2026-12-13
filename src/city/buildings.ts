@@ -320,8 +320,6 @@ const hang = (id: CategoryId, at: Vec3, w: number, kind: Screen['kind'], turn = 
   const [x, y, z] = shopLocalToWorld(c, at)
   screen(x, y, z, c.facing + turn, w, kind)
 }
-hang('movies', [0, 18.6, -6.5], 23, 'wide')
-for (const s of [-1, 1]) hang('movies', [s * 13.2, 8.6, 3.45], 6.6, 'tall')
 hang('events', [-17.7, 6.2, -22], 13, 'wide', Math.PI / 2)
 for (const s of [-1, 1]) hang('flights', [s * 12.6, 6.6, 2.7], 8.6, 'wide')
 hang('buses', [-14, 7.6, -8.7], 9, 'wide')

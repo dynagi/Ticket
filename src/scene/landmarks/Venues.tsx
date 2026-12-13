@@ -11,7 +11,7 @@ import { archGeo, mat4, seededRandom, useDisposeOnUnmount } from '../utils'
 import { Instances } from '../world/Instances'
 import { B, C, Letters, SIDES, Site, span } from './kit'
 
-/** Raj Mahal's multiplex: a dark theatre block ribbed with light, behind the old picture palace. Its LED screens are hung by the adverts. */
+/** Raj Mahal's multiplex: the dark halls behind and beside the palace gateway. Its film screens and lights come with the gateway itself. */
 export function Multiplex({ category }: { category: Category }) {
   const { city, gold } = useMats()
   const own = useMemo(() => ({ wall: new THREE.MeshStandardMaterial({ color: '#2b1d5c', roughness: 0.45, metalness: 0.3, emissive: '#4b22d6', emissiveIntensity: 0.1 }) }), [])
@@ -25,20 +25,14 @@ export function Multiplex({ category }: { category: Category }) {
         <B p={[0, 25.6, -6.6]} s={[40, 0.18, 0.18]} m={city.neonViolet} />
         {SIDES.map((s) => (
           <group key={s}>
-            {/* Foyers either side of the old front */}
-            <B p={[s * 13.2, 8, -2.2]} s={[12.8, 16, 10.4]} m={city.hall} />
-            <B p={[s * 13.2, 16.2, -2.2]} s={[13.2, 0.5, 10.8]} m={city.black} />
-            <B p={[s * 13.2, 16.6, 3.3]} s={[13.2, 0.16, 0.16]} m={city.shopNeon.movies} />
-            <B p={[s * 13.2, 0.8, 3.15]} s={[12.9, 0.3, 0.3]} m={gold} />
-            {[6.9, 19.5].map((x) => (
-              <B key={x} p={[s * x, 8, 3.1]} s={[0.4, 16, 0.4]} m={city.black} />
-            ))}
-            {span(4, 12.9, 19.2).map((x) => (
-              <B key={x} p={[s * x, 20.6, -6.7]} s={[0.16, 8, 0.16]} m={city.neonViolet} />
-            ))}
-            {span(5, -9, -20).map((z) => (
-              <B key={z} p={[s * 19.8, 12.5, z]} s={[0.16, 23, 0.16]} m={city.neonViolet} />
-            ))}
+            {/* Wings either side of the gateway */}
+            <B p={[s * 14.5, 8, -2.2]} s={[10.4, 16, 10.4]} m={own.wall} />
+            <B p={[s * 14.5, 16.3, -2.2]} s={[10.8, 0.6, 10.8]} m={city.black} />
+            <B p={[s * 14.5, 16.7, 3.3]} s={[10.8, 0.16, 0.16]} m={city.shopNeon.movies} />
+            <B p={[s * 14.5, 0.35, 3.15]} s={[10.5, 0.7, 0.4]} m={city.black} />
+            <B p={[s * 14.5, 0.75, 3.3]} s={[10.5, 0.08, 0.2]} m={city.neonViolet} />
+            <B p={[s * 14.5, 4.6, 3.2]} s={[10.5, 0.16, 0.4]} m={gold} />
+            <B p={[s * 19.75, 8, 3.1]} s={[0.3, 16, 0.4]} m={city.black} />
           </group>
         ))}
       </Merged>

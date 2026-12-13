@@ -212,7 +212,7 @@ export default function MarketplaceScene({ tier, reducedMotion, view, stage, cit
             <CinemaWorlds kind={stage} cityId={cityId} tier={tier} reducedMotion={reducedMotion} />
           </Suspense>
         )}
-        {tier === 'desktop' && (view === 'lobby' || stage) && <LobbyEffects samples={Math.max(2, samples)} />}
+        {tier === 'desktop' && (view === 'lobby' || stage) && <LobbyEffects samples={Math.max(2, samples)} glow={view === 'lobby'} />}
       </Canvas>
     </>
   )

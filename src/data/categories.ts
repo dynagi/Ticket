@@ -71,7 +71,7 @@ export const CATEGORIES: Category[] = [
     at: [-54, -15.5],
     facing: 0,
     site: { half: 20, back: 22 },
-    labelHeight: 10.4,
+    labelHeight: 19.6,
     blurb: 'Walk into the lobby, find your film and choose a theatre and showtime.',
     keywords: ['movie', 'movies', 'cinema', 'film', 'films', 'show', 'theatre', 'theater'],
     steps: ['Pick a film and a showtime', 'Walk the hall in 3D', 'Book the seat with the view you like'],

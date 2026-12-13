@@ -6,13 +6,14 @@ import { useCities } from '../queries'
 import { glass, RoundButton, useArrowKeys } from '../ui/float'
 import { btn, count, plural } from '../ui/kit'
 import { listen, stage, useStage } from '../world/stage'
-import { AllCities, CitySearch, useCityChoice } from './ChooseCity'
+import { AllCities, CitySearch, useCityChoice, useWished } from './ChooseCity'
 
 /** Panels over the ring of city islands. */
 export default function City3D() {
   const { data } = useCities()
   const travel = useTravel()
   const { saved, choose, locate, locating, message } = useCityChoice(travel)
+  const wished = useWished()
   const [all, setAll] = useState(false)
   const at = useStage((s) => s.cityAt)
   const ring = useStage((s) => s.cities)
@@ -55,7 +56,7 @@ export default function City3D() {
   return (
     <main className="absolute inset-0 flex flex-col items-center justify-between gap-4 px-4 pb-5 pt-20 sm:pb-8 sm:pt-24">
       <div className="w-full max-w-2xl text-center">
-        <h1 className="font-sora text-3xl font-extrabold leading-tight text-navy sm:text-5xl">Where are you watching?</h1>
+        <h1 className={`font-sora font-extrabold leading-tight text-navy ${wished ? 'text-2xl sm:text-4xl' : 'text-3xl sm:text-5xl'}`}>{wished ? `Where will you watch ${wished.title}?` : 'Where are you watching?'}</h1>
         <div className="pointer-events-auto mt-4 flex gap-2 sm:gap-3">
           <CitySearch cities={data ?? []} onPick={pick} />
           <button type="button" onClick={locate} disabled={locating} aria-label="Use my location" className={`${btn.light} min-h-14 max-sm:w-14 max-sm:px-0`}>
@@ -82,7 +83,7 @@ export default function City3D() {
             </div>
             <div className="mt-3 flex flex-wrap justify-center gap-2 sm:gap-3">
               <button type="button" onClick={() => pick(city)} className={btn.primary}>
-                See films<span className="max-sm:sr-only"> in {city.name}</span>
+                {wished ? 'See this film' : 'See films'}<span className="max-sm:sr-only"> in {city.name}</span>
                 <ArrowRight className="h-[18px] w-[18px] text-sun" strokeWidth={3} aria-hidden="true" />
               </button>
               <button type="button" onClick={() => setAll(true)} className={btn.light}>

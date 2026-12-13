@@ -46,6 +46,8 @@ export default function WalkHUD() {
   const panel = useAura((s) => s.panel)
   const nearShop = useAura((s) => s.nearShop)
   const heading = useAura((s) => (s.phase === 'moving' && s.command?.cmd.type === 'enter' ? s.command.cmd.id : null))
+  // The cinema's invitation takes this place while you stand before it.
+  const invited = useAura((s) => s.nearCinema && s.phase === 'idle')
   const open = mode === 'walk' && phase !== 'focused'
   const keys = open && !panel
   const place = heading ? `Walking to ${getCategory(heading).shopName}` : ((atNode && getNode(atNode).label) ?? 'AURA City')
@@ -120,7 +122,7 @@ export default function WalkHUD() {
       </div>
 
       {/* Where you are and the shops, bottom left */}
-      <div className="pointer-events-auto absolute inset-x-4 bottom-[5.5rem] rounded-2xl border border-ivory/15 bg-umber/80 px-4 py-3 backdrop-blur-md sm:right-auto md:left-10 md:max-lg:bottom-24 lg:bottom-8">
+      <div inert={invited} className={`pointer-events-auto absolute inset-x-4 bottom-[5.5rem] rounded-2xl border border-ivory/15 bg-umber/80 px-4 py-3 backdrop-blur-md sm:right-auto md:left-10 md:max-lg:bottom-24 lg:bottom-8 transition-opacity duration-300 ${invited ? 'invisible opacity-0' : ''}`}>
         <p className="font-display text-xl font-bold leading-tight text-ivory">{place}</p>
         <p className="mt-1 text-sm text-ivory/85 max-sm:hidden">W A S D or arrows to walk, Shift to hurry. Drag to look, click a street to go there.</p>
         <div className="mt-3">

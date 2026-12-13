@@ -50,9 +50,11 @@ export function Front({ children }: { children: ReactNode }) {
 /** Upright beam of light over each shop. */
 /** Projector cone, one metre long; each landmark stretches it up to its own hologram. */
 const beamGeo = new THREE.CylinderGeometry(4.6, 0.5, 1, 28, 1, true).translate(0, 0.5, 0)
+/** Where the projector stands: on the roof, or at the tip of the cinema's dome. */
+const foot = (id: CategoryId) => (id === 'movies' ? 27 : ROOF)
 const projector = (id: CategoryId) => {
   const [y, forward] = HOLOGRAM[id]
-  const up = y - ROOF
+  const up = y - foot(id)
   const ahead = forward + 1.5
   return { rotation: [Math.atan2(ahead, up), 0, 0] as [number, number, number], scale: [1, Math.hypot(up, ahead), 1] as [number, number, number] }
 }
@@ -81,7 +83,7 @@ export default function MarketplaceBuilding({
 }) {
   const m = useMats()
   const { city } = m
-  // The cinema brings its own front and sign.
+  // The cinema is a building of its own.
   const ownFront = category.id === 'movies'
   const hovered = useAura((s) => s.hovered === category.id)
   const selected = useAura((s) => s.selected === category.id)
@@ -127,6 +129,7 @@ export default function MarketplaceBuilding({
     <group position={pose.position} rotation-y={pose.rotationY}>
       <group ref={lift} {...handlers}>
         <group ref={shell}>
+          {!ownFront && (
           <Merged>
           {/* Plinth, step and polished floor */}
           <mesh position={[0, FLOOR / 2, 0]} material={m.sandstone}>
@@ -185,7 +188,7 @@ export default function MarketplaceBuilding({
             </mesh>
           ))}
           {/* Outer pillar banners in the shop colour */}
-          {(ownFront ? [] : [-5.65, 5.65]).map((x) => (
+          {[-5.65, 5.65].map((x) => (
             <mesh key={x} position={[x, 2.4, F + 0.2]} material={local.cloth}>
               <planeGeometry args={[0.55, 2.3]} />
             </mesh>
@@ -198,16 +201,12 @@ export default function MarketplaceBuilding({
           <mesh position={[0, FLOOR2 + 0.05, F + 0.35]} rotation-x={0.22} material={m.carved}>
             <boxGeometry args={[W + 0.8, 0.12, 1.1]} />
           </mesh>
-          {!ownFront && (
-            <>
               <mesh position={[0, 6.55, F - 0.38]} material={local.sign}>
                 <planeGeometry args={[7.2, 1.35]} />
               </mesh>
               <mesh position={[0, 6.55, F - 0.42]} material={m.gold}>
                 <boxGeometry args={[7.45, 1.6, 0.05]} />
               </mesh>
-            </>
-          )}
           {[-2.4, -0.8, 0.8, 2.4].map((x) => (
             <mesh key={x} position={[x, 7.55, F - 0.39]} geometry={archGeo(0.7, 1.25)} material={city.window} />
           ))}
@@ -264,6 +263,7 @@ export default function MarketplaceBuilding({
             </mesh>
           ))}
           </Merged>
+          )}
 
           <ShopContext.Provider value={ctx}>{children}</ShopContext.Provider>
         </group>
@@ -275,7 +275,7 @@ export default function MarketplaceBuilding({
           </group>
         )}
       </group>
-      <mesh position={[0, ROOF, -1.5]} {...projector(category.id)} geometry={beamGeo} material={city.shopBeam[category.id]} renderOrder={2} raycast={ignore} />
+      <mesh position={[0, foot(category.id), -1.5]} {...projector(category.id)} geometry={beamGeo} material={city.shopBeam[category.id]} renderOrder={2} raycast={ignore} />
       {inCity && <ShopLabel category={category} />}
     </group>
   )

@@ -55,8 +55,10 @@ export interface AuraState {
   wantsIntro: boolean
   /** The city map, or another panel opened from the navigation bar. */
   panel: 'map' | 'account' | null
-  /** Bright cover while changing between city and lobby. */
+  /** Cover while changing between places. */
   curtain: boolean
+  /** Deep violet on the way in and out of the lobby, bright between the other cinema worlds. */
+  curtainDark: boolean
   /** Start at the cinema door rather than with the aerial intro (coming back from the cinema). */
   startAtCinema: boolean
 }
@@ -79,6 +81,7 @@ let state: AuraState = {
   wantsIntro: !introSeen(),
   panel: null,
   curtain: false,
+  curtainDark: false,
   startAtCinema: false,
 }
 

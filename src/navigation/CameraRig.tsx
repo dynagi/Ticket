@@ -7,6 +7,8 @@ import { navigateTo } from '../app/navigator'
 import { inSight, isOpen } from '../city/buildings'
 import { AERIAL, CITY } from '../city/plan'
 import { CATEGORIES, FLAGSHIP, getCategory, shopLocalToWorld, shopPose } from '../data/categories'
+import { doorLive } from '../cinema/doorLive'
+import { cinemaSound } from '../cinema/lobby/sound'
 import { cine } from '../intro/live'
 import { auraStore, useAura, walkKeys, type AuraState, type NavCommand } from '../store/useAuraStore'
 import { allNodes, doorId, getNode, insideId, navLive, neighbours, shortestPath, START } from './graph'
@@ -17,7 +19,7 @@ const UP = new THREE.Vector3(0, 1, 0)
 /** Look slightly down inside a shop, so products on the floor and the back wall are both in view. */
 const SHOP_PITCH = -0.14
 /** Look up at the cinema's sign from across the street. */
-const CINEMA_PITCH = 0.25
+const CINEMA_PITCH = 0.2
 
 /** A point over the city and the camera's offset from it, turned and scaled by the visitor. */
 const OVERVIEW = {
@@ -269,6 +271,11 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
 
   const standAtCinema = () => {
     kill()
+    // The doors slide shut behind whoever has just come out.
+    gsap.killTweensOf(doorLive)
+    doorLive.open = reduced.current ? 0 : 1
+    doorLive.light = 0
+    if (doorLive.open) gsap.to(doorLive, { open: 0, duration: 1.8, delay: 1.4, ease: 'power2.inOut' })
     const r = rig.current
     const n = getNode(doorId('movies'))
     r.pos.set(n.x, EYE, n.z)
@@ -370,31 +377,52 @@ export default function CameraRig({ reducedMotion }: { reducedMotion: boolean })
       }
       case 'enterCinema': {
         const c = getCategory('movies')
-        set({ phase: 'moving' })
+        const spot = (y: number, z: number) => new THREE.Vector3(...shopLocalToWorld(c, [0, y, FLAGSHIP.front + z]))
+        set({ phase: 'moving', curtainDark: true })
         kill()
         r.control = 'look'
+        cinemaSound.doors()
         if (!reduced.current) {
-          const inFront = new THREE.Vector3(...shopLocalToWorld(c, [0, 2.1, FLAGSHIP.front + 2.4]))
-          const through = new THREE.Vector3(...shopLocalToWorld(c, [0, 2.2, FLAGSHIP.front + 0.3]))
-          const curve = new THREE.CatmullRomCurve3([r.pos.clone(), inFront, through])
-          const { yaw, pitch } = r
-          const p = { u: 0 }
+          // Eyes on the doors, lights up, doors open, then in along the passage until the dark of the hall takes over.
+          const face = shopPose(c).rotationY
+          const start = { pos: r.pos.clone(), yaw: r.yaw, pitch: r.pitch, fov: r.fov }
+          const settle = spot(1.95, 8.4)
+          const way = new THREE.CatmullRomCurve3([settle, spot(2.0, 3), spot(2.05, -4), spot(2.1, -9.6)])
+          const p = { focus: 0, go: 0 }
+          const show = () => {
+            if (p.go > 0) way.getPointAt(p.go, r.pos)
+            else r.pos.lerpVectors(start.pos, settle, p.focus)
+            r.yaw = lerpAngle(start.yaw, face, p.focus)
+            r.pitch = start.pitch + (0.07 - start.pitch) * p.focus - 0.05 * p.go
+            r.fov = r.fovTo = start.fov + (43 - start.fov) * p.focus + 22 * p.go
+          }
+          doorLive.open = doorLive.light = 0
+          const line = gsap.timeline({ onUpdate: show })
+          line
+            .to(p, { focus: 1, duration: 1.5, ease: 'sine.inOut' }, 0)
+            .to(doorLive, { light: 1, duration: 1.5, ease: 'sine.inOut' }, 0.15)
+            .to(doorLive, { open: 1, duration: 1.5, ease: 'power2.inOut' }, 1.05)
+            .to(p, { go: 1, duration: 2.5, ease: 'power2.in' }, 1.6)
+            .call(() => set({ curtain: true }), undefined, 3.55)
+          tween.current = line
+          // In a hurry? A click or a key plays the rest faster.
+          const hurry = () => void line.timeScale(3.2)
+          const ready = window.setTimeout(() => {
+            window.addEventListener('pointerdown', hurry)
+            window.addEventListener('keydown', hurry)
+          }, 250)
           await new Promise<void>((resolve) => {
-            tween.current = gsap.to(p, {
-              u: 1,
-              duration: 1.9,
-              ease: 'power2.in',
-              onUpdate: () => {
-                curve.getPointAt(p.u, r.pos)
-                const k = Math.min(1, p.u * 2.5)
-                r.yaw = lerpAngle(yaw, shopPose(c).rotationY, k)
-                r.pitch = pitch + (0.04 - pitch) * k
-                if (p.u > 0.6 && !auraStore.get().curtain) set({ curtain: true })
-              },
-              onComplete: resolve,
-            })
+            line.eventCallback('onComplete', resolve)
+            // Something else took the camera: nothing more to wait for.
+            line.eventCallback('onInterrupt', resolve)
           })
-          if (!alive()) return
+          window.clearTimeout(ready)
+          window.removeEventListener('pointerdown', hurry)
+          window.removeEventListener('keydown', hurry)
+          if (!alive()) {
+            doorLive.open = doorLive.light = 0
+            return
+          }
         }
         set({ curtain: true })
         navigateTo('/cinema')

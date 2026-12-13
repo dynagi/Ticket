@@ -1,6 +1,5 @@
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { HOLOGRAM } from '../../city/future'
 import { PALACE_Z } from '../../city/plan'
 import { CATEGORIES, shopLocalToWorld, type CategoryId, type Vec3 } from '../../data/categories'
@@ -8,30 +7,9 @@ import { dayLive } from '../../store/useDayNight'
 import { useFrame } from '../cityFrame'
 import { FAR_BODIES, makeAirliner, makeCoach } from '../life/vehicles'
 import { useDisposeOnUnmount } from '../utils'
+import { makeReel, shape } from './reel'
 
 const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z)
-
-/** Only the shape matters to a hologram: everything but position and normal goes. */
-function shape(parts: THREE.BufferGeometry[]) {
-  const bare = parts.map((p) => {
-    const g = p.index ? p.toNonIndexed() : p
-    for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name)
-    return g
-  })
-  return mergeGeometries(bare).center()
-}
-
-/** A film reel: two faces with holes, round a drum. */
-function makeReel() {
-  const face = new THREE.Shape().absarc(0, 0, 4.6, 0, Math.PI * 2, false)
-  for (let k = 0; k < 5; k++) {
-    const a = (k / 5) * Math.PI * 2
-    face.holes.push(new THREE.Path().absarc(Math.cos(a) * 2.7, Math.sin(a) * 2.7, 1.15, 0, Math.PI * 2, true))
-  }
-  face.holes.push(new THREE.Path().absarc(0, 0, 0.55, 0, Math.PI * 2, true))
-  const side = (z: number) => new THREE.ExtrudeGeometry(face, { depth: 0.25, bevelEnabled: false, curveSegments: 20 }).translate(0, 0, z)
-  return shape([side(-0.95), side(0.7), new THREE.CylinderGeometry(1.3, 1.3, 1.5, 24, 1, true).rotateX(Math.PI / 2)])
-}
 
 /** An opening lotus: three rings of cupped petals. */
 function makeLotus() {

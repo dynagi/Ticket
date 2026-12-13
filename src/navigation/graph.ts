@@ -157,7 +157,7 @@ link('R31', 'PALACE')
 export const doorId = (id: CategoryId) => `D_${id}`
 export const insideId = (id: CategoryId) => `I_${id}`
 /** How far in front of the doorway you stop. The cinema is seen from further back, where its whole front fits in view. */
-export const doorGap = (id: CategoryId) => (id === 'movies' ? 8.6 : 5)
+export const doorGap = (id: CategoryId) => (id === 'movies' ? 14 : 5)
 
 for (const c of CATEGORIES) {
   const [dx, , dz] = shopLocalToWorld(c, [0, 0, FLAGSHIP.front + doorGap(c.id)])

@@ -39,7 +39,7 @@ export default function CinemaApp() {
   const threeD = use3D()
   const kind = threeD ? stageOf(pathname) : null
   // Screens that float over the 3D picture and fill the window exactly.
-  const floating = inLobby || kind === 'city' || kind === 'movies' || kind === 'theatres'
+  const floating = (inLobby && threeD) || kind === 'city' || kind === 'movies' || kind === 'theatres'
   const back = useBack()
   const latestBack = useRef(back)
   latestBack.current = back
@@ -48,10 +48,10 @@ export default function CinemaApp() {
   useEffect(waitAtCinemaDoor, [])
   // The lobby and the 3D worlds lift the curtain themselves, once they are ready.
   useEffect(() => {
-    if (inLobby || kind) return
+    if ((inLobby && threeD) || kind) return
     auraStore.set({ curtain: false })
     stage.set({ leaving: false })
-  }, [inLobby, kind])
+  }, [inLobby, threeD, kind])
 
   // Esc goes one step back, unless a pop-up or a field used it first.
   useEffect(() => {

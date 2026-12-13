@@ -62,4 +62,8 @@ export function listen(next: Partial<typeof acts>) {
 }
 
 /** The film clicked in the lobby, so the gallery can open on it after a city is chosen. */
-export const wish: { film: string | null } = { film: null }
+export const wish: {
+  film: string | null
+  /** It was chosen, not just looked at: once there is a city, go straight to its page. */
+  open: boolean
+} = { film: null, open: false }

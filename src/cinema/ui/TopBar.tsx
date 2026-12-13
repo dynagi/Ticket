@@ -4,6 +4,7 @@ import AuraMark from '../../components/AuraMark'
 import { auraStore, leaveForOverview, useAura } from '../../store/useAuraStore'
 import { useBack } from '../nav'
 import { writeSaved } from '../saved'
+import SoundButton from './SoundButton'
 
 const STEPS = ['Cinema', 'City', 'Movie', 'Theatre', 'Seats', 'Pay']
 
@@ -56,6 +57,8 @@ export default function TopBar({ overlay = false }: { overlay?: boolean }) {
             <span className="max-xl:sr-only">{simple ? '3D view' : 'Simple view'}</span>
           </button>
         )}
+
+        {has3D && !simple && pathname.replace(/\/$/, '') === '/cinema' && <SoundButton className={`${tool} max-sm:px-0`} />}
 
         <nav aria-label="Booking progress" className="ml-auto">
           <p className="whitespace-nowrap rounded-full bg-sun px-3 py-2 text-sm font-semibold text-navy sm:px-4 lg:hidden">

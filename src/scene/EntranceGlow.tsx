@@ -46,7 +46,9 @@ export default function EntranceGlow() {
     const s = auraStore.get()
     const inside = s.phase === 'focused' || s.phase === 'opening' || s.phase === 'loading'
     const going = s.phase === 'moving' && s.command?.cmd.type === 'enter' ? s.command.cmd.id : null
-    const want = inside ? null : (going ?? (s.nearCinema ? 'movies' : s.nearShop) ?? s.hovered)
+    const asked = inside ? null : (going ?? (s.nearCinema ? 'movies' : s.nearShop) ?? s.hovered)
+    // The cinema's entrance lights itself.
+    const want = asked === 'movies' ? null : asked
     const l = live.current
     // Fade out at one shop before lighting the next.
     if (want && (want === l.id || l.amount < 0.02)) {

@@ -57,6 +57,8 @@ export interface Movie {
   posterUrl: string
   /** Short muted loop. Null when there is only a still poster. */
   clipUrl: string | null
+  /** What to keep in view when the clip is cropped to the poster, 0 to 1 across and down. */
+  clipFocus?: [number, number]
   backdropUrl: string
   durationMin: number
   genres: string[]

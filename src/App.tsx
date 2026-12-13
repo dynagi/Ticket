@@ -77,6 +77,7 @@ function StaticBackdrop() {
 /** The homepage: the city and everything laid over it. */
 function CityOverlay({ webgl, reducedMotion }: { webgl: boolean; reducedMotion: boolean }) {
   const opening = useAura((s) => s.phase === 'opening')
+  const entering = useAura((s) => s.phase === 'moving' && s.command?.cmd.type === 'enterCinema')
   return (
     // No box of its own, so clicks between the panels still reach the 3D city.
     <div className="contents font-body text-ivory">
@@ -86,8 +87,8 @@ function CityOverlay({ webgl, reducedMotion }: { webgl: boolean; reducedMotion: 
         </div>
       )}
       <Scrims />
-      {/* Nothing but the film while it plays. */}
-      <div inert={opening} className={`contents ${opening ? '[&>*]:invisible' : ''}`}>
+      {/* Nothing but the film while it plays, or the doors while they open. */}
+      <div inert={opening || entering} className={`contents ${opening ? '[&>*]:invisible' : entering ? '[&>*]:opacity-0! [&>*]:transition-opacity! [&>*]:duration-500!' : ''}`}>
         <Navbar />
         <main>
           <HeroSection reducedMotion={reducedMotion} />
@@ -142,7 +143,7 @@ export default function App() {
   return (
     <>
       {webgl && needs3D && (
-        <div className={`fixed inset-0 ${inCinema ? 'bg-lav' : 'bg-umber'} ${view === 'off' ? 'invisible' : ''}`}>
+        <div className={`fixed inset-0 ${!inCinema ? 'bg-umber' : view === 'lobby' ? 'bg-[#0b0520]' : 'bg-lav'} ${view === 'off' ? 'invisible' : ''}`}>
           <Suspense fallback={null}>
             <MarketplaceScene tier={tier} reducedMotion={reducedMotion} view={view} stage={inCinema && !simple ? kind : null} cityId={pathname.split('/')[2] ?? ''} />
           </Suspense>

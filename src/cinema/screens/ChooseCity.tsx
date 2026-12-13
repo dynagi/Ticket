@@ -4,11 +4,12 @@ import { cinemaApi } from '../../data/cinema/cinemaApi'
 import type { CitySummary } from '../../data/cinema/types'
 import { setHere } from '../here'
 import { useGo } from '../nav'
-import { useCities } from '../queries'
+import { useCities, useMovies } from '../queries'
 import { useSaved } from '../saved'
 import Dialog from '../ui/Dialog'
 import Landmark from '../ui/Landmark'
 import { btn, count, Page, plural, Skeleton } from '../ui/kit'
+import { wish } from '../world/stage'
 
 const matches = (c: CitySummary, q: string) => `${c.name} ${c.state}`.toLowerCase().includes(q.trim().toLowerCase())
 
@@ -126,6 +127,13 @@ export function AllCities({ cities, onPick, onClose }: { cities: CitySummary[]; 
   )
 }
 
+/** The film picked in the lobby before any city was known, if that is how the visitor got here. */
+export function useWished() {
+  const { data } = useMovies()
+  const [id] = useState(() => (wish.open ? wish.film : null))
+  return data?.find((m) => m.id === id)
+}
+
 /** Everything choosing a city needs; `leave` is how to move on (plain, or with a camera move). */
 export function useCityChoice(leave: (to: string) => void) {
   const [saved, save] = useSaved<string | null>('city', null)
@@ -133,7 +141,10 @@ export function useCityChoice(leave: (to: string) => void) {
   const [locating, setLocating] = useState(false)
   const choose = (c: { id: string }) => {
     save(c.id)
-    leave(`/cinema/${c.id}/movies`)
+    // Coming from a poster in the lobby, the film is already decided.
+    const film = wish.open ? wish.film : null
+    wish.open = false
+    leave(film ? `/cinema/${c.id}/movie/${film}` : `/cinema/${c.id}/movies`)
   }
 
   const locate = () => {
@@ -167,6 +178,7 @@ export default function ChooseCity() {
   const { data: cities } = useCities()
   const [all, setAll] = useState(false)
   const { saved, choose, locate, locating, message } = useCityChoice(useGo())
+  const wished = useWished()
   const popular = cities?.filter((c) => c.popular)
   // A city chosen from the full list still shows as selected.
   const other = cities?.find((c) => c.id === saved && !c.popular)
@@ -175,7 +187,7 @@ export default function ChooseCity() {
     <div className="min-h-[calc(100dvh-70px)] overflow-hidden bg-gradient-to-b from-white to-lav">
       <Page>
         <div className="mx-auto max-w-2xl text-center">
-          <h1 className="font-sora text-4xl font-extrabold leading-tight sm:text-5xl">Where are you watching?</h1>
+          <h1 className="font-sora text-4xl font-extrabold leading-tight sm:text-5xl">{wished ? `Where will you watch ${wished.title}?` : 'Where are you watching?'}</h1>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             <CitySearch cities={cities ?? []} onPick={choose} />
             <button type="button" onClick={locate} disabled={locating} className={`${btn.light} min-h-14`}>

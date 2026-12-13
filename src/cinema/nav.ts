@@ -39,18 +39,22 @@ export function dropCurtain() {
   }, 4000)
 }
 
-/** Forward with a camera move: push into the scene, a flash of light, and out into the next world. */
+const isLobby = (path: string) => path.replace(/\/$/, '') === '/cinema'
+
+/** Forward with a camera move: push into the scene, a cover of light, and out into the next world. `hold` is how long the move plays first. */
 export function useTravel() {
   const go = useGo()
+  const { pathname } = useLocation()
   return useCallback(
-    (to: string) => {
+    (to: string, hold = 330) => {
       if (!in3D() || calm()) return go(to)
       if (stage.get().leaving) return
       stage.set({ leaving: true })
-      window.setTimeout(dropCurtain, 330)
-      window.setTimeout(() => go(to), 660)
+      auraStore.set({ curtainDark: isLobby(pathname) })
+      window.setTimeout(dropCurtain, hold)
+      window.setTimeout(() => go(to), hold + 330)
     },
-    [go],
+    [go, pathname],
   )
 }
 
@@ -71,6 +75,7 @@ export function useBack() {
     if (!in3D() || calm() || !stageOf(parent)) return move()
     if (stage.get().leaving) return
     stage.set({ leaving: true })
+    auraStore.set({ curtainDark: isLobby(parent) })
     dropCurtain()
     window.setTimeout(move, 300)
   }, [navigate, pathname, state])

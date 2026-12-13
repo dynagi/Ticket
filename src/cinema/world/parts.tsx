@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'rea
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { auraStore } from '../../store/useAuraStore'
-import { runClips, usePoster, type PosterSource } from '../clips'
+import { PICTURE, runClips, usePoster, type PosterSource } from '../clips'
 import { acts, stage } from './stage'
 
 /** Screen colour as plain 0–1 numbers; the shaders convert to linear light at the end. */
@@ -265,11 +265,12 @@ export function BigScreen({ url, size, bend = 0, melt = 0.06, fadeLeft = 0, orde
 
 const mirrorVertex = worldVertex
 const mirrorFragment = /* glsl */ `
-  varying vec2 vUv; varying vec3 vP; uniform sampler2D uMap; uniform float uFade, uPower;
+  ${PICTURE}
+  varying vec2 vUv; varying vec3 vP; uniform float uFade, uPower;
   void main() {
     float a = smoothstep(-4.4, -0.3, vP.y) * step(vP.y, 0.0) * uPower * uFade;
     vec2 e = smoothstep(vec2(0.0), vec2(0.03), min(vUv, 1.0 - vUv));
-    gl_FragColor = vec4(pow(texture2D(uMap, vUv).rgb, vec3(2.2)), a * e.x * e.y);
+    gl_FragColor = vec4(pow(picture(vUv, vUv), vec3(2.2)), a * e.x * e.y);
     ${OUT}
   }`
 
@@ -282,6 +283,10 @@ export interface Pose {
   scale: number
   fade: number
   glow: number
+  /** Lean to one side. */
+  roll?: number
+  /** Light on it: 1 is normal. */
+  bright?: number
 }
 
 /** A floating poster with its reflection in the floor. `pose` is asked every frame where it should be. */
@@ -309,7 +314,14 @@ export function PosterCard({ film, size, video, still, rank, pose, onPick, onHov
         vertexShader: mirrorVertex,
         fragmentShader: mirrorFragment,
         // Shared, so a playing clip shows in the reflection too.
-        uniforms: { uMap: poster.material.uniforms.uMap, uFade: poster.material.uniforms.uFade, uPower: { value: 0.5 } },
+        uniforms: {
+          uMap: poster.material.uniforms.uMap,
+          uVideo: poster.material.uniforms.uVideo,
+          uAlive: poster.material.uniforms.uAlive,
+          uCrop: poster.material.uniforms.uCrop,
+          uFade: poster.material.uniforms.uFade,
+          uPower: { value: 0.5 },
+        },
       }),
     [poster],
   )
@@ -326,19 +338,20 @@ export function PosterCard({ film, size, video, still, rank, pose, onPick, onHov
     pose(still ? 0 : clock.elapsedTime, l.hover, l.p)
     const { x, y, z, turn, tilt, scale, fade, glow } = l.p
     g.position.set(x, y, z)
-    g.rotation.set(tilt + l.tiltY, turn + l.tiltX, 0)
+    g.rotation.set(tilt + l.tiltY, turn + l.tiltX, l.p.roll ?? 0)
     g.scale.setScalar(scale)
     g.visible = fade > 0.01
     const m = mirror.current
     if (m) {
       m.position.set(x, -y, z)
-      m.rotation.set(-tilt, turn, 0)
+      m.rotation.set(-tilt, turn, -(l.p.roll ?? 0))
       m.scale.set(scale, -scale, scale)
       m.visible = g.visible
     }
     const u = poster.material.uniforms
     u.uTime.value = still ? 0 : clock.elapsedTime
     u.uFade.value = fade
+    u.uBright.value = l.p.bright ?? 1
     u.uGlow.value = Math.max(glow, l.hover)
     if (poster.clip) poster.clip.rank = l.over ? -1 : (rank?.() ?? Infinity)
   })
