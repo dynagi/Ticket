@@ -8,12 +8,12 @@ import { useFrame } from '../cityFrame'
 import { useMats } from '../materials'
 import { mat4, seededRandom, useDisposeOnUnmount } from '../utils'
 import { Instances } from '../world/Instances'
-import { makeAuto, makeBus, makeCar, makeTaxi } from './vehicles'
+import { FAR_BODIES, makeAuto, makeBus, makeCar, makeScooter, makeTaxi } from './vehicles'
 
-type Kind = 'car' | 'taxi' | 'auto' | 'bus'
-const KINDS: Kind[] = ['car', 'taxi', 'auto', 'bus']
-const LENGTH: Record<Kind, number> = { car: 4.2, taxi: 4.2, auto: 2.7, bus: 10.6 }
-const TOP: Record<Kind, number> = { car: 11, taxi: 10.5, auto: 8, bus: 8.5 }
+type Kind = 'car' | 'taxi' | 'auto' | 'bus' | 'bike'
+const KINDS: Kind[] = ['car', 'taxi', 'auto', 'bus', 'bike']
+const LENGTH: Record<Kind, number> = { car: 4.2, taxi: 4.2, auto: 2.7, bus: 10.6, bike: 2 }
+const TOP: Record<Kind, number> = { car: 11, taxi: 10.5, auto: 8, bus: 8.5, bike: 10 }
 const PAINT = ['#e8ecf2', '#e8ecf2', '#b9c2cf', '#23262d', '#b3242f', '#1f4e9c', '#d8dde5', '#0f6d63', '#8a93a3', '#e07a2e']
 const BUS_PAINT = ['#c9302c', '#1f6fb5', '#1d8a55', '#e07a2e', '#6c3bff']
 
@@ -62,6 +62,9 @@ const along = (list: Float32Array, s: number) => {
   return list[k] + (list[k + 1] - list[k]) * (c - k)
 }
 
+/** Beyond this many metres a vehicle is drawn as its plain version. */
+const DETAIL = 48
+
 const GAP = 2.6
 const BRAKE = 6.5
 
@@ -73,7 +76,8 @@ export default function Traffic({ count }: { count: number }) {
   const { city } = useMats()
   const own = useMemo(
     () => ({
-      shapes: { car: makeCar(), taxi: makeTaxi(), auto: makeAuto(), bus: makeBus() },
+      shapes: { car: makeCar(), taxi: makeTaxi(), auto: makeAuto(), bus: makeBus(), bike: makeScooter() },
+      far: { car: FAR_BODIES.car(), taxi: FAR_BODIES.taxi(), auto: FAR_BODIES.auto(), bus: FAR_BODIES.bus(), bike: FAR_BODIES.bike() },
       paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.25 }),
       lamp: new THREE.MeshBasicMaterial({ vertexColors: true }),
       beam: new THREE.MeshBasicMaterial({ map: city.lightPool.map, color: '#000', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
@@ -81,13 +85,13 @@ export default function Traffic({ count }: { count: number }) {
     }),
     [city],
   )
-  useDisposeOnUnmount({ paint: own.paint, lamp: own.lamp, beam: own.beam, pool: own.pool, ...own.shapes.car, taxi1: own.shapes.taxi.body, taxi2: own.shapes.taxi.lamps, auto1: own.shapes.auto.body, auto2: own.shapes.auto.lamps, bus1: own.shapes.bus.body, bus2: own.shapes.bus.lamps })
+  useDisposeOnUnmount({ paint: own.paint, lamp: own.lamp, beam: own.beam, pool: own.pool, ...own.shapes.car, taxi1: own.shapes.taxi.body, taxi2: own.shapes.taxi.lamps, auto1: own.shapes.auto.body, auto2: own.shapes.auto.lamps, bus1: own.shapes.bus.body, bus2: own.shapes.bus.lamps, bike1: own.shapes.bike.body, bike2: own.shapes.bike.lamps, far1: own.far.car, far2: own.far.taxi, far3: own.far.auto, far4: own.far.bus, far5: own.far.bike })
 
   const { tracks, totals, colors } = useMemo(() => {
     const rand = seededRandom(515)
     const tracks = TRAFFIC.map(sample)
-    const totals: Record<Kind, number> = { car: 0, taxi: 0, auto: 0, bus: 0 }
-    const colors: Record<Kind, string[]> = { car: [], taxi: [], auto: [], bus: [] }
+    const totals: Record<Kind, number> = { car: 0, taxi: 0, auto: 0, bus: 0, bike: 0 }
+    const colors: Record<Kind, string[]> = { car: [], taxi: [], auto: [], bus: [], bike: [] }
     const all = tracks.reduce((s, t) => s + t.lane.length, 0)
     for (const t of tracks) {
       const n = Math.max(2, Math.round((count * t.lane.length) / all))
@@ -95,8 +99,8 @@ export default function Traffic({ count }: { count: number }) {
       const space = t.lane.length / n
       for (let k = 0; k < n; k++) {
         const r = rand()
-        const kind: Kind = r < 0.5 ? 'car' : r < 0.7 ? 'taxi' : r < 0.88 ? 'auto' : 'bus'
-        colors[kind].push(kind === 'car' ? PAINT[Math.floor(rand() * PAINT.length)] : kind === 'bus' ? BUS_PAINT[Math.floor(rand() * BUS_PAINT.length)] : '#ffffff')
+        const kind: Kind = r < 0.42 ? 'car' : r < 0.58 ? 'taxi' : r < 0.74 ? 'auto' : r < 0.9 ? 'bike' : 'bus'
+        colors[kind].push(kind === 'car' || kind === 'bike' ? PAINT[Math.floor(rand() * PAINT.length)] : kind === 'bus' ? BUS_PAINT[Math.floor(rand() * BUS_PAINT.length)] : '#ffffff')
         t.vehicles.push({ kind, slot: totals[kind]++, s: (k + 0.2 + rand() * 0.4) * space, v: 6, top: TOP[kind] * (0.85 + rand() * 0.3), x: 0, z: 0, yaw: 0 })
       }
     }
@@ -104,13 +108,17 @@ export default function Traffic({ count }: { count: number }) {
   }, [count])
 
   const refs = useRef<Record<string, THREE.InstancedMesh | null>>({})
-  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), p: new THREE.Vector3(), q: new THREE.Quaternion(), one: new THREE.Vector3(1, 1, 1), up: new THREE.Vector3(0, 1, 0) }), [])
+  const paints = useMemo(() => Object.fromEntries(KINDS.map((k) => [k, colors[k].map((c) => new THREE.Color(c))])) as Record<Kind, THREE.Color[]>, [colors])
+  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), p: new THREE.Vector3(), q: new THREE.Quaternion(), one: new THREE.Vector3(1, 1, 1), used: {} as Record<string, number>, up: new THREE.Vector3(0, 1, 0) }), [])
 
   useFrame(({ clock, camera }, delta) => {
     const dt = Math.min(delta, 0.05)
     const time = clock.elapsedTime
     const cx = camera.position.x
     const cz = camera.position.z
+    const cy = camera.position.y
+    const { used } = tmp
+    for (const k of KINDS) used[`${k}-body`] = used[`${k}-far`] = 0
     const lights = { avenue: signalAt('avenue', time), cross: signalAt('cross', time) }
 
     for (const t of tracks) {
@@ -166,12 +174,24 @@ export default function Traffic({ count }: { count: number }) {
         const reach = half * 0.7
         a.yaw = Math.atan2(along(t.x, a.s + reach) - along(t.x, a.s - reach), along(t.z, a.s + reach) - along(t.z, a.s - reach))
         tmp.m.compose(tmp.p.set(a.x, 0.02, a.z), tmp.q.setFromAxisAngle(tmp.up, a.yaw), tmp.one)
-        refs.current[`${a.kind}-body`]?.setMatrixAt(a.slot, tmp.m)
+        const name = Math.hypot(a.x - cx, a.z - cz, cy) < DETAIL ? `${a.kind}-body` : `${a.kind}-far`
+        const mesh = refs.current[name]
+        if (mesh) {
+          mesh.setMatrixAt(used[name], tmp.m)
+          mesh.setColorAt(used[name]++, paints[a.kind][a.slot])
+        }
         refs.current[`${a.kind}-lamps`]?.setMatrixAt(a.slot, tmp.m)
         refs.current[`${a.kind}-pool`]?.setMatrixAt(a.slot, tmp.m)
       }
     }
-    for (const mesh of Object.values(refs.current)) if (mesh) mesh.instanceMatrix.needsUpdate = true
+    for (const [name, mesh] of Object.entries(refs.current)) {
+      if (!mesh) continue
+      mesh.instanceMatrix.needsUpdate = true
+      if (name in used) {
+        mesh.count = used[name]
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      }
+    }
     own.lamp.color.setScalar(0.7 + dayLive.glow * 2.4)
     own.beam.color.set('#ffe2b4').multiplyScalar(dayLive.glow * 0.3)
   })
@@ -179,15 +199,16 @@ export default function Traffic({ count }: { count: number }) {
   return (
     <group>
       {KINDS.map((k) =>
-        (['body', 'lamps', 'pool'] as const).map((part) => (
+        (['body', 'far', 'lamps', 'pool'] as const).map((part) => (
           <instancedMesh
             key={`${k}-${part}-${totals[k]}`}
             ref={(mesh) => {
               refs.current[`${k}-${part}`] = mesh
-              if (mesh && part === 'body' && !mesh.instanceColor) colors[k].forEach((c, i) => mesh.setColorAt(i, new THREE.Color(c)))
+              // Made before the first draw, so the material is built with colours.
+              if (mesh && (part === 'body' || part === 'far') && !mesh.instanceColor) paints[k].forEach((c, i) => mesh.setColorAt(i, c))
             }}
-            args={[part === 'pool' ? own.pool : own.shapes[k][part], part === 'body' ? own.paint : part === 'lamps' ? own.lamp : own.beam, totals[k]]}
-            castShadow={part === 'body'}
+            args={[part === 'pool' ? own.pool : part === 'far' ? own.far[k] : own.shapes[k][part], part === 'body' || part === 'far' ? own.paint : part === 'lamps' ? own.lamp : own.beam, totals[k]]}
+            castShadow={part === 'body' || part === 'far'}
             frustumCulled={false}
             raycast={() => undefined}
           />

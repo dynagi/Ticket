@@ -1,9 +1,11 @@
 import { useMemo } from 'react'
 import { useFrame } from './cityFrame'
 import * as THREE from 'three'
+import { makeTree } from './foliage'
 import { useMats } from './materials'
 import { mat4, seededRandom, useDisposeOnUnmount } from './utils'
 import { Instances } from './world/Instances'
+import { NearInstances } from './world/NearInstances'
 import { BENCHES, FLAGS, STALLS, TREES } from '../city/buildings'
 
 // ---------------------------------------------------------------- Flags
@@ -121,37 +123,24 @@ function Stalls() {
 // ---------------------------------------------------------------- Trees
 
 function Trees() {
-  const own = useMemo(
-    () => ({
-      trunkGeo: new THREE.CylinderGeometry(0.16, 0.26, 3, 7),
-      leafGeo: new THREE.IcosahedronGeometry(1.5, 1),
-      trunk: new THREE.MeshStandardMaterial({ color: '#5b3a24', roughness: 1 }),
-      leaves: new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }),
-    }),
-    [],
-  )
-  useDisposeOnUnmount(own)
-
+  const own = useMemo(() => makeTree(), [])
+  useDisposeOnUnmount({ a: own.geometry, b: own.material, c: own.texture, d: own.far })
+  useFrame((_, dt) => {
+    own.time.value += dt
+  })
   const data = useMemo(() => {
     const rand = seededRandom(3)
-    const greens = ['#4f6b2a', '#5c7a2e', '#3f5d24', '#6b8434']
-    const trunks: THREE.Matrix4[] = []
-    const leaves: THREE.Matrix4[] = []
-    const leafColors: string[] = []
-    TREES.forEach(({ position: [x, , z], scale: s }) => {
-      trunks.push(mat4([x, 1.5 * s, z], 0, s))
-      leaves.push(mat4([x, 3.6 * s, z], rand() * 3, s))
-      leaves.push(mat4([x + 0.7 * s, 4.4 * s, z + 0.3 * s], rand() * 3, s * 0.7))
-      leafColors.push(greens[Math.floor(rand() * greens.length)], greens[Math.floor(rand() * greens.length)])
-    })
-    return { trunks, leaves, leafColors }
+    const greens = ['#ffffff', '#e4f0c8', '#cfe6c0', '#f4f2c4', '#d6e0b4']
+    return {
+      matrices: TREES.map(({ position, scale: s }) => mat4(position, rand() * 6.3, [s * (0.92 + rand() * 0.2), s * (0.92 + rand() * 0.24), s * (0.92 + rand() * 0.2)])),
+      colors: TREES.map(() => greens[Math.floor(rand() * greens.length)]),
+    }
   }, [])
-
   return (
-    <group>
-      <Instances geometry={own.trunkGeo} material={own.trunk} matrices={data.trunks} />
-      <Instances geometry={own.leafGeo} material={own.leaves} matrices={data.leaves} colors={data.leafColors} />
-    </group>
+    <>
+      <NearInstances geometry={own.geometry} material={own.material} matrices={data.matrices} colors={data.colors} reach={75} shadows />
+      <NearInstances geometry={own.far} material={own.material} matrices={data.matrices} colors={data.colors} reach={75} beyond shadows />
+    </>
   )
 }
 

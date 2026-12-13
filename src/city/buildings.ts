@@ -337,12 +337,12 @@ export const BENCHES: Placement[] = []
 export const STALLS: Placement[] = []
 
 /** Keep lamps, trees and kiosks away from shop doors. */
-const clearOfDoors = (x: number, z: number, room = 9) =>
+export const clearOfDoors = (x: number, z: number, room = 9) =>
   CATEGORIES.every((c) => {
     const [dx, , dz] = shopLocalToWorld(c, [0, 0, FLAGSHIP.front + 7])
     return Math.hypot(dx - x, dz - z) > room
   })
-const nearLane = (x: number, z: number) => LANES.some((l) => Math.abs(l.x - x) < 5 && (Math.abs(l.from - z) < 6 || Math.abs(l.to - z) < 6))
+export const nearLane = (x: number, z: number) => LANES.some((l) => Math.abs(l.x - x) < 5 && (Math.abs(l.from - z) < 6 || Math.abs(l.to - z) < 6))
 
 /** One pavement between two junctions: lamp, tree, lamp, tree, with the odd advert kiosk. */
 function furnish(at: (v: number) => [number, number], a: number, b: number, out: [number, number]) {
@@ -358,8 +358,8 @@ function furnish(at: (v: number) => [number, number], a: number, b: number, out:
     }
   }
 }
-const SPANS_Z: [number, number][] = [[-115, -77], [-51, -13], [13, 51], [77, 115]]
-const SPANS_X: [number, number][] = [[-147, -97], [-71, -13], [13, 71], [97, 147]]
+export const SPANS_Z: [number, number][] = [[-115, -77], [-51, -13], [13, 51], [77, 115]]
+export const SPANS_X: [number, number][] = [[-147, -97], [-71, -13], [13, 71], [97, 147]]
 for (let i = 0; i < AVENUES.length; i++) {
   for (const s of [1, -1] as const) {
     for (const [a, b] of SPANS_Z) {

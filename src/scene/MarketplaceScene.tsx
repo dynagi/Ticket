@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
-import { Canvas } from '@react-three/fiber'
+import { Canvas, useThree } from '@react-three/fiber'
 import { useProgress } from '@react-three/drei'
+import * as THREE from 'three'
 import { CATEGORIES } from '../data/categories'
 import type { DeviceTier } from '../hooks/useDeviceTier'
 import { auraStore, setHovered } from '../store/useAuraStore'
@@ -26,8 +27,12 @@ import { SHOP_INTERIORS, SHOP_PROPS } from './shops'
 import InteriorLight from './InteriorLight'
 import Beacon from './world/Beacon'
 import CityGate from './world/CityGates'
+import Airship from './world/Airship'
 import Drones from './world/Drones'
+import Fireworks from './world/Fireworks'
 import Buildings from './world/Buildings'
+import BuildingDetails from './world/BuildingDetails'
+import StreetDetails from './world/StreetDetails'
 import Roads from './world/Roads'
 import Skyline from './world/Skyline'
 import SkyRail from './world/SkyRail'
@@ -49,17 +54,51 @@ function ProgressReporter() {
   return null
 }
 
-/** Mounted after everything inside Suspense has loaded: wait two frames for shaders, then start the intro. */
-function Ready() {
+/**
+ * Mounted after everything inside Suspense has loaded. Behind the loading screen it prepares the
+ * shaders and shapes of things not yet in view, which would otherwise stall the picture the first
+ * time each came into sight; then it starts the intro.
+ */
+function Ready({ effects }: { effects: boolean }) {
+  const gl = useThree((s) => s.gl)
+  const scene = useThree((s) => s.scene)
+  const camera = useThree((s) => s.camera)
   useEffect(() => {
-    let raf = requestAnimationFrame(() => {
-      raf = requestAnimationFrame(() => {
-        const s = auraStore.get()
-        if (s.phase === 'loading') auraStore.set({ phase: s.wantsIntro && !s.startAtCinema ? 'opening' : 'intro', progress: 100 })
+    let raf = 0
+    const after = (frames: number, then: () => void) => {
+      raf = requestAnimationFrame(() => (frames > 1 ? after(frames - 1, then) : then()))
+    }
+    const start = () => {
+      const s = auraStore.get()
+      if (s.phase === 'loading') auraStore.set({ phase: s.wantsIntro && !s.startAtCinema ? 'opening' : 'intro', progress: 100 })
+    }
+    // By the second frame the lights and reflections that shaders depend on are in place.
+    after(2, () => {
+      // Shaders differ between drawing to the screen and drawing for the effects that follow.
+      const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType })
+      const before = gl.getRenderTarget()
+      if (effects) gl.setRenderTarget(target)
+      gl.compile(scene, camera)
+      // Draw every hidden thing once, tiny, so its shape is on the graphics card too.
+      const hidden: THREE.Object3D[] = []
+      const culled: THREE.Object3D[] = []
+      scene.traverse((o) => {
+        if (o.userData.warm && !o.visible) hidden.push(o)
       })
+      for (const o of hidden) {
+        o.visible = true
+        if (o.frustumCulled) culled.push(o)
+        o.frustumCulled = false
+      }
+      if (effects) gl.render(scene, camera)
+      for (const o of hidden) o.visible = false
+      for (const o of culled) o.frustumCulled = true
+      gl.setRenderTarget(before)
+      target.dispose()
+      after(2, start)
     })
     return () => cancelAnimationFrame(raf)
-  }, [])
+  }, [gl, scene, camera, effects])
   return null
 }
 
@@ -82,6 +121,8 @@ function City({ tier, reducedMotion, active, level }: { tier: DeviceTier; reduce
           <DayNightDriver />
           <Roads />
           <Buildings tier={tier} />
+          <BuildingDetails tier={tier} />
+          <StreetDetails tier={tier} />
           <Screens sharp={tier === 'desktop'} />
           <Landmarks tier={tier} />
           <CityGate />
@@ -90,6 +131,8 @@ function City({ tier, reducedMotion, active, level }: { tier: DeviceTier; reduce
           <SkyRail />
           <StreetLamps lights={LAMP_LIGHTS[tier]} />
           <Drones count={DRONES[tier]} />
+          <Airship reducedMotion={reducedMotion} />
+          {!reducedMotion && <Fireworks />}
           <Skyline />
           {CATEGORIES.map((c) => {
             const Props = SHOP_PROPS[c.id]
@@ -105,7 +148,7 @@ function City({ tier, reducedMotion, active, level }: { tier: DeviceTier; reduce
           <Crowd count={Math.round(CROWD[tier] * people)} />
           <RoutePath />
           <EntranceGlow />
-          <Ready />
+          <Ready effects={tier === 'desktop'} />
         </MaterialsProvider>
       </Suspense>
       <IntroDirector reducedMotion={reducedMotion} />

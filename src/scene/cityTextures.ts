@@ -103,14 +103,6 @@ export function makeHeritageTextures() {
         arch(lights.ctx, cx, base, 46, 78)
         lights.ctx.globalAlpha = 1
       }
-      g.strokeStyle = '#b98a5c'
-      g.lineWidth = 3
-      g.beginPath()
-      g.moveTo(cx, base)
-      g.lineTo(cx, base - 76)
-      g.moveTo(cx - 23, base - 34)
-      g.lineTo(cx + 23, base - 34)
-      g.stroke()
     }
   }
   return { map: texture(stone.el), lights: texture(lights.el) }
@@ -171,25 +163,6 @@ export function makeFacadeTextures(kind: Facade) {
           // Half-drawn curtains.
           l.fillStyle = 'rgba(0,0,0,0.5)'
           l.fillRect(wx, wy, ww * 0.35, wh)
-        }
-      }
-      g.strokeStyle = kind === 'brick' ? '#f1e8dc' : '#c9ced6'
-      g.lineWidth = 3
-      g.beginPath()
-      g.moveTo(wx + ww / 2, wy)
-      g.lineTo(wx + ww / 2, wy + wh)
-      g.stroke()
-      if (kind === 'homes') {
-        // Balcony: slab, rail and bars, with a plant now and then.
-        g.fillStyle = '#8f8a84'
-        g.fillRect(x + 6, y + 64, cw - 12, 7)
-        g.fillRect(x + 6, y + 40, cw - 12, 3)
-        for (let b = x + 8; b < x + cw - 8; b += 7) g.fillRect(b, y + 40, 1.6, 25)
-        if (rand() < 0.4) {
-          g.fillStyle = '#5b8a4a'
-          g.beginPath()
-          g.arc(x + 24 + rand() * 60, y + 46, 9, 0, 7)
-          g.fill()
         }
       }
     }

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
+import { cine } from '../intro/live'
 
 export interface Quality {
   /** Sharpness: never more than this many pixels per screen pixel. */
@@ -28,7 +29,8 @@ const COMFORTABLE = 56
 
 /**
  * Watches the frame rate and steps the picture down when the device struggles. It tries a better
- * level again after a long smooth spell, but never one that has already been too slow twice.
+ * level again after a long smooth spell, but never one that has already been too slow twice,
+ * and never during the welcome film, where the change would show as a stutter.
  */
 export default function QualityGuard({ level, onChange, active }: { level: number; onChange: (level: number) => void; active: boolean }) {
   const w = useRef({ frames: 0, time: 0, slow: 0, smooth: 0, rest: 5, failed: LEVELS.map(() => 0) })
@@ -55,7 +57,7 @@ export default function QualityGuard({ level, onChange, active }: { level: numbe
     if ((s.slow >= 2 || (s.slow && fps < 24)) && level < LEVELS.length - 1) {
       s.failed[level]++
       onChange(level + 1)
-    } else if (s.smooth >= 8 && level > 0 && s.failed[level - 1] < 2) onChange(level - 1)
+    } else if (s.smooth >= 8 && level > 0 && s.failed[level - 1] < 2 && !cine.on) onChange(level - 1)
   })
   return null
 }

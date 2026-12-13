@@ -65,7 +65,27 @@ export class IntroSound {
       }
     })
     if (index > 0) this.rush(t)
+    if (last) for (let k = 0; k < 9; k++) this.burst(t + 0.5 + k * 1.15 + Math.random() * 0.7)
     this.bell(chord[3] * 2, t + 0.1)
+  }
+
+  /** A firework some way off: a thud, then crackle. */
+  private burst(t: number) {
+    for (const [type, f, peak, long] of [['lowpass', 150, 0.5, 0.5], ['highpass', 3800, 0.022, 1.3]] as const) {
+      const s = this.ctx.createBufferSource()
+      s.buffer = this.noise
+      const filter = this.ctx.createBiquadFilter()
+      filter.type = type
+      filter.frequency.value = f
+      const g = this.ctx.createGain()
+      const at = type === 'lowpass' ? t : t + 0.18
+      g.gain.setValueAtTime(0.0001, at)
+      g.gain.exponentialRampToValueAtTime(peak, at + 0.02)
+      g.gain.exponentialRampToValueAtTime(0.0001, at + long)
+      s.connect(filter).connect(g).connect(this.master)
+      s.start(at)
+      s.stop(at + long + 0.05)
+    }
   }
 
   private rush(t: number) {

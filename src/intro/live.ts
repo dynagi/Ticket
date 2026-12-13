@@ -11,4 +11,9 @@ export const cine = {
   lampAt: [0, 0, 0] as [number, number, number],
   /** Set while the cinema hall under the multiplex is in shot. */
   hall: false,
+  /** How busy the fireworks are, 0–1. */
+  fireworks: 0,
+  /** Distance in metres the lens is focused at, and how strong the blur is. */
+  focus: 60,
+  blur: 0,
 }

@@ -4,40 +4,13 @@
 import * as THREE from 'three'
 import { CATEGORIES, type CategoryId } from '../data/categories'
 import { dayLive } from '../store/useDayNight'
+import { detailGround } from './groundShader'
+import { fitWindows, type Cells, type Pane } from './facadeShader'
 import { BLADES, FACADES, HERITAGE_CELLS, makeBladeTexture, makeFacadeTextures, makeHallTextures, makeHeritageTextures, makeHologramTexture, makeLightPoolTexture, makeShopNameTexture, makeStorefrontTexture, makeTowerTextures, SHOP_NAMES, STOREFRONT_CELLS, TOWER_CELLS } from './cityTextures'
 
 export const CYAN = '#3EE6D2'
 export const SAFFRON = '#FFB547'
 export const VIOLET = '#9B7BFF'
-
-/**
- * Lays a window texture over instanced unit boxes in whole windows, whatever size the instance is.
- * Roofs sample a single dark texel so they stay plain and unlit.
- */
-function fitWindows(material: THREE.MeshStandardMaterial, cells: { cols: number; rows: number; width: number; height: number }, round = false) {
-  const f = (n: number) => n.toFixed(4)
-  material.customProgramCacheKey = () => `windows-${f(cells.width)}-${f(cells.height)}-${round}`
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <uv_vertex>',
-      `#include <uv_vertex>
-      #ifdef USE_INSTANCING
-      {
-        vec3 size = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-        vec2 at = vec2(0.004, 0.004);
-        if (abs(normal.y) < 0.5) {
-          float across = ${round ? 'size.x * 3.1416' : 'abs(normal.x) > 0.5 ? size.z : size.x'};
-          vec2 seed = floor(fract(instanceMatrix[3].xz * vec2(0.137, 0.311)${round ? '' : ' + normal.xz * 0.27'}) * vec2(${f(cells.cols)}, ${f(cells.rows)}));
-          vec2 count = vec2(max(1.0, floor(across / ${f(cells.width)} + 0.5)), size.y / ${f(cells.height)});
-          at = (uv * count + seed) / vec2(${f(cells.cols)}, ${f(cells.rows)});
-        }
-        vMapUv = at;
-        vEmissiveMapUv = at;
-      }
-      #endif`,
-    )
-  }
-}
 
 /** Shows one picture from a sheet per instance: the instance attribute `aCell` is its column, and its row counted from the top. */
 function pickCell(material: THREE.Material, { cols, rows }: { cols: number; rows: number }) {
@@ -134,21 +107,28 @@ export function createCityMaterials() {
     roughness: 0.16,
     metalness: 0.55,
   })
-  fitWindows(glass, TOWER_CELLS)
+  const pane: Record<'tower' | 'heritage' | 'fins' | 'brick' | 'homes', Pane> = {
+    tower: { u: [0.0625, 0.9375], v: [0.203, 0.797], recess: 0.12, bars: 0 },
+    heritage: { u: [0.32, 0.68], v: [0.203, 0.8125], arch: true, recess: 0.42, bars: 1 },
+    fins: { u: [0.3125, 0.854], v: [0.1, 0.925], recess: 0.35, bars: 0 },
+    brick: { u: [0.25, 0.75], v: [0.225, 0.825], recess: 0.3, bars: 1 },
+    homes: { u: [0.125, 0.875], v: [0.275, 0.85], recess: 0.34, bars: 2 },
+  }
+  fitWindows(glass, TOWER_CELLS, pane.tower)
   const stone = new THREE.MeshStandardMaterial({
     map: heritage.map,
     emissive: '#ffffff',
     emissiveMap: heritage.lights,
     roughness: 0.9,
   })
-  fitWindows(stone, HERITAGE_CELLS)
-  const facade = (t: { map: THREE.Texture; lights: THREE.Texture }, cells: { cols: number; rows: number; width: number; height: number }, roughness: number, metalness = 0) => {
+  fitWindows(stone, HERITAGE_CELLS, pane.heritage)
+  const facade = (t: { map: THREE.Texture; lights: THREE.Texture }, cells: Cells, glazing: Pane, roughness: number, metalness = 0) => {
     const material = new THREE.MeshStandardMaterial({ map: t.map, emissive: '#ffffff', emissiveMap: t.lights, roughness, metalness })
-    fitWindows(material, cells)
+    fitWindows(material, cells, glazing)
     return material
   }
   const round = new THREE.MeshStandardMaterial({ map: tower.map, emissive: '#ffffff', emissiveMap: tower.lights, roughness: 0.14, metalness: 0.6 })
-  fitWindows(round, TOWER_CELLS, true)
+  fitWindows(round, TOWER_CELLS, pane.tower, true)
 
   const storefront = new THREE.MeshStandardMaterial({ map: storefrontTex, emissive: '#ffffff', emissiveMap: storefrontTex, roughness: 0.25 })
   pickCell(storefront, STOREFRONT_CELLS)
@@ -185,16 +165,16 @@ export function createCityMaterials() {
   const city = {
     glass: lit(glass, 0.0, 1.05),
     stone: lit(stone, 0.0, 1.3),
-    fins: lit(facade(fins, FACADES.fins, 0.5, 0.1), 0, 1.1),
-    brick: lit(facade(brick, FACADES.brick, 0.92), 0, 1.15),
-    homes: lit(facade(homes, FACADES.homes, 0.9), 0, 1.05),
+    fins: lit(facade(fins, FACADES.fins, pane.fins, 0.5, 0.1), 0, 1.1),
+    brick: lit(facade(brick, FACADES.brick, pane.brick, 0.92), 0, 1.15),
+    homes: lit(facade(homes, FACADES.homes, pane.homes, 0.9), 0, 1.05),
     round: lit(round, 0, 1.05),
     storefront: lit(storefront, 0.12, 0.75),
     shopName: lettering(namesTex, SHOP_NAMES, 0.95, 1.7),
     blade: lettering(bladeTex, BLADES, 0.9, 1.9),
     kerb: new THREE.MeshStandardMaterial({ color: '#c3c8d0', roughness: 0.9 }),
     zebra: new THREE.MeshStandardMaterial({ color: '#e9edf3', roughness: 0.8, emissive: '#aebfe0', emissiveIntensity: 0.16 }),
-    promenade: new THREE.MeshStandardMaterial({ color: '#9a8f9a', roughness: 0.7 }),
+    promenade: detailGround(new THREE.MeshStandardMaterial({ color: '#a89a98' }), 'promenade'),
     awning: new THREE.MeshStandardMaterial({ roughness: 0.85 }),
     tank: new THREE.MeshStandardMaterial({ color: '#7a5236', roughness: 0.95 }),
     white: new THREE.MeshStandardMaterial({ color: '#eef2f8', roughness: 0.4, metalness: 0.1 }),
@@ -202,11 +182,11 @@ export function createCityMaterials() {
     hall: lit(new THREE.MeshStandardMaterial({ map: hall.map, roughness: 0.08, metalness: 0.55, emissive: '#ffffff', emissiveMap: hall.lights }), 0, 1.25),
     neonViolet: neon(VIOLET, 2.5),
     /** Streets hold the warm haze of their own lamps after dark, so the grid reads from the air. */
-    asphalt: lit(new THREE.MeshStandardMaterial({ color: '#2f343d', roughness: 0.42, metalness: 0.15, emissive: '#c46a3a' }), 0, 0.085),
-    paving: lit(new THREE.MeshStandardMaterial({ color: '#6c727c', roughness: 0.95, emissive: '#b0643e' }), 0, 0.07),
+    asphalt: lit(detailGround(new THREE.MeshStandardMaterial({ color: '#3a3c42', metalness: 0.1, emissive: '#8c6a6e' }), 'asphalt'), 0, 0.06),
+    paving: lit(detailGround(new THREE.MeshStandardMaterial({ color: '#8b8780', emissive: '#b0643e' }), 'paving'), 0, 0.06),
     /** Same dark grey without the glow: screen frames, signal heads, helipads. */
     black: new THREE.MeshStandardMaterial({ color: '#2a2e36', roughness: 0.5, metalness: 0.15 }),
-    outskirts: new THREE.MeshStandardMaterial({ color: '#454b55', roughness: 1 }),
+    outskirts: detailGround(new THREE.MeshStandardMaterial({ color: '#55574f' }), 'outskirts'),
     concrete: new THREE.MeshStandardMaterial({ color: '#8d929b', roughness: 0.8 }),
     steel: new THREE.MeshStandardMaterial({ color: '#8a94a3', roughness: 0.35, metalness: 0.75 }),
     track: new THREE.MeshStandardMaterial({ color: '#c9ced6', roughness: 0.6, side: THREE.DoubleSide }),

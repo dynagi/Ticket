@@ -53,9 +53,11 @@ export default function IntroOverlay({ reducedMotion }: { reducedMotion: boolean
       const out = clamp((t - TITLE.until + TITLE.fade) / TITLE.fade)
       if (title.current) {
         title.current.style.opacity = String(ease(clamp(t / 0.6)) * (1 - ease(out)))
-        title.current.style.transform = `scale(${(1 + t * 0.012 + ease(out) * 0.12).toFixed(4)})`
+        // It comes towards the camera, which flies through it.
+        title.current.style.transform = `scale(${(1 + t * 0.014 + ease(out) ** 2 * 1.5).toFixed(4)})`
+        title.current.style.filter = out > 0 && out < 1 ? `blur(${(ease(out) * 9).toFixed(1)}px)` : 'none'
       }
-      if (dark.current) dark.current.style.opacity = String(1 - ease(clamp((t - 2.6) / 2.8)))
+      if (dark.current) dark.current.style.opacity = String(1 - ease(clamp((t - 1.8) / 2.4)))
       if (bar.current) bar.current.style.transform = `scaleX(${clamp(t / FILM_LENGTH).toFixed(4)})`
       const cut = CUTS.find((c) => Math.abs(c.at - t) < SWEEP)
       if (band.current) {
@@ -120,11 +122,19 @@ export default function IntroOverlay({ reducedMotion }: { reducedMotion: boolean
 
       {!still && (
         <>
+          {/* Widescreen bars, which open again for the way in */}
+          {['top-0 origin-top', 'bottom-0 origin-bottom'].map((edge) => (
+            <div key={edge} aria-hidden="true" className={`absolute inset-x-0 h-[8.5%] bg-black transition-transform duration-1000 ease-in-out ${edge} ${finale ? 'scale-y-0' : ''}`} />
+          ))}
           <div ref={band} aria-hidden="true" className="invisible absolute inset-y-[-10%] left-[-25%] w-[150%] bg-[linear-gradient(90deg,transparent,var(--band)_22%,#fff_50%,var(--band)_78%,transparent)] will-change-transform" />
           {now.word && !finale && (
-            <div className="absolute bottom-[14%] left-6 sm:left-16">
-              <p key={now.word} className="animate-rise font-display text-6xl font-extrabold leading-none tracking-tight sm:text-[8.5rem] [text-shadow:0_4px_40px_rgba(3,5,14,0.6)]">
-                {now.word}
+            <div className="absolute bottom-[15%] left-6 sm:left-16">
+              <p key={now.word} aria-label={now.word} className="-m-10 flex overflow-hidden p-10 pb-12 font-display text-6xl font-extrabold leading-none tracking-tight sm:text-[9.5rem] [text-shadow:0_4px_40px_rgba(3,5,14,0.6)]">
+                {[...now.word].map((letter, i) => (
+                  <span key={i} aria-hidden="true" className="animate-letter" style={{ animationDelay: `${i * 38}ms` }}>
+                    {letter}
+                  </span>
+                ))}
               </p>
               <p key={now.line} className="mt-3 flex animate-rise items-center gap-3 text-2xl font-semibold sm:mt-5 sm:text-3xl [text-shadow:0_2px_14px_rgba(3,5,14,0.9)]">
                 <span aria-hidden="true" className="h-3.5 w-3.5 rounded-full" style={{ background: now.category && getCategory(now.category).glow }} />

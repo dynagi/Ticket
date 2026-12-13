@@ -7,7 +7,7 @@ import type { DeviceTier } from '../hooks/useDeviceTier'
 import { navLive } from '../navigation/graph'
 import { dayLive } from '../store/useDayNight'
 import { interiorLive, skyLive } from './skyColors'
-import { useDisposeOnUnmount } from './utils'
+import { seededRandom, useDisposeOnUnmount } from './utils'
 
 /** Where the moon hangs: high in the south-east, so it lights the fronts the opening view looks at. */
 const MOON = new THREE.Vector3(0.42, 0.72, 0.55).normalize()
@@ -25,6 +25,37 @@ const skyGradient = `
   uniform vec3 uHorizon;
   vec3 gradient(float h) { return mix(uHorizon, uZenith, pow(smoothstep(0.0, 0.65, h), 0.75)); }`
 
+/** Soft noise that repeats without a seam, for clouds and the moon's face. */
+function cloudTexture() {
+  const N = 256
+  const rand = seededRandom(81)
+  const sum = new Float32Array(N * N)
+  let total = 0
+  for (let cells = 4, gain = 1; cells <= 128; cells *= 2, gain *= 0.52) {
+    const grid = Float32Array.from({ length: cells * cells }, rand)
+    total += gain
+    for (let y = 0; y < N; y++)
+      for (let x = 0; x < N; x++) {
+        const u = (x / N) * cells
+        const v = (y / N) * cells
+        const [i, j] = [Math.floor(u), Math.floor(v)]
+        const fx = smooth(u - i, 0, 1)
+        const fy = smooth(v - j, 0, 1)
+        const at = (p: number, q: number) => grid[(q % cells) * cells + (p % cells)]
+        sum[y * N + x] += gain * ((at(i, j) * (1 - fx) + at(i + 1, j) * fx) * (1 - fy) + (at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx) * fy)
+      }
+  }
+  const data = new Uint8Array(N * N * 4)
+  sum.forEach((v, i) => data.fill((v / total) * 255, i * 4, i * 4 + 4))
+  const texture = new THREE.DataTexture(data, N, N)
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+  texture.minFilter = THREE.LinearMipmapLinearFilter
+  texture.magFilter = THREE.LinearFilter
+  texture.generateMipmaps = true
+  texture.needsUpdate = true
+  return texture
+}
+
 /**
  * Sky dome laid over drei's <Sky>. Clear by day except for a band at the horizon that matches the
  * fog; at night it covers the daytime sky completely and carries the moon.
@@ -36,6 +67,10 @@ function makeDomeMaterial() {
       uHorizon: { value: skyLive.horizon },
       uNight: { value: 0 },
       uMoon: { value: MOON },
+      uGolden: { value: 0 },
+      uSun: { value: new THREE.Vector3(0, 1, 0) },
+      uTime: { value: 0 },
+      uClouds: { value: cloudTexture() },
     },
     vertexShader: `
       varying vec3 vDir;
@@ -46,14 +81,46 @@ function makeDomeMaterial() {
     fragmentShader: `
       ${skyGradient}
       uniform float uNight;
+      uniform float uGolden;
+      uniform float uTime;
       uniform vec3 uMoon;
+      uniform vec3 uSun;
+      uniform sampler2D uClouds;
       varying vec3 vDir;
+      float cover(vec2 p) {
+        float n = texture2D(uClouds, p + uTime * vec2(0.0011, 0.0004)).r * 0.68 + texture2D(uClouds, p * 2.7 - uTime * vec2(0.0007, 0.0012)).r * 0.32;
+        return smoothstep(0.5, 0.68, n);
+      }
       void main() {
         vec3 d = normalize(vDir);
         vec3 c = gradient(d.y);
+        float a = max(uNight, max(0.72, 1.0 - smoothstep(0.02, 0.3, d.y)));
+
+        // The moon: a disc with its darker seas, in a soft halo.
         float m = dot(d, uMoon);
-        c += uNight * (vec3(0.9, 0.95, 1.1) * smoothstep(0.99955, 0.9997, m) + vec3(0.16, 0.2, 0.34) * pow(max(m, 0.0), 220.0));
-        gl_FragColor = vec4(c, max(uNight, 1.0 - smoothstep(0.02, 0.3, d.y)));
+        vec3 side = normalize(cross(uMoon, vec3(0.0, 1.0, 0.0)));
+        vec2 face = vec2(dot(d, side), dot(d, cross(side, uMoon))) / 0.03;
+        float disc = (1.0 - smoothstep(0.94, 1.0, length(face))) * step(0.0, m);
+        float seas = texture2D(uClouds, face * 0.11 + 0.31).r * 0.7 + texture2D(uClouds, face * 0.4 + 0.1).r * 0.3;
+        c = mix(c, vec3(1.0, 0.98, 0.9) * (0.62 + 0.75 * smoothstep(0.35, 0.62, seas)), disc * uNight);
+        c += uNight * vec3(0.16, 0.2, 0.34) * (pow(max(m, 0.0), 220.0) + 0.35 * pow(max(m, 0.0), 24.0)) * (1.0 - disc);
+
+        // Clouds drift on a flat layer overhead, and catch the sun or moon on the side that faces it.
+        if (d.y > 0.015) {
+          vec2 p = d.xz / (d.y + 0.14) * 0.085;
+          float here = cover(p);
+          vec3 light = mix(uSun, uMoon, uNight);
+          float toward = cover(p + normalize(light.xz + 0.001) * 0.014);
+          float lit = clamp(0.62 + (here - toward) * 0.9 - here * 0.25, 0.0, 1.0);
+          vec3 day = mix(vec3(0.5, 0.58, 0.7), vec3(1.5, 1.47, 1.42), lit);
+          vec3 dusk = mix(vec3(0.34, 0.24, 0.4), vec3(1.5, 0.72, 0.42), lit);
+          vec3 night = mix(vec3(0.016, 0.022, 0.045), vec3(0.075, 0.095, 0.16), lit) + vec3(0.2, 0.22, 0.28) * pow(max(m, 0.0), 30.0) * lit;
+          vec3 cloud = mix(mix(day, dusk, uGolden), night, uNight);
+          float amount = here * smoothstep(0.015, 0.16, d.y) * 0.92;
+          c = mix(c, cloud, amount);
+          a = max(a, amount);
+        }
+        gl_FragColor = vec4(c, a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -158,7 +225,7 @@ export default function Environment({ tier, shadows }: { tier: DeviceTier; shado
     () => ({ domeMaterial: makeDomeMaterial(), domeGeometry: new THREE.SphereGeometry(1300, 32, 24), fog: new THREE.Fog('#121B38', 160, 620) }),
     [],
   )
-  useDisposeOnUnmount({ a: own.domeMaterial, b: own.domeGeometry })
+  useDisposeOnUnmount({ a: own.domeMaterial, b: own.domeGeometry, c: own.domeMaterial.uniforms.uClouds.value as THREE.Texture })
   useEffect(() => {
     scene.fog = own.fog
     return () => {
@@ -191,10 +258,10 @@ export default function Environment({ tier, shadows }: { tier: DeviceTier; shado
         light.intensity = 3.1 * sunUp + golden * 1.5
       } else {
         light.color.copy(MOONLIGHT)
-        light.intensity = 0.55 * moonUp
+        light.intensity = 0.85 * moonUp
       }
       if (light.castShadow) {
-        // Sharp shadows at street level, a wider box from the air. Redrawn on alternate frames.
+        // Sharp shadows at street level, a wider box from the air. Redrawn every second or third frame.
         const want = navLive.street ? 46 : 150
         const cam = light.shadow.camera
         if (want !== extent.current) {
@@ -204,7 +271,7 @@ export default function Environment({ tier, shadows }: { tier: DeviceTier; shado
           cam.updateProjectionMatrix()
         }
         light.shadow.autoUpdate = false
-        light.shadow.needsUpdate = frame.current++ % 2 === 0
+        light.shadow.needsUpdate = frame.current++ % (navLive.street ? 2 : 3) === 0
       }
     }
 
@@ -225,7 +292,11 @@ export default function Environment({ tier, shadows }: { tier: DeviceTier; shado
       u.turbidity.value = 3 + golden * 4
       sky.current.visible = night < 0.995
     }
-    own.domeMaterial.uniforms.uNight.value = night
+    const air = own.domeMaterial.uniforms
+    air.uNight.value = night
+    air.uGolden.value = golden
+    air.uTime.value = clock.elapsedTime
+    air.uSun.value.set(sunDir.x, sunDir.y, sunDir.z)
     dome.current?.position.copy(camera.position)
     if (stars.current) {
       addOpacity(stars.current)
