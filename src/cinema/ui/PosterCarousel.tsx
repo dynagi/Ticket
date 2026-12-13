@@ -1,5 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { savesData } from '../clips'
+import PosterClip from './PosterClip'
 import type { Movie } from '../../data/cinema/types'
 import { useReducedMotion } from '../../hooks/useDeviceTier'
 
@@ -18,6 +20,7 @@ const arrow =
 /** Posters on a curve, the chosen one in front. Turn it with the arrows, a drag or a swipe. */
 export default function PosterCarousel({ movies, at, onChange, onOpen, moving }: Props) {
   const calm = useReducedMotion()
+  const alive = moving && !calm && !savesData()
   const n = movies.length
   const [drag, setDrag] = useState<number | null>(null)
   const from = useRef({ x: 0, moved: false, down: false })
@@ -111,10 +114,8 @@ export default function PosterCarousel({ movies, at, onChange, onOpen, moving }:
                 style={{ animationDelay: `${-(i % 5) * 1.1}s` }}
               >
                 <img src={m.posterUrl} alt="" draggable={false} className="h-full w-full object-cover" />
-                {moving && m.clipUrl && Math.abs(slot) <= 1 && (
-                  <video src={m.clipUrl} poster={m.posterUrl} muted loop autoPlay playsInline aria-hidden="true" className="absolute inset-0 h-full w-full object-cover" />
-                )}
-                {!m.clipUrl && !calm && Math.abs(slot) <= 1 && (
+                {alive && Math.abs(slot) <= 1 && <PosterClip movie={m} />}
+                {!alive && !calm && Math.abs(slot) <= 1 && (
                   <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1/3 animate-sheen bg-gradient-to-r from-transparent via-white/35 to-transparent" />
                 )}
               </button>

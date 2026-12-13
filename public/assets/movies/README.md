@@ -22,12 +22,16 @@ Short clips that play inside the floating posters of Raj Mahal Talkies.
 
 3. That's all. With `npm run dev` running, the page refreshes by itself. For the live site, run `npm run build` again.
 
-You don't need all ten. A film without a video keeps its TMDB poster, and so does a film whose video is missing, broken or blocked by the browser.
+You don't need all ten. A film without a video gets a short teaser made from its own TMDB pictures: a slow camera, moving light and drifting dust. A video that is missing or won't play is replaced by the teaser too.
+
+Use plain file names. A name with `#`, `?`, `%` or an emoji in it won't load.
+
+The videos are not uploaded to GitHub (see `.gitignore`), so they exist only on your computer. Keep a copy somewhere safe.
 
 ## What works best
 
-- MP4 with H.264 video, 5 to 7 seconds, looping cleanly.
-- 720p is plenty. Aim for under 3 MB each.
+- MP4 with H.264 video. 720p is plenty.
+- 5 to 7 seconds and under 3 MB is best for a live site. A long video works too: choose the seconds to show with `parts` (below), and the browser fetches only what it needs.
 - Any shape works: the video is cropped to fill the upright poster. Upright clips (2:3 or 9:16) lose the least.
 - They always play muted, so the file needs no sound.
 - Use only clips you have the right to show.
@@ -37,12 +41,14 @@ You don't need all ten. A film without a video keeps its TMDB poster, and so doe
 Open `src/config/moviePreviews.ts` and change or add a line:
 
 ```ts
-{ movieId: 'dune-part-three-1170608', video: 'movie-04.mp4' },
+{ movieId: 'dune-part-three-1170608', video: '/assets/movies/previews/movie-04.mp4' },
 ```
 
 - `movieId` is the last part of the film's page address, for example `/cinema/mumbai/movie/dune-part-three-1170608`. The TMDB number alone (`'1170608'`) works too.
 - `focus: [0.3, 0.5]` is optional. It keeps that part of the video in view when the sides are cropped: 0 is left or top, 1 is right or bottom.
-- `poster: 'my-poster.jpg'` is optional. It replaces the TMDB poster; put the picture in `public/assets/movies/posters/`.
+- `parts: [[96.2, 101.3]]` is optional. It plays only those seconds, over and over. List several to play them in turn: `[[6.2, 7.4], [13.3, 14.9]]`.
+- `frame: [0, 0.22, 1, 0.49]` is optional. It says where the picture is in a video with black bars or captions: left, top, width and height, each from 0 to 1.
+- `poster: '/assets/movies/posters/my-poster.jpg'` is optional. It replaces the TMDB poster; put the picture in `public/assets/movies/posters/`.
 
 There is no limit of ten. Add as many lines as you like.
 

@@ -59,6 +59,10 @@ export interface Movie {
   clipUrl: string | null
   /** What to keep in view when the clip is cropped to the poster, 0 to 1 across and down. */
   clipFocus?: [number, number]
+  /** The parts of the clip to play, one after another, in seconds. The whole clip when left out. */
+  clipParts?: [from: number, to: number][]
+  /** The area of the clip that holds the picture, when it has black bars or captions: left, top, width, height, 0 to 1. */
+  clipFrame?: [x: number, y: number, w: number, h: number]
   backdropUrl: string
   durationMin: number
   genres: string[]

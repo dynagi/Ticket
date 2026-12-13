@@ -318,6 +318,7 @@ export function PosterCard({ film, size, video, still, rank, pose, onPick, onHov
           uMap: poster.material.uniforms.uMap,
           uVideo: poster.material.uniforms.uVideo,
           uAlive: poster.material.uniforms.uAlive,
+          uReel: poster.material.uniforms.uReel,
           uCrop: poster.material.uniforms.uCrop,
           uFade: poster.material.uniforms.uFade,
           uPower: { value: 0.5 },

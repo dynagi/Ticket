@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import type { Movie } from '../../data/cinema/types'
 import { useReducedMotion } from '../../hooks/useDeviceTier'
 import { savesData } from '../clips'
+import PosterClip from '../ui/PosterClip'
 import { btn, longDate, Page } from '../ui/kit'
 import Finder from './Finder'
 import type { LobbyState } from './useLobby'
@@ -12,12 +13,8 @@ import type { LobbyState } from './useLobby'
 function Card({ movie, onOpen }: { movie: Movie; onOpen: (m: Movie) => void }) {
   const calm = useReducedMotion()
   const [alive, setAlive] = useState(false)
-  const [playing, setPlaying] = useState(false)
-  const moving = movie.clipUrl && !calm && !savesData()
-  const stop = () => {
-    setAlive(false)
-    setPlaying(false)
-  }
+  const moving = !calm && !savesData()
+  const stop = () => setAlive(false)
   return (
     <li className="perspective-[900px]">
       <button
@@ -31,20 +28,7 @@ function Card({ movie, onOpen }: { movie: Movie; onOpen: (m: Movie) => void }) {
       >
         <span className="relative block aspect-[2/3] w-full overflow-hidden rounded-2xl bg-lav-2">
           <img src={movie.posterUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
-          {alive && moving && (
-            <video
-              src={movie.clipUrl!}
-              muted
-              loop
-              autoPlay
-              playsInline
-              aria-hidden="true"
-              onPlaying={() => setPlaying(true)}
-              onError={() => setPlaying(false)}
-              style={{ objectPosition: movie.clipFocus ? `${movie.clipFocus[0] * 100}% ${movie.clipFocus[1] * 100}%` : undefined }}
-              className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${playing ? 'opacity-100' : 'opacity-0'}`}
-            />
-          )}
+          {alive && moving && <PosterClip movie={movie} />}
         </span>
         <span className="block px-1.5 pb-1.5 pt-3">
           <span className="block font-sora text-[17px] font-bold leading-snug">{movie.title}</span>

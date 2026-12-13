@@ -1,16 +1,22 @@
 // Posters that come alive. A film's preview plays inside its poster, cropped to fit, while the
-// poster keeps floating. Decoding video is heavy, so only the few that matter most right now play
-// (usually the one pointed at, then the nearest); the rest wait on their still picture.
+// poster keeps floating. A film without a video gets a teaser instead: a slow camera over its own
+// still pictures, with moving light and dust, drawn by the shader. Decoding video is heavy, so only
+// the few that matter most right now play (usually the one pointed at, then the nearest); the rest
+// wait on their still picture.
 
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLoader } from '@react-three/fiber'
 import * as THREE from 'three'
+import { cropTo, playParts, type Frame, type Part } from './preview'
 
 const MAX_PLAYING = 3
 
 interface Clip {
-  video: HTMLVideoElement
-  uniforms: { uAlive: { value: number } }
+  /** A real video. Teasers cost next to nothing, so they are counted apart. */
+  heavy: boolean
+  play: () => Promise<void> | void
+  pause: () => void
+  uniforms: { uAlive: { value: number }; uReel: { value: number } }
   /** Lower matters more; Infinity means it needn't play. */
   rank: number
   wanted: boolean
@@ -40,16 +46,23 @@ export function runClips(now: number, most = MAX_PLAYING) {
     const u = c.uniforms.uAlive
     const goal = c.wanted && c.ready ? 1 : 0
     u.value += THREE.MathUtils.clamp(goal - u.value, -dt * 2.2, dt * 1.5)
+    // A teaser's own clock: it runs while the teaser shows, and starts over the next time.
+    if (!c.heavy) c.uniforms.uReel.value = u.value > 0 ? c.uniforms.uReel.value + dt : 0
   }
   if (Math.abs(now - last) < 0.2) return
   last = now
   const order = [...clips].sort((a, b) => a.rank - b.rank)
-  order.forEach((c, i) => {
-    const play = i < most && c.rank < Infinity && !document.hidden && !refused
+  let videos = 0
+  let teasers = 0
+  order.forEach((c) => {
+    const free = c.heavy ? videos < most && !refused : teasers <= most
+    const play = free && c.rank < Infinity && !document.hidden
+    if (play && c.heavy) videos++
+    else if (play) teasers++
     if (play === c.wanted) return
     c.wanted = play
-    if (!play) return c.video.pause()
-    c.video.play().catch((e: DOMException) => {
+    if (!play) return c.pause()
+    c.play()?.catch((e: DOMException) => {
       c.wanted = false
       if (e.name !== 'NotAllowedError' || refused) return
       refused = true
@@ -63,7 +76,7 @@ if (typeof document !== 'undefined')
   document.addEventListener('visibilitychange', () => {
     if (document.hidden)
       for (const c of clips) {
-        c.video.pause()
+        c.pause()
         c.wanted = false
       }
   })
@@ -74,12 +87,50 @@ export const PICTURE = /* glsl */ `
   uniform sampler2D uVideo;
   uniform float uAlive;
   uniform vec4 uCrop;
+  uniform float uReel;
+
+  // One layer of dust: a bright speck in some cells of a grid that drifts upwards.
+  float dust(vec2 at, float cells, float speed) {
+    vec2 g = at * vec2(1.0, 1.5) * cells + vec2(sin(uReel * 0.35 + cells) * 0.5, -uReel * speed);
+    vec2 id = floor(g);
+    vec3 h = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9)))) * 43758.5453);
+    float d = length(fract(g) - 0.5 - (h.xy - 0.5) * 0.6);
+    return smoothstep(0.05 + 0.07 * h.z, 0.0, d) * step(0.5, h.z) * (0.55 + 0.45 * sin(uReel * (0.8 + h.x) + h.y * 6.28));
+  }
+  // The wide picture through the upright poster: side is 0 at its left end, 1 at its right.
+  // Closing in keeps the upper part, where the faces usually are.
+  vec3 wide(vec2 at, float zoom, float side) {
+    const vec2 eye = vec2(0.5, 0.7);
+    vec2 p = (at - eye) / zoom + eye;
+    return texture2D(uVideo, p * uCrop.xy + (1.0 - uCrop.xy) * vec2(side, 0.5)).rgb;
+  }
+  // A teaser made of stills. Three shots of 4.5 s: across the scene, closer in, then the poster itself.
+  vec3 teaser(vec2 at) {
+    float t = mod(uReel, 13.5);
+    vec2 face = vec2(0.5, 0.68);
+    vec3 c = vec3(0.0);
+    // How much of each shot shows; neighbours dissolve into each other.
+    float a = smoothstep(4.9, 4.1, t) + smoothstep(12.7, 13.5, t);
+    float p = smoothstep(8.6, 9.4, t) * smoothstep(13.5, 12.7, t);
+    float b = max(0.0, 1.0 - a - p);
+    float ta = t > 12.0 ? t - 13.5 : t;
+    if (a > 0.0) c += a * wide(at, 1.04 + 0.022 * ta, 0.16 + 0.085 * ta);
+    if (b > 0.0) c += b * wide(at, 1.5 + 0.05 * (t - 4.0), 0.86 - 0.07 * (t - 4.0));
+    if (p > 0.0) c += p * texture2D(uMap, (at - face) / mix(1.5, 1.0, smoothstep(8.6, 12.4, t)) + face).rgb;
+    // Light wandering over the scene, a soft dark edge, and dust caught in the light.
+    vec2 l = at - vec2(0.5 + 0.55 * sin(uReel * 0.47), 0.72 + 0.2 * cos(uReel * 0.31));
+    float lit = exp(-dot(l, l) * 5.0);
+    c *= 0.86 + 0.3 * lit;
+    c += vec3(1.0, 0.8, 0.5) * lit * 0.1;
+    c *= 1.0 - 0.45 * smoothstep(0.35, 0.85, length((at - 0.5) * vec2(1.0, 1.1)));
+    return c + vec3(1.0, 0.88, 0.62) * (dust(at, 5.0, 0.16) * 0.55 + dust(at + 3.7, 9.0, 0.22) * 0.4) * (0.35 + 0.65 * lit);
+  }
   vec3 picture(vec2 still, vec2 at) {
     vec3 c = texture2D(uMap, still).rgb;
     if (uAlive <= 0.0) return c;
     // Life spreads from the middle of the poster to its edges.
     float a = smoothstep(0.0, 0.35, uAlive * 1.35 - length((at - 0.5) * vec2(1.0, 1.4)) * 1.15);
-    return mix(c, texture2D(uVideo, at * uCrop.xy + uCrop.zw).rgb, a);
+    return mix(c, uReel > 0.0 ? teaser(at) : texture2D(uVideo, at * uCrop.xy + uCrop.zw).rgb, a);
   }`
 
 const vertexShader = /* glsl */ `
@@ -129,10 +180,14 @@ export interface PosterSource {
   posterUrl: string
   clipUrl: string | null
   clipFocus?: [number, number]
+  clipParts?: Part[]
+  clipFrame?: Frame
+  /** The film's wide picture, which its teaser is made from when there is no clip. */
+  backdropUrl?: string
 }
 
-/** Material for one poster: the still picture at once, then its clip when that has started. */
-export function usePoster({ posterUrl, clipUrl, clipFocus }: PosterSource, size: [number, number], withVideo: boolean) {
+/** Material for one poster: the still picture at once, then its clip or its teaser when that is ready. */
+export function usePoster({ posterUrl, clipUrl, clipFocus, clipParts, clipFrame, backdropUrl }: PosterSource, size: [number, number], withVideo: boolean) {
   const still = useLoader(THREE.TextureLoader, posterUrl, (l) => l.setCrossOrigin('anonymous'))
   const [w, h] = size
   const poster = useMemo(() => {
@@ -144,6 +199,7 @@ export function usePoster({ posterUrl, clipUrl, clipFocus }: PosterSource, size:
         uMap: { value: still as THREE.Texture },
         uVideo: { value: null as THREE.Texture | null },
         uAlive: { value: 0 },
+        uReel: { value: 0 },
         uCrop: { value: new THREE.Vector4(1, 1, 0, 0) },
         uTime: { value: 0 },
         uGlow: { value: 0 },
@@ -159,10 +215,12 @@ export function usePoster({ posterUrl, clipUrl, clipFocus }: PosterSource, size:
 
   useEffect(() => () => poster.material.dispose(), [poster])
 
-  const fx = clipFocus?.[0] ?? 0.5
-  const fy = clipFocus?.[1] ?? 0.5
+  // A clip that is missing, broken or in a format this browser can't play gives way to the teaser.
+  const [broken, setBroken] = useState<string | null>(null)
+  const playable = clipUrl && clipUrl !== broken ? clipUrl : null
+
   useEffect(() => {
-    if (!clipUrl || !withVideo || savesData()) return
+    if (!playable || !withVideo || savesData()) return
     const video = document.createElement('video')
     video.muted = true
     video.loop = true
@@ -170,35 +228,27 @@ export function usePoster({ posterUrl, clipUrl, clipFocus }: PosterSource, size:
     video.crossOrigin = 'anonymous'
     // Nothing is fetched until it is this poster's turn to play.
     video.preload = 'none'
-    video.src = clipUrl
+    video.src = playable
     const u = poster.material.uniforms
-    const clip: Clip = { video, uniforms: u as unknown as Clip['uniforms'], rank: Infinity, wanted: false, ready: false }
+    const clip: Clip = { heavy: true, play: () => video.play(), pause: () => video.pause(), uniforms: u as unknown as Clip['uniforms'], rank: Infinity, wanted: false, ready: false }
     let texture: THREE.VideoTexture | null = null
     const start = () => {
       if (texture) return
       texture = new THREE.VideoTexture(video)
       u.uVideo.value = texture
-      // Fill the poster whatever the video's shape, keeping the point of interest in view.
-      const ratio = video.videoWidth / Math.max(1, video.videoHeight) / (w / h)
-      const x = Math.min(1, 1 / ratio)
-      const y = Math.min(1, ratio)
-      u.uCrop.value.set(x, y, (1 - x) * fx, (1 - y) * (1 - fy))
+      const c = cropTo(video.videoWidth, video.videoHeight, w / h, clipFrame, clipFocus)
+      u.uCrop.value.set(c.w, c.h, c.x, 1 - c.y - c.h)
       clip.ready = true
     }
-    // Missing, broken or in a format this browser can't play: the poster simply stays as it is.
-    const fail = () => {
-      clips.delete(clip)
-      clip.ready = clip.wanted = false
-      u.uAlive.value = 0
-    }
-    video.addEventListener('timeupdate', start)
+    const fail = () => setBroken(playable)
+    const stop = playParts(video, clipParts, start)
     video.addEventListener('error', fail)
     clips.add(clip)
     poster.clip = clip
     return () => {
       clips.delete(clip)
       poster.clip = null
-      video.removeEventListener('timeupdate', start)
+      stop()
       video.removeEventListener('error', fail)
       video.pause()
       video.removeAttribute('src')
@@ -207,7 +257,43 @@ export function usePoster({ posterUrl, clipUrl, clipFocus }: PosterSource, size:
       u.uVideo.value = null
       u.uAlive.value = 0
     }
-  }, [poster, clipUrl, withVideo, fx, fy, w, h])
+  }, [poster, playable, withVideo, clipFocus, clipParts, clipFrame, w, h])
+
+  useEffect(() => {
+    if (playable || !backdropUrl || !withVideo || savesData()) return
+    const u = poster.material.uniforms
+    let texture: THREE.Texture | null = null
+    let gone = false
+    const clip: Clip = {
+      heavy: false,
+      // The wide picture is fetched the first time this poster's turn comes.
+      play: () => {
+        if (texture) return
+        texture = new THREE.TextureLoader().setCrossOrigin('anonymous').load(backdropUrl, ({ image }) => {
+          if (gone) return
+          const c = cropTo(image.width, image.height, w / h)
+          u.uCrop.value.set(c.w, c.h, 0, 0)
+          u.uVideo.value = texture
+          clip.ready = true
+        })
+      },
+      pause: () => undefined,
+      uniforms: u as unknown as Clip['uniforms'],
+      rank: Infinity,
+      wanted: false,
+      ready: false,
+    }
+    clips.add(clip)
+    poster.clip = clip
+    return () => {
+      gone = true
+      clips.delete(clip)
+      poster.clip = null
+      texture?.dispose()
+      u.uVideo.value = null
+      u.uAlive.value = u.uReel.value = 0
+    }
+  }, [poster, playable, backdropUrl, withVideo, w, h])
 
   return poster
 }

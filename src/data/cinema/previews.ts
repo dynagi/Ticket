@@ -9,7 +9,8 @@ const same = (a: string, b: string) => a === b || (/\d{3,}$/.test(a) && number(a
 
 /**
  * Adds a film's own preview video (and poster, if one was supplied). A video comes from the list in
- * config/moviePreviews.ts, or from a file named after the film. Films without one are left alone.
+ * config/moviePreviews.ts, or from a file named after the film. Films without one get a teaser made
+ * from their own pictures instead (cinema/clips.ts).
  */
 export function withPreview(movie: Movie): Movie {
   const listed = MOVIE_PREVIEWS.find((p) => same(p.movieId, movie.id))
@@ -20,5 +21,12 @@ export function withPreview(movie: Movie): Movie {
   const video = listed && there.has(listed.video) ? listed.video : named
   const poster = listed?.poster && there.has(listed.poster) ? listed.poster : null
   if (!video && !poster) return movie
-  return { ...movie, clipUrl: video ?? movie.clipUrl, clipFocus: listed?.focus, posterUrl: poster ?? movie.posterUrl }
+  return {
+    ...movie,
+    clipUrl: video ?? movie.clipUrl,
+    clipFocus: listed?.focus,
+    clipParts: listed?.parts,
+    clipFrame: listed?.frame,
+    posterUrl: poster ?? movie.posterUrl,
+  }
 }

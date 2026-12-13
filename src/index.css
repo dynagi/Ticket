@@ -41,6 +41,74 @@
   --animate-hall: hall 7s ease-in-out infinite;
   --animate-sheen: sheen 6s ease-in-out infinite;
 
+  /* A teaser made from a film's pictures: three shots over 13.5s, as in cinema/clips.ts. */
+  --animate-shot-across: shot-across 13.5s linear infinite;
+  --animate-shot-closer: shot-closer 13.5s linear infinite;
+  --animate-shot-poster: shot-poster 13.5s ease-out infinite;
+  --animate-teaser-light: teaser-light 9s ease-in-out infinite alternate;
+  --animate-teaser-dust: teaser-dust 11s linear infinite;
+
+  @keyframes shot-across {
+    0% {
+      opacity: 1;
+      transform: translateX(-10%) scale(1.04);
+    }
+    30% {
+      opacity: 1;
+    }
+    36% {
+      opacity: 0;
+      transform: translateX(-34%) scale(1.14);
+    }
+    94% {
+      opacity: 0;
+      transform: translateX(-6%) scale(1.02);
+    }
+    100% {
+      opacity: 1;
+      transform: translateX(-10%) scale(1.04);
+    }
+  }
+  @keyframes shot-closer {
+    0%,
+    30% {
+      opacity: 0;
+      transform: translateX(-96%) scale(1.5);
+    }
+    36%,
+    63% {
+      opacity: 1;
+    }
+    70%,
+    100% {
+      opacity: 0;
+      transform: translateX(-70%) scale(1.75);
+    }
+  }
+  @keyframes shot-poster {
+    0%,
+    62% {
+      transform: scale(1.5);
+    }
+    92%,
+    100% {
+      transform: scale(1);
+    }
+  }
+  @keyframes teaser-light {
+    from {
+      transform: translate(-22%, -14%);
+    }
+    to {
+      transform: translate(22%, 6%);
+    }
+  }
+  @keyframes teaser-dust {
+    to {
+      transform: translateY(-190px);
+    }
+  }
+
   @keyframes hall {
     50% {
       transform: rotateY(26deg);
@@ -172,4 +240,18 @@
       animation-duration: 0.01ms !important;
     }
   }
+}
+
+.teaser-light {
+  background: radial-gradient(closest-side, rgba(255, 205, 125, 0.34), transparent 60%);
+}
+/* Specks on a tile that repeats every 190px, the distance one drift covers. */
+.teaser-dust {
+  background-image:
+    radial-gradient(circle at 18% 24%, rgba(255, 226, 160, 0.85) 0 1px, transparent 2.5px),
+    radial-gradient(circle at 71% 12%, rgba(255, 226, 160, 0.6) 0 1.5px, transparent 3.5px),
+    radial-gradient(circle at 44% 61%, rgba(255, 226, 160, 0.75) 0 1px, transparent 2px),
+    radial-gradient(circle at 88% 78%, rgba(255, 226, 160, 0.5) 0 2px, transparent 4px),
+    radial-gradient(circle at 9% 86%, rgba(255, 226, 160, 0.6) 0 1px, transparent 2.5px);
+  background-size: 170px 190px;
 }
