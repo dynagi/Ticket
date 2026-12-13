@@ -9,6 +9,8 @@ import { mat4, useDisposeOnUnmount } from '../scene/utils'
 import { Instances } from '../scene/world/Instances'
 import { useAura } from '../store/useAuraStore'
 import { holdNight } from '../store/useDayNight'
+import { MOVIE_SCREEN, MOVIE_SCREEN_TALL } from '../config/introScreens'
+import { drawCollage } from './collage'
 import { CUTS, FILM_LENGTH, HALL_AT, INTRO_VIDEO, shotAt, SHOTS } from './film'
 import { cine } from './live'
 
@@ -90,8 +92,13 @@ export default function IntroDirector({ reducedMotion }: { reducedMotion: boolea
 
 /** A small auditorium built only for the film: curved rows facing a glowing picture. */
 function CinemaHall() {
+  // An upright phone sees only the middle of a wide screen, so it gets a square one.
+  const tall = useMemo(() => window.innerHeight > window.innerWidth, [])
   const own = useMemo(() => {
-    const picture = canvasTexture(1024, 436, (ctx, w, h) => {
+    const [wide, high] = tall ? [8.4, 8.4] : [16.12, 6.8]
+    const picture = canvasTexture(tall ? 1024 : 2048, tall ? 1024 : 872, (ctx, width, height) => {
+      ctx.scale(2, 2)
+      const [w, h] = [width / 2, height / 2]
       const g = ctx.createLinearGradient(0, 0, 0, h)
       g.addColorStop(0, '#1b0a57')
       g.addColorStop(0.55, '#b8358f')
@@ -115,6 +122,7 @@ function CinemaHall() {
       ctx.fillRect(0, h * 0.78, w, h * 0.22)
       ctx.fillStyle = 'rgba(255,210,150,0.5)'
       for (let k = 0; k < 14; k++) ctx.fillRect(w * 0.4 + ((k * 53) % 200), h * 0.8 + k * 5, 60 - k * 2, 2)
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
     })
     // Padded back with a headrest, cushion, arms and a cup holder.
     const pad = (w: number, h: number, d: number, r: number) => {
@@ -130,7 +138,7 @@ function CinemaHall() {
     return {
       picture,
       screen: new THREE.MeshBasicMaterial({ map: picture, color: new THREE.Color(1.5, 1.5, 1.5) }),
-      screenGeo: new THREE.CylinderGeometry(26, 26, 6.8, 40, 1, true, Math.PI - 0.31, 0.62).scale(-1, 1, 1).translate(0, 0, 26),
+      screenGeo: new THREE.CylinderGeometry(26, 26, high, 40, 1, true, Math.PI - wide / 52, wide / 26).scale(-1, 1, 1).translate(0, 0, 26),
       seat,
       base: mergeGeometries([
         ...[-0.36, 0.36].map((x) => pad(0.1, 0.09, 0.6, 0.035).translate(x, 0.68, -0.02)),
@@ -159,8 +167,10 @@ function CinemaHall() {
       box: new THREE.BoxGeometry(1, 1, 1),
       led: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.3, 0.5) }),
     }
-  }, [])
+  }, [tall])
   useDisposeOnUnmount(own)
+  // The sunset is only there until the pictures are in. White lettering needs less light than it did.
+  useEffect(() => drawCollage(own.picture, tall ? MOVIE_SCREEN_TALL : MOVIE_SCREEN, () => own.screen.color.setScalar(1.05)), [own, tall])
   const data = useMemo(() => {
     const seats: THREE.Matrix4[] = []
     const steps: THREE.Matrix4[] = []

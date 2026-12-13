@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-const FONTS_READY =
+export const FONTS_READY =
   typeof document !== 'undefined'
     ? Promise.all([document.fonts.load('64px "Rozha One"'), document.fonts.load('600 32px "Mukta"')]).catch(() => undefined)
     : Promise.resolve()
