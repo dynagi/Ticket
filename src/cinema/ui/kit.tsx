@@ -4,7 +4,8 @@ const base = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-ful
 
 export const btn = {
   primary: `${base} bg-grape text-white shadow-soft hover:bg-grape-dark`,
-  light: `${base} border border-lav-2 bg-white text-navy hover:border-grape hover:text-grape-dark`,
+  sun: `${base} bg-sun text-night shadow-soft hover:bg-[#ffd975]`,
+  light: `${base} border border-lav-2 bg-paper text-navy hover:border-grape hover:text-link`,
 }
 
 /** A choice in a row of filters; pressed when it is the one in use. */
@@ -15,7 +16,7 @@ export function FilterPill({ active, children, ...rest }: { active: boolean; chi
       aria-pressed={active}
       {...rest}
       className={`min-h-11 shrink-0 rounded-full border px-4 text-[15px] font-medium transition ${
-        active ? 'border-grape bg-grape text-white' : 'border-lav-2 bg-white text-navy hover:border-grape'
+        active ? 'border-grape bg-grape text-white' : 'border-lav-2 bg-paper text-navy hover:border-grape'
       }`}
     >
       {children}
@@ -24,7 +25,7 @@ export function FilterPill({ active, children, ...rest }: { active: boolean; chi
 }
 
 export const Chip = ({ children }: { children: ReactNode }) => (
-  <span className="rounded-full border border-lav-2 bg-white px-3 py-1 text-sm font-medium text-navy">{children}</span>
+  <span className="rounded-full border border-lav-2 bg-paper px-3 py-1 text-sm font-medium text-navy">{children}</span>
 )
 
 /** Grey block that stands in for content while it loads. */

@@ -8,7 +8,7 @@ export const RoundButton = ({ label, onClick, children }: { label: string; onCli
     type="button"
     onClick={onClick}
     aria-label={label}
-    className="pointer-events-auto grid h-12 w-12 shrink-0 place-items-center rounded-full border border-lav-2 bg-white text-navy shadow-soft transition hover:border-grape hover:bg-grape hover:text-white [&>svg]:h-6 [&>svg]:w-6"
+    className="pointer-events-auto grid h-12 w-12 shrink-0 place-items-center rounded-full border border-lav-2 bg-paper text-navy shadow-soft transition hover:border-grape hover:bg-grape hover:text-white [&>svg]:h-6 [&>svg]:w-6"
   >
     {children}
   </button>

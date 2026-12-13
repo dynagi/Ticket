@@ -3,6 +3,7 @@ import { useLoader, useThree } from '@react-three/fiber'
 import gsap from 'gsap'
 import * as THREE from 'three'
 import type { Movie } from '../../data/cinema/types'
+import { colourOf } from '../colour'
 import { PosterCard } from '../world/parts'
 import { acts } from '../world/stage'
 import { light, mood } from './GrandHall'
@@ -130,29 +131,6 @@ function Solo({ movie, entrance, away, play, video, still }: { movie: Movie; ent
   )
 }
 
-/** A film's own colour, from its poster: the average of its livelier pixels, at full strength. */
-function colourOf(url: string, done: (c: THREE.Vector3 | null) => void) {
-  const img = new Image()
-  img.onload = () => {
-    const c = document.createElement('canvas')
-    c.width = 12
-    c.height = 18
-    const g = c.getContext('2d', { willReadFrequently: true })
-    if (!g) return done(null)
-    g.drawImage(img, 0, 0, 12, 18)
-    const px = g.getImageData(0, 0, 12, 18).data
-    const sum = new THREE.Vector3()
-    for (let i = 0; i < px.length; i += 4) {
-      const spread = Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2])
-      sum.add(new THREE.Vector3(px[i], px[i + 1], px[i + 2]).multiplyScalar(spread))
-    }
-    const most = Math.max(sum.x, sum.y, sum.z)
-    done(most > 0 ? sum.divideScalar(most) : null)
-  }
-  img.onerror = () => done(null)
-  img.src = url
-}
-
 /** The film on show. When another is wanted, this one makes way first, so two are never seen together. */
 export default function Posters({ still }: { still: boolean }) {
   const wanted = useHall((s) => (s.open && s.key ? s.films[s.at] : undefined))
@@ -198,7 +176,7 @@ export default function Posters({ still }: { still: boolean }) {
   useEffect(() => {
     if (!wanted) return
     let live = true
-    colourOf(wanted.posterUrl, (c) => void (live && (mood.tint = c)))
+    colourOf(wanted.posterUrl, (c) => void (live && (mood.tint = c && new THREE.Vector3(...c))))
     const { films, at } = hall.get()
     for (const by of [1, -1]) {
       const next = films[(at + by + films.length) % films.length]

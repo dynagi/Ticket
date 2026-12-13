@@ -63,6 +63,13 @@ export default function CinemaApp() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // Also when coming back: a film's page opens on its stage, not halfway down.
+  useEffect(() => {
+    const before = history.scrollRestoration
+    history.scrollRestoration = 'manual'
+    return () => void (history.scrollRestoration = before)
+  }, [])
+
   // A new screen starts at the top, with the keyboard there too.
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -74,7 +81,7 @@ export default function CinemaApp() {
       <div
         ref={root}
         tabIndex={-1}
-        className={`cinema font-inter text-navy outline-none focus-visible:outline-none ${floating ? 'pointer-events-none fixed inset-0 z-10' : kind ? 'pointer-events-none relative z-10 [&>footer]:pointer-events-auto' : 'relative z-10 flex min-h-dvh flex-col bg-white [&>footer]:mt-auto'}`}
+        className={`cinema ${kind === 'details' ? 'night' : ''} font-inter text-navy outline-none focus-visible:outline-none ${floating ? 'pointer-events-none fixed inset-0 z-10' : kind ? 'pointer-events-none relative z-10 [&>footer]:pointer-events-auto' : 'relative z-10 flex min-h-dvh flex-col bg-white [&>footer]:mt-auto'}`}
       >
         {(kind || (inLobby && threeD)) && <SceneLoading />}
         <TopBar overlay={floating} />

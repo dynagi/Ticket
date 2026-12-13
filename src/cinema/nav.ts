@@ -39,7 +39,8 @@ export function dropCurtain() {
   }, 4000)
 }
 
-const isLobby = (path: string) => path.replace(/\/$/, '') === '/cinema'
+/** The lobby and a film's own stage are dark, so the cover between them and other worlds is too. */
+const isDark = (path: string) => path.replace(/\/$/, '') === '/cinema' || stageOf(path) === 'details'
 
 /** Forward with a camera move: push into the scene, a cover of light, and out into the next world. `hold` is how long the move plays first. */
 export function useTravel() {
@@ -50,7 +51,7 @@ export function useTravel() {
       if (!in3D() || calm()) return go(to)
       if (stage.get().leaving) return
       stage.set({ leaving: true })
-      auraStore.set({ curtainDark: isLobby(pathname) })
+      auraStore.set({ curtainDark: isDark(pathname) || isDark(to) })
       window.setTimeout(dropCurtain, hold)
       window.setTimeout(() => go(to), hold + 330)
     },
@@ -75,7 +76,7 @@ export function useBack() {
     if (!in3D() || calm() || !stageOf(parent)) return move()
     if (stage.get().leaving) return
     stage.set({ leaving: true })
-    auraStore.set({ curtainDark: isLobby(parent) })
+    auraStore.set({ curtainDark: isDark(pathname) || isDark(parent) })
     dropCurtain()
     window.setTimeout(move, 300)
   }, [navigate, pathname, state])

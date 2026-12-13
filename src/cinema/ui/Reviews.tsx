@@ -1,8 +1,10 @@
+import { gsap } from 'gsap'
 import { Star, ThumbsUp } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Movie } from '../../data/cinema/types'
 import { useSaved } from '../saved'
 import Dialog from './Dialog'
+import { countUp, useEnter } from './enter'
 import { btn, Chip, count, longDate, plural } from './kit'
 
 function RateDialog({ movie, mine, onSave, onClose }: { movie: Movie; mine: number | null; onSave: (n: number) => void; onClose: () => void }) {
@@ -47,22 +49,46 @@ const Stars = ({ score }: { score: number }) => (
   </span>
 )
 
+/** The score in five large stars that pop in one after another. */
+const BigStars = ({ score }: { score: number }) => (
+  <span aria-hidden="true" className="mt-2 flex gap-1">
+    {[0, 1, 2, 3, 4].map((i) => (
+      <span key={i} data-star className="relative block h-7 w-7">
+        <Star className="h-7 w-7 fill-lav-2 text-lav-2" />
+        <span className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${Math.max(0, Math.min(1, score / 2 - i)) * 100}%` }}>
+          <Star className="h-7 w-7 fill-sun text-sun" />
+        </span>
+      </span>
+    ))}
+  </span>
+)
+
 /** Score, star split, hashtags and reviews. Parts the source doesn't report are left out. */
 export default function Reviews({ movie }: { movie: Movie }) {
   const [mine, setMine] = useSaved<number | null>(`rating-${movie.id}`, null)
   const [rating, setRating] = useState(false)
   const [all, setAll] = useState(false)
+  const root = useRef<HTMLElement>(null)
+  useEnter(root, (t, el) => {
+    const q = gsap.utils.selector(el)
+    if (movie.votes > 0) countUp(t, q('[data-score]')[0], movie.rating, 0)
+    const add = (what: string, from: gsap.TweenVars, at: number) => void (q(what).length && t.from(q(what), from, at))
+    add('[data-star]', { scale: 0, rotate: -120, duration: 0.5, stagger: 0.09, ease: 'back.out(2.4)' }, 0.1)
+    add('[data-bar]', { scaleX: 0, duration: 0.8, stagger: 0.08, ease: 'power3.out' }, 0.15)
+    add('[data-tag]', { y: 26, opacity: 0, duration: 0.45, stagger: 0.06, ease: 'back.out(1.8)' }, 0.2)
+    add('[data-review]', { rotateX: -55, y: 50, opacity: 0, transformPerspective: 900, transformOrigin: '50% 0%', duration: 0.7, stagger: 0.1, ease: 'power3.out' }, 0.3)
+  })
   const reviews = all ? movie.reviews : movie.reviews.slice(0, 3)
 
   return (
-    <section aria-labelledby="reviews" className="mt-14">
+    <section ref={root} aria-labelledby="reviews" className="mt-20">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="reviews" className="font-sora text-2xl font-bold sm:text-3xl">
           Reviews
           {movie.source === 'aura' && <span className="ml-3 rounded-full bg-sun px-3 py-1 align-middle font-inter text-sm font-semibold">Sample reviews</span>}
         </h2>
         <button type="button" onClick={() => setRating(true)} className={btn.light}>
-          <Star className={`h-[18px] w-[18px] ${mine ? 'fill-sun text-sun' : 'text-grape'}`} aria-hidden="true" />
+          <Star className={`h-[18px] w-[18px] ${mine ? 'fill-sun text-sun' : 'text-accent'}`} aria-hidden="true" />
           {mine ? `You rated ${mine}/10` : 'Rate now'}
         </button>
       </div>
@@ -72,9 +98,10 @@ export default function Reviews({ movie }: { movie: Movie }) {
           {movie.votes > 0 ? (
             <>
               <p className="flex items-baseline gap-1">
-                <span className="font-sora text-5xl font-extrabold">{movie.rating.toFixed(1)}</span>
+                <span data-score className="font-sora text-6xl font-extrabold tabular-nums">{movie.rating.toFixed(1)}</span>
                 <span className="text-lg text-muted">/10</span>
               </p>
+              <BigStars score={movie.rating} />
               <p className="mt-1 text-[15px] text-muted">
                 From {plural(movie.votes, 'vote')}
                 {movie.source === 'tmdb' && ' on TMDB'}
@@ -94,7 +121,7 @@ export default function Reviews({ movie }: { movie: Movie }) {
                   </dt>
                   <dd className="contents">
                     <span aria-hidden="true" className="h-2.5 overflow-hidden rounded-full bg-lav-2">
-                      <span className="block h-full rounded-full bg-grape" style={{ width: `${share}%` }} />
+                      <span data-bar className="block h-full origin-left rounded-full bg-accent" style={{ width: `${share}%` }} />
                     </span>
                     <span className="text-right">{share}%</span>
                   </dd>
@@ -108,7 +135,7 @@ export default function Reviews({ movie }: { movie: Movie }) {
           {movie.hashtags.length > 0 && (
             <ul aria-label="Hashtags" className="mb-4 flex flex-wrap gap-2">
               {movie.hashtags.map((h) => (
-                <li key={h} className="flex">
+                <li key={h} data-tag className="flex">
                   <Chip>{h}</Chip>
                 </li>
               ))}
@@ -117,7 +144,7 @@ export default function Reviews({ movie }: { movie: Movie }) {
           {reviews.length ? (
             <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {reviews.map((r) => (
-                <li key={r.id} className="flex flex-col rounded-card border border-lav-2 bg-white p-5 shadow-soft">
+                <li key={r.id} data-review className="flex flex-col rounded-card border border-lav-2 bg-paper p-5 shadow-soft">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <h3 className="truncate font-semibold">{r.author}</h3>

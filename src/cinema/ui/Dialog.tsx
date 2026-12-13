@@ -23,7 +23,7 @@ export default function Dialog({ title, onClose, wide = false, children }: { tit
       onClick={(e) => {
         if (e.target === ref.current) onClose()
       }}
-      className={`cinema pointer-events-auto m-auto max-h-[88dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-[28px] bg-white p-0 font-inter text-navy shadow-soft backdrop:bg-navy/60 backdrop:backdrop-blur-sm ${wide ? 'max-w-4xl' : 'max-w-xl'}`}
+      className={`cinema pointer-events-auto m-auto max-h-[88dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-[28px] bg-paper p-0 font-inter text-navy shadow-soft backdrop:bg-night/60 backdrop:backdrop-blur-sm ${wide ? 'max-w-4xl' : 'max-w-xl'}`}
     >
       <div className="p-5 sm:p-7">
         <div className="flex items-start justify-between gap-4">

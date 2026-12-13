@@ -11,7 +11,7 @@ export default function Footer() {
         {real && (
           <>
             {/* TMDB also asks for its logo here: download it from themoviedb.org/about/logos-attribution. */}
-            <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="flex min-h-11 items-center font-semibold text-grape-dark underline underline-offset-4">
+            <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="flex min-h-11 items-center font-semibold text-link underline underline-offset-4">
               Film data and images from TMDB
             </a>
             <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>

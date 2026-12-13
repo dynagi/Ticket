@@ -17,7 +17,7 @@ function currentStep(pathname: string) {
 }
 
 const tool =
-  'flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full border border-lav-2 bg-white px-3 text-[15px] font-medium text-navy transition hover:border-grape hover:text-grape-dark'
+  'flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full border border-lav-2 bg-paper px-3 text-[15px] font-medium text-navy transition hover:border-grape hover:text-link'
 
 /** Back, logo and how far through booking you are. On every cinema screen. */
 export default function TopBar({ overlay = false }: { overlay?: boolean }) {
@@ -36,18 +36,18 @@ export default function TopBar({ overlay = false }: { overlay?: boolean }) {
   }
 
   return (
-    <header className={`${overlay ? 'absolute inset-x-0 top-0 *:*:pointer-events-auto' : 'pointer-events-auto sticky top-0 border-b border-lav-2 bg-white/90 backdrop-blur-md'} z-30`}>
+    <header className={`${overlay ? 'absolute inset-x-0 top-0 *:*:pointer-events-auto' : 'pointer-events-auto sticky top-0 border-b border-lav-2 bg-paper/90 backdrop-blur-md'} z-30`}>
       <div className="mx-auto flex max-w-[84rem] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
         <button
           type="button"
           onClick={back}
-          className="flex h-11 shrink-0 items-center gap-2 rounded-full border border-lav-2 bg-white pl-3.5 pr-5 text-[15px] font-semibold text-navy shadow-soft transition hover:border-grape hover:text-grape-dark"
+          className="flex h-11 shrink-0 items-center gap-2 rounded-full border border-lav-2 bg-paper pl-3.5 pr-5 text-[15px] font-semibold text-navy shadow-soft transition hover:border-grape hover:text-link"
         >
           <ArrowLeft className="h-[18px] w-[18px]" aria-hidden="true" />
           Back
         </button>
-        <Link to="/" onClick={leaveForOverview} aria-label="AURA home" className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-white/90 px-3 text-navy max-sm:hidden">
-          <AuraMark className="h-8 w-8 text-grape" />
+        <Link to="/" onClick={leaveForOverview} aria-label="AURA home" className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-paper/90 px-3 text-navy max-sm:hidden">
+          <AuraMark className="h-8 w-8 text-accent" />
           <span className="font-sora text-xl font-extrabold tracking-wide max-sm:sr-only">AURA</span>
         </Link>
 
@@ -58,27 +58,27 @@ export default function TopBar({ overlay = false }: { overlay?: boolean }) {
             aria-expanded={menu}
             title="Films, filters, trailers and settings (M)"
             onClick={() => hall.set({ menu: true })}
-            className="ml-auto flex h-11 animate-rise items-center gap-1.5 rounded-full border border-lav-2 bg-white pl-3 pr-5 text-[15px] font-semibold text-navy shadow-soft transition hover:border-grape hover:text-grape-dark"
+            className="ml-auto flex h-11 animate-rise items-center gap-1.5 rounded-full border border-lav-2 bg-paper pl-3 pr-5 text-[15px] font-semibold text-navy shadow-soft transition hover:border-grape hover:text-link"
           >
-            <EllipsisVertical className="h-5 w-5 text-grape" aria-hidden="true" />
+            <EllipsisVertical className="h-5 w-5 text-accent" aria-hidden="true" />
             Menu
           </button>
         )}
 
         {!quiet && <>
         <Link to="/" aria-label="Back to city" className={`${tool} max-sm:px-0`}>
-          <Store className="h-[18px] w-[18px] text-grape" aria-hidden="true" />
+          <Store className="h-[18px] w-[18px] text-accent" aria-hidden="true" />
           <span className="max-xl:sr-only">Back to city</span>
         </Link>
         {has3D && (
           <button type="button" onClick={() => setSimple(!simple)} aria-label={simple ? 'Switch to 3D view' : 'Switch to simple view'} className={`${tool} max-sm:px-0`}>
-            {simple ? <Box className="h-[18px] w-[18px] text-grape" aria-hidden="true" /> : <LayoutList className="h-[18px] w-[18px] text-grape" aria-hidden="true" />}
+            {simple ? <Box className="h-[18px] w-[18px] text-accent" aria-hidden="true" /> : <LayoutList className="h-[18px] w-[18px] text-accent" aria-hidden="true" />}
             <span className="max-xl:sr-only">{simple ? '3D view' : 'Simple view'}</span>
           </button>
         )}
 
         <nav aria-label="Booking progress" className="ml-auto">
-          <p className="whitespace-nowrap rounded-full bg-sun px-3 py-2 text-sm font-semibold text-navy sm:px-4 lg:hidden">
+          <p className="whitespace-nowrap rounded-full bg-sun px-3 py-2 text-sm font-semibold text-night sm:px-4 lg:hidden">
             <span className="max-sm:sr-only">Step </span>{at + 1} of {STEPS.length}<span className="max-sm:sr-only">: {STEPS[at]}</span>
           </p>
           <ol className="hidden items-center gap-1.5 lg:flex">
@@ -90,7 +90,7 @@ export default function TopBar({ overlay = false }: { overlay?: boolean }) {
                   key={label}
                   aria-current={now ? 'step' : undefined}
                   className={`flex h-9 items-center gap-2 rounded-full border px-3 text-sm font-semibold ${
-                    now ? 'border-sun bg-sun text-navy' : 'border-lav-2 bg-white text-muted'
+                    now ? 'border-sun bg-sun text-night' : 'border-lav-2 bg-paper text-muted'
                   }`}
                 >
                   {done ? (

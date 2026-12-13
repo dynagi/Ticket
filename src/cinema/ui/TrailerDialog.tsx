@@ -69,7 +69,7 @@ export default function TrailerDialog({ movies, onClose }: { movies: Movie[]; on
         </div>
       ) : (
         <>
-          <div className="aspect-video max-h-[52dvh] w-full overflow-hidden rounded-[20px] bg-navy">
+          <div className="aspect-video max-h-[52dvh] w-full overflow-hidden rounded-[20px] bg-night">
             {blocked.includes(at) ? (
               <div className="relative grid h-full place-items-center p-6 text-center">
                 <img src={item.movie.backdropUrl} alt="" className="absolute inset-0 h-full w-full object-cover opacity-30" />
@@ -94,7 +94,7 @@ export default function TrailerDialog({ movies, onClose }: { movies: Movie[]; on
               href={`https://www.youtube.com/watch?v=${trailer.youtubeId}`}
               target="_blank"
               rel="noreferrer"
-              className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-grape-dark underline underline-offset-4"
+              className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-link underline underline-offset-4"
             >
               Watch on YouTube <ExternalLink className="h-4 w-4" aria-hidden="true" />
             </a>
@@ -121,7 +121,7 @@ export default function TrailerDialog({ movies, onClose }: { movies: Movie[]; on
                     className="group relative block w-28 overflow-hidden rounded-2xl border-2 border-transparent text-left aria-[current=true]:border-grape"
                   >
                     <img src={movie.posterUrl} alt="" className="aspect-[2/3] w-full object-cover" loading="lazy" />
-                    <span className="absolute left-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-sun text-navy">
+                    <span className="absolute left-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-sun text-night">
                       <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                     </span>
                     <span className="block truncate px-2 py-1.5 text-sm font-medium">{movie.title}</span>

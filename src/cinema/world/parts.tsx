@@ -183,7 +183,7 @@ export const makeBeam = (color: string, strength: number) =>
   })
 
 /** A big cinema screen. Cross-fades when the picture changes, melts away at its edges, shimmers like a projection. */
-export function BigScreen({ url, size, bend = 0, melt = 0.06, fadeLeft = 0, level = 1, order = -5, still, ...place }: { order?: number; /** How bright, up to 1. */ level?: number; url: string | null; size: [number, number]; bend?: number; melt?: number; fadeLeft?: number; still: boolean; position?: [number, number, number]; rotation?: [number, number, number] }) {
+export function BigScreen({ url, size, bend = 0, melt = 0.06, fadeLeft = 0, level = 1, order = -5, flip = false, still, ...place }: { order?: number; /** Upside down, as a reflection. */ flip?: boolean; /** How bright, up to 1. */ level?: number; url: string | null; size: [number, number]; bend?: number; melt?: number; fadeLeft?: number; still: boolean; position?: [number, number, number]; rotation?: [number, number, number] }) {
   const { mat } = useOwn(() => ({
     mat: new THREE.ShaderMaterial({
       transparent: true,
@@ -260,7 +260,7 @@ export function BigScreen({ url, size, bend = 0, melt = 0.06, fadeLeft = 0, leve
     u.uShow.value = Math.min(1, u.uShow.value + dt * (still ? 99 : 1.4))
     u.uTime.value = still ? 0 : clock.elapsedTime
   })
-  return <mesh geometry={geometry} material={mat} renderOrder={order} {...place} />
+  return <mesh geometry={geometry} material={mat} renderOrder={order} scale-y={flip ? -1 : 1} {...place} />
 }
 
 const mirrorVertex = worldVertex
@@ -431,7 +431,7 @@ export interface Shot {
  * Glides to whatever `shot` asks for. Arrives from further back, leans a little with the pointer,
  * drifts while nothing happens, and pushes in when leaving for the next stage.
  */
-export function StageCamera({ shot, from = [0, 1.2, 7], still, speed = 2.4, touch = 'none' }: { shot: () => Shot; from?: [number, number, number]; still: boolean; speed?: number; touch?: string }) {
+export function StageCamera({ shot, from = [0, 1.2, 7], still, speed = 2.4, touch = 'none', push = 0.55 }: { shot: () => Shot; /** How much of the way to the subject it moves when leaving. */ push?: number; from?: [number, number, number]; still: boolean; speed?: number; touch?: string }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const gl = useThree((s) => s.gl)
   const size = useThree((s) => s.size)
@@ -478,12 +478,12 @@ export function StageCamera({ shot, from = [0, 1.2, 7], still, speed = 2.4, touc
     r.px += (pointer.x * lean - r.px) * Math.min(1, dt * 3)
     r.py += (pointer.y * lean - r.py) * Math.min(1, dt * 3)
     const reach = r.pos.distanceTo(r.look)
-    aim.dir.copy(r.look).sub(r.pos).multiplyScalar(r.push * 0.55)
+    aim.dir.copy(r.look).sub(r.pos).multiplyScalar(r.push * push)
     camera.position.copy(r.pos).add(aim.dir)
     camera.position.x += r.px * reach * 0.045 + Math.sin(t * 0.23) * reach * 0.012
     camera.position.y += r.py * reach * 0.025 + Math.sin(t * 0.31) * reach * 0.006
     camera.lookAt(r.look)
-    camera.fov = r.fov + r.push * 14
+    camera.fov = r.fov + r.push * 25 * push
     camera.setViewOffset(size.width, size.height, r.sx * size.width, r.sy * size.height, size.width, size.height)
     // Only the film in front, or the one pointed at.
     runClips(clock.elapsedTime, 1)

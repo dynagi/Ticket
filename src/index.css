@@ -24,6 +24,11 @@
   --color-sun: #ffc83d;
   --color-navy: #151a3d;
   --color-muted: #545a82;
+  /* The same as white, grape, grape-dark and navy, until a screen goes dark (see .night). */
+  --color-paper: #ffffff;
+  --color-accent: #6c3bff;
+  --color-link: #4b22d6;
+  --color-night: #151a3d;
   --color-ok-bg: #e6f7ee;
   --color-ok: #0b7a43;
   --color-warn-bg: #fff4d6;
@@ -40,6 +45,7 @@
 
   --animate-hall: hall 7s ease-in-out infinite;
   --animate-drawer: drawer 0.35s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  --animate-pop: pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
   --animate-sheen: sheen 6s ease-in-out infinite;
 
   /* A teaser made from a film's pictures: three shots over 13.5s, as in cinema/clips.ts. */
@@ -119,6 +125,11 @@
     from {
       opacity: 0;
       transform: translateX(60px);
+    }
+  }
+  @keyframes pop {
+    from {
+      transform: scale(0.3) rotate(-25deg);
     }
   }
   @keyframes sheen {
@@ -218,6 +229,48 @@
 .cinema:focus-visible {
   outline: 3px solid var(--color-grape-dark);
   outline-offset: 3px;
+}
+
+/* House lights down: a film's own page in 3D. */
+.night {
+  color-scheme: dark;
+  --color-paper: #1c1145;
+  --color-navy: #f5f1ff;
+  --color-muted: #bdb3e2;
+  --color-lav: #170c3a;
+  --color-lav-2: #3b2d74;
+  --color-accent: #ffc83d;
+  --color-link: #d3c4ff;
+  --color-ok: #7fe3aa;
+}
+.night :focus-visible {
+  outline-color: var(--color-sun);
+}
+
+/* A ticket in two pieces, with a notch at each end of the line it tears along. */
+.ticket-main {
+  --hole: 14px;
+  mask:
+    radial-gradient(circle var(--hole) at 0 100%, transparent 97%, #000) left / 50.5% 100% no-repeat,
+    radial-gradient(circle var(--hole) at 100% 100%, transparent 97%, #000) right / 50.5% 100% no-repeat;
+}
+.ticket-stub {
+  --hole: 14px;
+  mask:
+    radial-gradient(circle var(--hole) at 0 0, transparent 97%, #000) left / 50.5% 100% no-repeat,
+    radial-gradient(circle var(--hole) at 100% 0, transparent 97%, #000) right / 50.5% 100% no-repeat;
+}
+@media (min-width: 640px) {
+  .ticket-main {
+    mask:
+      radial-gradient(circle var(--hole) at 100% 0, transparent 97%, #000) top / 100% 50.5% no-repeat,
+      radial-gradient(circle var(--hole) at 100% 100%, transparent 97%, #000) bottom / 100% 50.5% no-repeat;
+  }
+  .ticket-stub {
+    mask:
+      radial-gradient(circle var(--hole) at 0 0, transparent 97%, #000) top / 100% 50.5% no-repeat,
+      radial-gradient(circle var(--hole) at 0 100%, transparent 97%, #000) bottom / 100% 50.5% no-repeat;
+  }
 }
 
 /* In the base layer so Tailwind utilities (e.g. focus-visible:outline-none) can override it. */
