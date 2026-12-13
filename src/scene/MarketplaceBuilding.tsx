@@ -1,7 +1,8 @@
 import { createContext, useContext, useMemo, useRef, type ComponentType, type ReactNode } from 'react'
 import { useFrame } from './cityFrame'
 import * as THREE from 'three'
-import { FLAGSHIP, shopPose, type Category } from '../data/categories'
+import { HOLOGRAM } from '../city/future'
+import { FLAGSHIP, shopPose, type Category, type CategoryId } from '../data/categories'
 import { useAura } from '../store/useAuraStore'
 import { useMats } from './materials'
 import Merged from './Merged'
@@ -47,7 +48,14 @@ export function Front({ children }: { children: ReactNode }) {
 }
 
 /** Upright beam of light over each shop. */
-const beamGeo = new THREE.CylinderGeometry(2.2, 1.1, 44, 24, 1, true).translate(0, 22, 0)
+/** Projector cone, one metre long; each landmark stretches it up to its own hologram. */
+const beamGeo = new THREE.CylinderGeometry(4.6, 0.5, 1, 28, 1, true).translate(0, 0.5, 0)
+const projector = (id: CategoryId) => {
+  const [y, forward] = HOLOGRAM[id]
+  const up = y - ROOF
+  const ahead = forward + 1.5
+  return { rotation: [Math.atan2(ahead, up), 0, 0] as [number, number, number], scale: [1, Math.hypot(up, ahead), 1] as [number, number, number] }
+}
 const ignore = () => {}
 
 const PILLARS = [-5.65, -2.1, 2.1, 5.65]
@@ -267,7 +275,7 @@ export default function MarketplaceBuilding({
           </group>
         )}
       </group>
-      <mesh position={[0, ROOF, -1.5]} geometry={beamGeo} material={city.shopBeam[category.id]} renderOrder={2} raycast={ignore} />
+      <mesh position={[0, ROOF, -1.5]} {...projector(category.id)} geometry={beamGeo} material={city.shopBeam[category.id]} renderOrder={2} raycast={ignore} />
       {inCity && <ShopLabel category={category} />}
     </group>
   )

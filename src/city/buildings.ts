@@ -1,6 +1,7 @@
 // Everything that stands in the city, generated once from the street plan so that nothing overlaps.
 
 import { CATEGORIES, FLAGSHIP, shopLocalToWorld, shopPose, type CategoryId, type Vec3 } from '../data/categories'
+import { inRingView, takenByFuture } from './future'
 import { seededRandom } from './random'
 import {
   AERIAL, AVENUES, CIRCLE, CROSS, districtAt, LANE_HALF, LANES, LINE, PALACE_Z, pavementX, PLAZA, SIGNAL, type DistrictId,
@@ -253,6 +254,29 @@ for (let x = -400; x <= 400; x += 17.5) {
     const h = between(9, 24) + north * north * between(16, 92) * (rand() < 0.14 ? 1.4 : 1)
     build({ x: px, z: pz, rotY: 0, w: size, d: size, h: pz > 120 ? Math.min(h, 15) : h, style: h < 26 ? pick(['homes', 'brick', 'glass'] as const) : pick(['glass', 'fins', 'round'] as const), shop: false, district: 'homes', far: true })
   }
+}
+
+// Make room for the great ring and the mega-towers.
+for (let i = BUILDINGS.length - 1; i >= 0; i--) {
+  const b = BUILDINGS[i]
+  if (!b.far) continue
+  if (takenByFuture(b.x, b.z, b.w / 2)) BUILDINGS.splice(i, 1)
+  else if (inRingView(b.x, b.z)) b.h = Math.min(b.h, 22 + (b.h % 9))
+}
+
+/** Glass walkways over the cross streets, between towers that face each other. */
+export const SKY_BRIDGES: { x: number; y: number; z: number; length: number }[] = []
+for (const z of CROSS) {
+  const facing = (side: number) => BUILDINGS.filter((b) => !b.far && b.h > 24 && Math.abs(Math.cos(b.rotY)) > 0.9 && Math.abs(b.z - side * (b.d / 2 + LINE) - z) < 0.6)
+  for (const n of facing(-1))
+    for (const s of facing(1)) {
+      const from = Math.max(n.x - n.w / 2, s.x - s.w / 2) + 2.2
+      const to = Math.min(n.x + n.w / 2, s.x + s.w / 2) - 2.2
+      const x = (from + to) / 2
+      if (to < from || SKY_BRIDGES.some((b) => Math.abs(b.x - x) < 24 && b.z === z)) continue
+      // Above the metro, below the flying cars.
+      SKY_BRIDGES.push({ x, y: 19.4 + (SKY_BRIDGES.length % 2) * 2.4, z, length: LINE * 2 })
+    }
 }
 
 // ------------------------------------------------------------------ Screens

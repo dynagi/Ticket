@@ -162,6 +162,29 @@ export function createCityMaterials() {
     aviation.color.setRGB(0.35 + g * (0.5 + pulse * 5), 0.03 + g * pulse * 0.12, 0.03 + g * pulse * 0.1)
   })
 
+  /** Lane lines carry pulses of light along the road, as if they were feeding the cars. */
+  const flowing = (material: THREE.MeshBasicMaterial) => {
+    const time = { value: 0 }
+    ramps.push((_, t) => void (time.value = t))
+    material.customProgramCacheKey = () => 'flowing'
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = time
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vFlow;').replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vec4 flowAt = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          flowAt = instanceMatrix * flowAt;
+        #endif
+        vFlow = (modelMatrix * flowAt).xz;`,
+      )
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vFlow;\nuniform float uTime;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.62 + 1.9 * pow(fract((vFlow.x + vFlow.y) / 26.0 - uTime * 0.55), 5.0);')
+    }
+    return material
+  }
+
   const city = {
     glass: lit(glass, 0.0, 1.05),
     stone: lit(stone, 0.0, 1.3),
@@ -199,7 +222,7 @@ export function createCityMaterials() {
     window: neon('#ffb866', 1.5, 0.22),
     neonCyan: neon(CYAN, 2.3),
     neonSaffron: neon(SAFFRON, 2.3),
-    laneEdge: neon(CYAN, 1.25, 0.5),
+    laneEdge: flowing(neon(CYAN, 1.25, 0.5)),
     laneDash: neon(SAFFRON, 1.5, 0.9),
     lamp: neon('#ffe2b0', 3.2, 0.75),
     podGlass: neon('#9fe8ff', 1.7, 0.22),

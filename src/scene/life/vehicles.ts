@@ -96,10 +96,12 @@ function saloon(paint: string, roof: string) {
     ...wheels(0.76, [1.28, -1.28], 0.33),
   ]
 }
-const saloonLamps = () => [1, -1].flatMap((s) => [
-  block([0.36, 0.13, 0.12], [s * 0.6, 0.66, 2.02], '#fff2d0'),
-  block([0.3, 0.14, 0.08], [s * 0.64, 0.8, -2.06], '#ff2a1c'),
-])
+/** Electric: one bar of light across each end, and a thread of it along the sills. */
+const saloonLamps = () => [
+  block([1.46, 0.05, 0.1], [0, 0.76, 2], '#eaf6ff'),
+  block([1.5, 0.06, 0.08], [0, 0.84, -2.06], '#ff2a1c'),
+  ...[1, -1].flatMap((s) => [block([0.26, 0.12, 0.12], [s * 0.64, 0.66, 2.02], '#fff2d0'), block([0.02, 0.03, 1.7], [s * 0.89, 0.32, 0], '#35e8d6')]),
+]
 
 export const makeCar = (): VehicleShape => ({ body: join(saloon('#ffffff', '#ffffff')), lamps: join(saloonLamps()) })
 

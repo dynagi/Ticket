@@ -25,6 +25,10 @@ import Landmarks from './landmarks'
 import Palace from './Palace'
 import { SHOP_INTERIORS, SHOP_PROPS } from './shops'
 import InteriorLight from './InteriorLight'
+import Holograms from './future/Holograms'
+import LightLines from './future/LightLines'
+import MegaTowers from './future/MegaTowers'
+import SkyTraffic from './future/SkyTraffic'
 import Beacon from './world/Beacon'
 import CityGate from './world/CityGates'
 import Airship from './world/Airship'
@@ -107,6 +111,7 @@ const LAMP_LIGHTS: Record<DeviceTier, number> = { desktop: 4, tablet: 2, mobile:
 const DRONES: Record<DeviceTier, number> = { desktop: 9, tablet: 6, mobile: 4 }
 const CROWD: Record<DeviceTier, number> = { desktop: 440, tablet: 220, mobile: 130 }
 const TRAFFIC_SIZE: Record<DeviceTier, number> = { desktop: 170, tablet: 100, mobile: 70 }
+const SKY_TRAFFIC: Record<DeviceTier, number> = { desktop: 330, tablet: 200, mobile: 110 }
 
 export type SceneView = 'city' | 'lobby' | 'stage' | 'off'
 
@@ -133,6 +138,10 @@ function City({ tier, reducedMotion, active, level }: { tier: DeviceTier; reduce
           <Drones count={DRONES[tier]} />
           <Airship reducedMotion={reducedMotion} />
           {!reducedMotion && <Fireworks />}
+          <MegaTowers />
+          <LightLines />
+          <Holograms />
+          <SkyTraffic count={Math.round(SKY_TRAFFIC[tier] * people)} />
           <Skyline />
           {CATEGORIES.map((c) => {
             const Props = SHOP_PROPS[c.id]
