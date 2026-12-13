@@ -46,6 +46,7 @@
   --animate-hall: hall 7s ease-in-out infinite;
   --animate-drawer: drawer 0.35s cubic-bezier(0.2, 0.9, 0.2, 1) both;
   --animate-pop: pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  --animate-screen: screen 1s 0.45s cubic-bezier(0.2, 0.9, 0.2, 1) both;
   --animate-sheen: sheen 6s ease-in-out infinite;
 
   /* A teaser made from a film's pictures: three shots over 13.5s, as in cinema/clips.ts. */
@@ -130,6 +131,12 @@
   @keyframes pop {
     from {
       transform: scale(0.3) rotate(-25deg);
+    }
+  }
+  @keyframes screen {
+    from {
+      opacity: 0;
+      transform: scale(0.82);
     }
   }
   @keyframes sheen {

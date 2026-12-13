@@ -53,6 +53,14 @@ export interface Trailer {
   publisher?: string
 }
 
+/** A video as the big screen on the film's page shows it: wide, so it can need other parts and another crop than the upright poster. */
+export interface ScreenClip {
+  url: string
+  parts?: [from: number, to: number][]
+  frame?: [x: number, y: number, w: number, h: number]
+  focus?: [number, number]
+}
+
 export interface Movie {
   id: string
   title: string
@@ -66,6 +74,8 @@ export interface Movie {
   clipParts?: [from: number, to: number][]
   /** The area of the clip that holds the picture, when it has black bars or captions: left, top, width, height, 0 to 1. */
   clipFrame?: [x: number, y: number, w: number, h: number]
+  /** The same video for the big screen. */
+  screenClip?: ScreenClip
   backdropUrl: string
   durationMin: number
   genres: string[]

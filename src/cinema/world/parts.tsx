@@ -1,11 +1,12 @@
 // Building blocks shared by the cinema worlds. Everything here paints its own light, so the
 // scenes stay bright, on-palette and cheap to draw.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { auraStore } from '../../store/useAuraStore'
-import { PICTURE, runClips, usePoster, type PosterSource } from '../clips'
+import { attachVideo, PICTURE, runClips, savesData, usePoster, type Clip, type PosterSource, type VideoUniforms } from '../clips'
+import type { ScreenClip } from '../../data/cinema/types'
 import { acts, stage } from './stage'
 
 /** Screen colour as plain 0–1 numbers; the shaders convert to linear light at the end. */
@@ -182,8 +183,8 @@ export const makeBeam = (color: string, strength: number) =>
       }`,
   })
 
-/** A big cinema screen. Cross-fades when the picture changes, melts away at its edges, shimmers like a projection. */
-export function BigScreen({ url, size, bend = 0, melt = 0.06, fadeLeft = 0, level = 1, order = -5, flip = false, still, ...place }: { order?: number; /** Upside down, as a reflection. */ flip?: boolean; /** How bright, up to 1. */ level?: number; url: string | null; size: [number, number]; bend?: number; melt?: number; fadeLeft?: number; still: boolean; position?: [number, number, number]; rotation?: [number, number, number] }) {
+/** A big cinema screen. Cross-fades when the picture changes, melts away at its edges, shimmers like a projection. Can play a film's video, muted, in place of the picture. */
+export function BigScreen({ url, size, bend = 0, melt = 0.06, fadeLeft = 0, level = 1, order = -5, clip, plays, dim, reflect = 0, still, ...place }: { order?: number; /** A video to play on it, and whether it may right now. */ clip?: ScreenClip | null; plays?: () => boolean; /** Asked every frame: 1 is normal, 0 dark. */ dim?: () => number; /** Strength of its reflection in the floor at y = 0. */ reflect?: number; /** How bright, up to 1. */ level?: number; url: string | null; size: [number, number]; bend?: number; melt?: number; fadeLeft?: number; still: boolean; position?: [number, number, number]; rotation?: [number, number, number] }) {
   const { mat } = useOwn(() => ({
     mat: new THREE.ShaderMaterial({
       transparent: true,
@@ -193,16 +194,22 @@ export function BigScreen({ url, size, bend = 0, melt = 0.06, fadeLeft = 0, leve
         uA: { value: null as THREE.Texture | null }, uB: { value: null as THREE.Texture | null },
         uFitA: { value: new THREE.Vector2(1, 1) }, uFitB: { value: new THREE.Vector2(1, 1) },
         uMix: { value: 0 }, uShow: { value: 0 }, uTime: { value: 0 }, uMelt: { value: melt }, uLeft: { value: fadeLeft }, uLevel: { value: level },
+        uVideo: { value: null as THREE.Texture | null }, uHeld: { value: null as THREE.Texture | null }, uAlive: { value: 0 }, uReel: { value: 0 }, uHold: { value: 0 }, uCrop: { value: new THREE.Vector4(1, 1, 0, 0) },
       },
       vertexShader: worldVertex,
       fragmentShader: /* glsl */ `
         varying vec2 vUv; uniform sampler2D uA, uB; uniform vec2 uFitA, uFitB; uniform float uMix, uShow, uTime, uMelt, uLeft, uLevel;
+        uniform sampler2D uVideo, uHeld; uniform float uAlive, uHold; uniform vec4 uCrop;
         vec2 fit(vec2 f) { return (vUv - 0.5) * f * (0.95 + 0.025 * sin(uTime * 0.25)) + 0.5; }
         void main() {
           vec3 c = mix(texture2D(uA, fit(uFitA)).rgb, texture2D(uB, fit(uFitB)).rgb, smoothstep(0.0, 1.0, uMix));
+          if (uAlive > 0.0) {
+            vec3 now = mix(texture2D(uVideo, vUv * uCrop.xy + uCrop.zw).rgb, texture2D(uHeld, vUv).rgb, uHold);
+            c = mix(c, now, smoothstep(0.0, 1.0, uAlive));
+          }
           c *= 0.985 + 0.015 * sin(vUv.y * 520.0);
           float sweep = smoothstep(0.12, 0.0, abs(vUv.x + vUv.y * 0.35 - mod(uTime * 0.16, 2.4) + 0.4));
-          c += sweep * 0.09;
+          c += sweep * 0.09 * (1.0 - uAlive);
           vec2 e = smoothstep(vec2(0.0), vec2(uMelt, uMelt * 1.6), min(vUv, 1.0 - vUv));
           float a = e.x * e.y * uShow * smoothstep(0.0, 1.0, uLeft > 0.0 ? vUv.x / uLeft : 1.0);
           gl_FragColor = vec4(pow(c, vec3(2.2)) * uLevel, a);
@@ -259,8 +266,40 @@ export function BigScreen({ url, size, bend = 0, melt = 0.06, fadeLeft = 0, leve
     u.uMix.value = Math.min(1, u.uMix.value + dt * (still ? 99 : 1.6))
     u.uShow.value = Math.min(1, u.uShow.value + dt * (still ? 99 : 1.4))
     u.uTime.value = still ? 0 : clock.elapsedTime
+    u.uLevel.value = level * (dim?.() ?? 1)
+    if (glass) glass.uniforms.uLevel.value = u.uLevel.value * reflect
+    if (playing.current) playing.current.rank = (plays?.() ?? true) ? 0 : Infinity
   })
-  return <mesh geometry={geometry} material={mat} renderOrder={order} scale-y={flip ? -1 : 1} {...place} />
+
+  const playing = useRef<Clip | null>(null)
+  const [broken, setBroken] = useState<string | null>(null)
+  const film = clip && clip.url !== broken && !still && !savesData() ? clip.url : null
+  useEffect(() => {
+    if (!film || !clip) return
+    const v = attachVideo(film, size[0] / size[1], mat.uniforms as unknown as VideoUniforms, { ...clip, sharp: 1080, onFail: () => setBroken(film) })
+    playing.current = v.clip
+    return () => {
+      playing.current = null
+      v.stop()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [film, clip, mat])
+
+  // The reflection draws the very same pictures, only darker.
+  const glass = useMemo(() => {
+    if (!reflect) return null
+    const m = mat.clone()
+    m.uniforms = { ...mat.uniforms, uLevel: { value: 0 } }
+    return m
+  }, [mat, reflect])
+  useEffect(() => () => glass?.dispose(), [glass])
+  const [x, y, z] = place.position ?? [0, 0, 0]
+  return (
+    <>
+      <mesh geometry={geometry} material={mat} renderOrder={order} {...place} />
+      {glass && <mesh geometry={geometry} material={glass} renderOrder={order - 1} position={[x, -y, z]} rotation={place.rotation} scale-y={-1} />}
+    </>
+  )
 }
 
 const mirrorVertex = worldVertex

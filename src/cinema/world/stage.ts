@@ -25,12 +25,14 @@ interface Stage {
   leaving: boolean
   /** The current world has drawn its first frame. */
   ready: boolean
+  /** A trailer is playing on the big screen, so everything else makes room. */
+  watching: boolean
   /** Covered by page content, so there is nothing to draw. */
   covered: boolean
 }
 
 let state: Stage = {
-  cities: [], cityAt: 0, rows: [], row: 0, filmAt: 0, movie: null, theatres: [], theatre: null, lit: null, here: null, leaving: false, ready: false, covered: false,
+  cities: [], cityAt: 0, rows: [], row: 0, filmAt: 0, movie: null, theatres: [], theatre: null, lit: null, here: null, leaving: false, ready: false, watching: false, covered: false,
 }
 const listeners = new Set<() => void>()
 

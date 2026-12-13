@@ -27,6 +27,7 @@ export function withPreview(movie: Movie): Movie {
     clipFocus: listed?.focus,
     clipParts: listed?.parts,
     clipFrame: listed?.frame,
+    screenClip: video ? { url: video, parts: listed?.screen?.parts ?? listed?.parts, frame: listed?.frame, focus: [0.5, listed?.screen?.height ?? 0.36] } : undefined,
     posterUrl: poster ?? movie.posterUrl,
   }
 }

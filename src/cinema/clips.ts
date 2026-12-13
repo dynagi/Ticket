@@ -11,7 +11,7 @@ import { cropTo, playParts, type Frame, type Part } from './preview'
 
 const MAX_PLAYING = 3
 
-interface Clip {
+export interface Clip {
   /** A real video. Teasers cost next to nothing, so they are counted apart. */
   heavy: boolean
   play: () => Promise<void> | void
@@ -71,15 +71,14 @@ export function runClips(now: number, most = MAX_PLAYING) {
     })
   })
 }
-// Nothing draws in a hidden tab, so nothing would call runClips to stop them.
-if (typeof document !== 'undefined')
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden)
-      for (const c of clips) {
-        c.pause()
-        c.wanted = false
-      }
-  })
+/** Stops them all. For when the scene stops drawing, as nothing would call runClips then; its next call starts them again. */
+export function restClips() {
+  for (const c of clips) {
+    c.pause()
+    c.wanted = false
+  }
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => void (document.hidden && restClips()))
 
 /** GLSL: the poster's picture at a point, still or moving. */
 export const PICTURE = /* glsl */ `
@@ -191,6 +190,68 @@ export interface PosterSource {
   backdropUrl?: string
 }
 
+export interface VideoUniforms {
+  uVideo: { value: THREE.Texture | null }
+  uAlive: { value: number }
+  uReel: { value: number }
+  uHeld: { value: THREE.Texture | null }
+  uHold: { value: number }
+  uCrop: { value: THREE.Vector4 }
+}
+
+/** Plays a muted video into a shader that draws with PICTURE. It waits for its turn (see runClips) before fetching anything. */
+export function attachVideo(url: string, ratio: number, u: VideoUniforms, { parts, frame, focus, sharp = 480, onFail }: { parts?: Part[]; frame?: Frame; focus?: [number, number]; /** Width of the held picture, in pixels. */ sharp?: number; onFail: () => void }) {
+  const video = document.createElement('video')
+  video.muted = true
+  video.loop = true
+  video.playsInline = true
+  video.crossOrigin = 'anonymous'
+  // Nothing is fetched until it is this one's turn to play.
+  video.preload = 'none'
+  video.src = url
+  const clip: Clip = { heavy: true, play: () => video.play(), pause: () => video.pause(), uniforms: u, rank: Infinity, wanted: false, ready: false }
+  let texture: THREE.VideoTexture | null = null
+  let held: THREE.CanvasTexture | null = null
+  const show = (on: boolean) => {
+    clip.ready = on
+    if (!on || texture) return
+    texture = new THREE.VideoTexture(video)
+    u.uVideo.value = texture
+    const c = cropTo(video.videoWidth, video.videoHeight, ratio, frame, focus)
+    u.uCrop.value.set(c.w, c.h, c.x, 1 - c.y - c.h)
+  }
+  const freeze = () => {
+    if (!held) {
+      const canvas = document.createElement('canvas')
+      canvas.width = sharp
+      canvas.height = Math.round(sharp / ratio)
+      u.uHeld.value = held = new THREE.CanvasTexture(canvas)
+      held.generateMipmaps = false
+      held.minFilter = THREE.LinearFilter
+    }
+    const canvas = held.image as HTMLCanvasElement
+    const c = cropTo(video.videoWidth, video.videoHeight, ratio, frame, focus)
+    canvas.getContext('2d')?.drawImage(video, c.x * video.videoWidth, c.y * video.videoHeight, c.w * video.videoWidth, c.h * video.videoHeight, 0, 0, canvas.width, canvas.height)
+    held.needsUpdate = true
+  }
+  const letGo = playParts(video, parts, { show, freeze, hold: (amount) => void (u.uHold.value = amount), may: () => clip.wanted && !document.hidden })
+  video.addEventListener('error', onFail)
+  clips.add(clip)
+  const stop = () => {
+    clips.delete(clip)
+    letGo()
+    video.removeEventListener('error', onFail)
+    video.pause()
+    video.removeAttribute('src')
+    video.load()
+    texture?.dispose()
+    held?.dispose()
+    u.uVideo.value = u.uHeld.value = null
+    u.uAlive.value = u.uHold.value = 0
+  }
+  return { clip, stop }
+}
+
 /** Material for one poster: the still picture at once, then its clip or its teaser when that is ready. */
 export function usePoster({ posterUrl, clipUrl, clipFocus, clipParts, clipFrame, backdropUrl }: PosterSource, size: [number, number], withVideo: boolean) {
   const still = useLoader(THREE.TextureLoader, posterUrl, (l) => l.setCrossOrigin('anonymous'))
@@ -228,57 +289,11 @@ export function usePoster({ posterUrl, clipUrl, clipFocus, clipParts, clipFrame,
 
   useEffect(() => {
     if (!playable || !withVideo || savesData()) return
-    const video = document.createElement('video')
-    video.muted = true
-    video.loop = true
-    video.playsInline = true
-    video.crossOrigin = 'anonymous'
-    // Nothing is fetched until it is this poster's turn to play.
-    video.preload = 'none'
-    video.src = playable
-    const u = poster.material.uniforms
-    const clip: Clip = { heavy: true, play: () => video.play(), pause: () => video.pause(), uniforms: u as unknown as Clip['uniforms'], rank: Infinity, wanted: false, ready: false }
-    let texture: THREE.VideoTexture | null = null
-    let held: THREE.CanvasTexture | null = null
-    const show = (on: boolean) => {
-      clip.ready = on
-      if (!on || texture) return
-      texture = new THREE.VideoTexture(video)
-      u.uVideo.value = texture
-      const c = cropTo(video.videoWidth, video.videoHeight, w / h, clipFrame, clipFocus)
-      u.uCrop.value.set(c.w, c.h, c.x, 1 - c.y - c.h)
-    }
-    const freeze = () => {
-      if (!held) {
-        const canvas = document.createElement('canvas')
-        canvas.width = 480
-        canvas.height = Math.round((480 * h) / w)
-        u.uHeld.value = held = new THREE.CanvasTexture(canvas)
-        held.generateMipmaps = false
-        held.minFilter = THREE.LinearFilter
-      }
-      const canvas = held.image as HTMLCanvasElement
-      const c = cropTo(video.videoWidth, video.videoHeight, w / h, clipFrame, clipFocus)
-      canvas.getContext('2d')?.drawImage(video, c.x * video.videoWidth, c.y * video.videoHeight, c.w * video.videoWidth, c.h * video.videoHeight, 0, 0, canvas.width, canvas.height)
-      held.needsUpdate = true
-    }
-    const fail = () => setBroken(playable)
-    const stop = playParts(video, clipParts, { show, freeze, hold: (amount) => void (u.uHold.value = amount), may: () => clip.wanted && !document.hidden })
-    video.addEventListener('error', fail)
-    clips.add(clip)
+    const { clip, stop } = attachVideo(playable, w / h, poster.material.uniforms as unknown as VideoUniforms, { parts: clipParts, frame: clipFrame, focus: clipFocus, onFail: () => setBroken(playable) })
     poster.clip = clip
     return () => {
-      clips.delete(clip)
       poster.clip = null
       stop()
-      video.removeEventListener('error', fail)
-      video.pause()
-      video.removeAttribute('src')
-      video.load()
-      texture?.dispose()
-      held?.dispose()
-      u.uVideo.value = u.uHeld.value = null
-      u.uAlive.value = u.uHold.value = 0
     }
   }, [poster, playable, withVideo, clipFocus, clipParts, clipFrame, w, h])
 

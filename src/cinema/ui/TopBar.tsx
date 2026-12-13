@@ -5,6 +5,7 @@ import { auraStore, leaveForOverview, useAura } from '../../store/useAuraStore'
 import { hall, useHall } from '../lobby/hall'
 import { useBack } from '../nav'
 import { writeSaved } from '../saved'
+import { useStage } from '../world/stage'
 
 const STEPS = ['Cinema', 'City', 'Movie', 'Theatre', 'Seats', 'Pay']
 
@@ -29,6 +30,7 @@ export default function TopBar({ overlay = false }: { overlay?: boolean }) {
   // The 3D lobby keeps the film in the middle of attention: the rest waits in its menu.
   const quiet = has3D && !simple && pathname.replace(/\/$/, '') === '/cinema'
   const ready = useHall((s) => s.open)
+  const watching = useStage((s) => s.watching)
   const menu = useHall((s) => s.menu)
   const setSimple = (on: boolean) => {
     auraStore.set({ simple: on, curtain: false })
@@ -36,7 +38,7 @@ export default function TopBar({ overlay = false }: { overlay?: boolean }) {
   }
 
   return (
-    <header className={`${overlay ? 'absolute inset-x-0 top-0 *:*:pointer-events-auto' : 'pointer-events-auto sticky top-0 border-b border-lav-2 bg-paper/90 backdrop-blur-md'} z-30`}>
+    <header className={`${overlay ? 'absolute inset-x-0 top-0 *:*:pointer-events-auto' : 'pointer-events-auto sticky top-0 border-b border-lav-2 bg-paper/90 backdrop-blur-md'} z-30 transition-opacity duration-300 ${watching ? 'opacity-0' : ''}`}>
       <div className="mx-auto flex max-w-[84rem] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
         <button
           type="button"

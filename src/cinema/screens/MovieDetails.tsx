@@ -141,7 +141,7 @@ function StandingPoster({ movie, onTrailers }: { movie: Movie; onTrailers: () =>
       }}
       onPointerLeave={() => tilt(16, 0)}
     >
-      <div ref={card} className="transition-transform duration-300 ease-out transform-3d" style={{ transform: 'rotateY(16deg)' }}>
+      <div ref={card} className="transition-transform duration-300 ease-out" style={{ transform: 'rotateY(16deg)' }}>
         <div className="relative">
           <img src={movie.posterUrl} alt={`Poster for ${movie.title}`} className="aspect-[2/3] w-full rounded-[26px] bg-lav-2 object-cover shadow-[30px_40px_60px_-30px_rgba(40,20,110,0.7)]" />
           {movie.trailers.length > 0 && (
@@ -264,6 +264,8 @@ function StageHero({ movie, onBook, onTrailers, hero }: { movie: Movie; onBook: 
   const calm = useReducedMotion()
   const ready = useStage((s) => s.ready)
   const leaving = useStage((s) => s.leaving)
+  const watching = useStage((s) => s.watching)
+  const away = leaving || watching
   const interested = useSavedSet('interested')
   const [late, setLate] = useState(false)
   const start = ready || late
@@ -324,9 +326,9 @@ function StageHero({ movie, onBook, onTrailers, hero }: { movie: Movie; onBook: 
       {/* Shade behind the words. */}
       <div
         aria-hidden="true"
-        className={`absolute inset-0 -z-10 bg-[linear-gradient(to_top,#0d0628_2%,rgba(13,6,40,0.85)_32%,transparent_62%)] transition-opacity duration-700 lg:bg-[linear-gradient(to_top,#0d0628,transparent_22%),radial-gradient(75%_95%_at_0%_100%,rgba(13,6,40,0.96)_25%,rgba(13,6,40,0.72)_52%,transparent_78%)] ${!on || leaving ? 'opacity-0' : 'opacity-100 delay-500'}`}
+        className={`absolute inset-0 -z-10 bg-[linear-gradient(to_top,#0d0628_2%,rgba(13,6,40,0.85)_32%,transparent_62%)] transition-opacity duration-700 lg:bg-[linear-gradient(to_top,#0d0628,transparent_22%),radial-gradient(75%_95%_at_0%_100%,rgba(13,6,40,0.96)_25%,rgba(13,6,40,0.72)_52%,transparent_78%)] ${!on || away ? 'opacity-0' : 'opacity-100 delay-500'}`}
       />
-      <div className={`mx-auto w-full max-w-[84rem] px-4 pb-10 pt-[46dvh] transition-opacity duration-300 sm:px-8 lg:pb-14 lg:pt-10 ${leaving ? 'opacity-0' : ''}`}>
+      <div className={`mx-auto w-full max-w-[84rem] px-4 pb-10 pt-[46dvh] transition-opacity duration-300 sm:px-8 lg:pb-14 lg:pt-10 ${away ? 'opacity-0' : ''}`}>
         <div ref={text} className="lg:max-w-[54%]">
           <h1 className={`text-balance font-sora font-extrabold leading-[1.04] tracking-tight ${movie.title.length > 26 ? 'text-4xl sm:text-6xl' : 'text-5xl sm:text-7xl'}`}>
             <Words mask>{movie.title}</Words>
@@ -373,7 +375,7 @@ function StageHero({ movie, onBook, onTrailers, hero }: { movie: Movie; onBook: 
               <div data-in className="max-sm:w-full">
                 <button type="button" onClick={onTrailers} className={`${btn.light} min-h-13 max-sm:w-full`}>
                   <Play className="h-5 w-5 fill-current text-accent" aria-hidden="true" />
-                  {movie.trailers.length > 1 ? `Trailers (${movie.trailers.length})` : 'Watch trailer'}
+                  Watch {movie.trailers[0].kind ?? 'trailer'}
                 </button>
               </div>
             )}
@@ -451,6 +453,13 @@ function Details({ city, movie }: { city: City; movie: Movie }) {
   const threeD = use3D()
   const [trailers, setTrailers] = useState(false)
   const { data: theatres } = useTheatres(city.id)
+  // On the stage, the trailer plays on the big screen: back to the top, and everything else makes room.
+  const watch = (on: boolean) => {
+    if (on && threeD) window.scrollTo({ top: 0, behavior: 'smooth' })
+    stage.set({ watching: on && threeD })
+    setTrailers(on)
+  }
+  useEffect(() => () => stage.set({ watching: false }), [threeD])
   const playing = theatres?.filter((t) => t.formats.some((f) => movie.formats.includes(f))).length
   // With the stage in view, its curtains get time to close first.
   const book = () => travel(`/cinema/${city.id}/movie/${movie.id}/theatres`, stage.get().covered ? 330 : 780)
@@ -480,12 +489,12 @@ function Details({ city, movie }: { city: City; movie: Movie }) {
   return (
     <main>
       {threeD ? (
-        <StageHero movie={movie} onBook={book} onTrailers={() => setTrailers(true)} hero={hero} />
+        <StageHero movie={movie} onBook={book} onTrailers={() => watch(true)} hero={hero} />
       ) : (
         <div ref={hero} className="relative isolate overflow-hidden bg-lav">
           <img src={movie.backdropUrl} alt="" className="absolute inset-0 -z-10 h-full w-full scale-125 object-cover opacity-[0.13] blur-3xl saturate-150" />
           <div className="mx-auto flex max-w-[84rem] flex-col gap-8 px-4 pb-6 pt-8 sm:px-8 lg:flex-row lg:items-center lg:gap-16 lg:pb-4 lg:pl-14 lg:pt-12">
-            <StandingPoster movie={movie} onTrailers={() => setTrailers(true)} />
+            <StandingPoster movie={movie} onTrailers={() => watch(true)} />
             <div className="min-w-0 pb-6 lg:pb-14">
               <Facts movie={movie} onBook={book} />
             </div>
@@ -516,7 +525,7 @@ function Details({ city, movie }: { city: City; movie: Movie }) {
         </Page>
       </div>
       <BookBar movie={movie} shown={bar} onBook={book} />
-      {trailers && <TrailerDialog movies={[movie]} onClose={() => setTrailers(false)} />}
+      {trailers && <TrailerDialog movies={[movie]} stage={threeD} onClose={() => watch(false)} />}
     </main>
   )
 }

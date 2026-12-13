@@ -10,7 +10,7 @@ interface Item {
 }
 
 /** YouTube's own player. Tells us when a trailer can't be played here (blocked in this country, removed, not embeddable). */
-function YouTube({ id, title, onBlocked }: { id: string; title: string; onBlocked: () => void }) {
+function YouTube({ id, title, starts, onBlocked }: { id: string; title: string; starts: boolean; onBlocked: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const blocked = useRef(onBlocked)
   blocked.current = onBlocked
@@ -30,7 +30,7 @@ function YouTube({ id, title, onBlocked }: { id: string; title: string; onBlocke
     <iframe
       ref={frame}
       title={title}
-      src={`https://www.youtube-nocookie.com/embed/${id}?rel=0&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`}
+      src={`https://www.youtube-nocookie.com/embed/${id}?rel=0${starts ? '&autoplay=1' : ''}&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`}
       // The player only reports errors to a page that has said it is listening.
       onLoad={() => {
         const player = frame.current?.contentWindow
@@ -45,7 +45,7 @@ function YouTube({ id, title, onBlocked }: { id: string; title: string; onBlocke
 }
 
 /** Plays trailers: our own clips directly, real films through YouTube (only once the visitor presses play). */
-export default function TrailerDialog({ movies, onClose }: { movies: Movie[]; onClose: () => void }) {
+export default function TrailerDialog({ movies, stage = false, onClose }: { movies: Movie[]; /** On the big screen of the film's page. Pressing "Watch trailer" there was the play button, so it starts by itself. */ stage?: boolean; onClose: () => void }) {
   const list: Item[] = movies.flatMap((movie) => movie.trailers.map((_, index) => ({ movie, index })))
   const [at, setAt] = useState(0)
   const item = list[at]
@@ -61,7 +61,7 @@ export default function TrailerDialog({ movies, onClose }: { movies: Movie[]; on
   }
 
   return (
-    <Dialog title={single ? `${movies[0].title} trailers` : 'Trailers'} wide onClose={onClose}>
+    <Dialog title={single ? `${movies[0].title} trailers` : 'Trailers'} wide stage={stage} onClose={onClose}>
       {!trailer ? (
         <div className="flex items-center gap-5">
           {single && <img src={movies[0].posterUrl} alt="" className="w-28 shrink-0 rounded-2xl sm:w-36" />}
@@ -69,23 +69,23 @@ export default function TrailerDialog({ movies, onClose }: { movies: Movie[]; on
         </div>
       ) : (
         <>
-          <div className="aspect-video max-h-[52dvh] w-full overflow-hidden rounded-[20px] bg-night">
+          <div className={`aspect-video w-full overflow-hidden bg-night ${stage ? 'motion-safe:animate-screen rounded-lg shadow-[0_0_120px_10px_rgba(150,110,255,0.45)]' : 'max-h-[52dvh] rounded-[20px]'}`}>
             {blocked.includes(at) ? (
               <div className="relative grid h-full place-items-center p-6 text-center">
                 <img src={item.movie.backdropUrl} alt="" className="absolute inset-0 h-full w-full object-cover opacity-30" />
                 <p role="status" className="relative max-w-md text-lg font-semibold text-white">This trailer can’t be played here. It may be blocked in your country or have been removed.</p>
               </div>
             ) : trailer.youtubeId ? (
-              <YouTube key={trailer.id} id={trailer.youtubeId} title={`${item.movie.title}: ${trailer.title}`} onBlocked={skip} />
+              <YouTube key={trailer.id} id={trailer.youtubeId} starts={stage} title={`${item.movie.title}: ${trailer.title}`} onBlocked={skip} />
             ) : (
               <video key={trailer.id} src={trailer.clipUrl ?? undefined} poster={item.movie.posterUrl} controls autoPlay muted loop playsInline className="h-full w-full object-contain" aria-label={`${item.movie.title}: ${trailer.title}`} />
             )}
           </div>
-          <p className="mt-4 font-sora text-lg font-bold">
+          <p className={stage ? 'sr-only' : 'mt-4 font-sora text-lg font-bold'}>
             {item.movie.title}: {trailer.title}
           </p>
           {trailer.publisher && (
-            <p className="mt-1 text-muted">
+            <p className={stage ? 'sr-only' : 'mt-1 text-muted'}>
               Official {trailer.kind} from {trailer.publisher}
             </p>
           )}
