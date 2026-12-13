@@ -21,7 +21,7 @@ export default function City3D() {
 
   useEffect(() => {
     if (!data) return
-    const popular = data.filter((c) => c.popular)
+    const popular = data.filter((c) => c.popular || c.id === saved)
     stage.set({ cities: popular, cityAt: Math.max(0, popular.findIndex((c) => c.id === saved)) })
     // The saved city only decides where the ring starts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -78,6 +78,7 @@ export default function City3D() {
             <div aria-live="polite">
               <h2 className="font-sora text-2xl font-extrabold sm:text-3xl">{city.name}</h2>
               <p className="text-[15px] text-muted">
+                {city.id === saved && 'Your last city. '}
                 {plural(city.cinemas, 'cinema')}, {count(city.showsToday)} shows today
               </p>
             </div>

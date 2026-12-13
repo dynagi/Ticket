@@ -68,4 +68,6 @@ export const wish: {
   film: string | null
   /** It was chosen, not just looked at: once there is a city, go straight to its page. */
   open: boolean
+  /** Straight on to its theatres, as the visitor asked to book. */
+  book?: boolean
 } = { film: null, open: false }

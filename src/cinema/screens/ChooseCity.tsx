@@ -127,7 +127,7 @@ export function AllCities({ cities, onPick, onClose }: { cities: CitySummary[]; 
   )
 }
 
-/** The film picked in the lobby before any city was known, if that is how the visitor got here. */
+/** The film picked in the lobby, if that is how the visitor got here. */
 export function useWished() {
   const { data } = useMovies()
   const [id] = useState(() => (wish.open ? wish.film : null))
@@ -144,7 +144,7 @@ export function useCityChoice(leave: (to: string) => void) {
     // Coming from a poster in the lobby, the film is already decided.
     const film = wish.open ? wish.film : null
     wish.open = false
-    leave(film ? `/cinema/${c.id}/movie/${film}` : `/cinema/${c.id}/movies`)
+    leave(film ? `/cinema/${c.id}/movie/${film}${wish.book ? '/theatres' : ''}` : `/cinema/${c.id}/movies`)
   }
 
   const locate = () => {

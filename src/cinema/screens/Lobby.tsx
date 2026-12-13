@@ -11,7 +11,7 @@ import LobbyPlain from '../lobby/LobbyPlain'
 import { cinemaSound } from '../lobby/sound'
 import { useLobby, type LobbyState } from '../lobby/useLobby'
 import { use3D, useTravel } from '../nav'
-import { readSaved, useSaved } from '../saved'
+import { useSaved } from '../saved'
 import { btn } from '../ui/kit'
 import TrailerDialog from '../ui/TrailerDialog'
 import { listen, useStage, wish } from '../world/stage'
@@ -197,7 +197,7 @@ function Over3D({ lobby, onOpen, onTrailers }: { lobby: LobbyState; onOpen: (m: 
   }, [auto, calm, welcome, many, key])
 
   const book = () => {
-    wish.open = false
+    if (movie) Object.assign(wish, { film: movie.id, open: true, book: true })
     travel('/cinema/city')
   }
 
@@ -299,12 +299,11 @@ export default function Lobby() {
     return () => window.clearTimeout(t)
   }, [threeD])
 
-  // On to the film's own page. Without a city yet, that is asked first.
+  // The city is asked every time, starting on the one chosen last; then comes the film's own page.
   const open = (m: Movie) => {
     wish.film = m.id
-    const city = readSaved<string | null>('city', null)
-    wish.open = !city
-    travel(city ? `/cinema/${city}/movie/${m.id}` : '/cinema/city', 1000)
+    Object.assign(wish, { open: true, book: false })
+    travel('/cinema/city', 1000)
   }
   const films = lobby.shown.some((m) => m.trailers.length) ? lobby.shown : lobby.films
   return (
