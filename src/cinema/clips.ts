@@ -55,7 +55,7 @@ export function runClips(now: number, most = MAX_PLAYING) {
   let videos = 0
   let teasers = 0
   order.forEach((c) => {
-    const free = c.heavy ? videos < most && !refused : teasers <= most
+    const free = c.heavy ? videos < most && !refused : teasers < most
     const play = free && c.rank < Infinity && !document.hidden
     if (play && c.heavy) videos++
     else if (play) teasers++
@@ -88,6 +88,8 @@ export const PICTURE = /* glsl */ `
   uniform float uAlive;
   uniform vec4 uCrop;
   uniform float uReel;
+  uniform sampler2D uHeld;
+  uniform float uHold;
 
   // One layer of dust: a bright speck in some cells of a grid that drifts upwards.
   float dust(vec2 at, float cells, float speed) {
@@ -130,7 +132,10 @@ export const PICTURE = /* glsl */ `
     if (uAlive <= 0.0) return c;
     // Life spreads from the middle of the poster to its edges.
     float a = smoothstep(0.0, 0.35, uAlive * 1.35 - length((at - 0.5) * vec2(1.0, 1.4)) * 1.15);
-    return mix(c, uReel > 0.0 ? teaser(at) : texture2D(uVideo, at * uCrop.xy + uCrop.zw).rgb, a);
+    if (uReel > 0.0) return mix(c, teaser(at), a);
+    vec3 now = texture2D(uVideo, at * uCrop.xy + uCrop.zw).rgb;
+    if (uHold > 0.0) now = mix(now, texture2D(uHeld, at).rgb, uHold);
+    return mix(c, now, a);
   }`
 
 const vertexShader = /* glsl */ `
@@ -200,6 +205,8 @@ export function usePoster({ posterUrl, clipUrl, clipFocus, clipParts, clipFrame,
         uVideo: { value: null as THREE.Texture | null },
         uAlive: { value: 0 },
         uReel: { value: 0 },
+        uHeld: { value: null as THREE.Texture | null },
+        uHold: { value: 0 },
         uCrop: { value: new THREE.Vector4(1, 1, 0, 0) },
         uTime: { value: 0 },
         uGlow: { value: 0 },
@@ -232,16 +239,31 @@ export function usePoster({ posterUrl, clipUrl, clipFocus, clipParts, clipFrame,
     const u = poster.material.uniforms
     const clip: Clip = { heavy: true, play: () => video.play(), pause: () => video.pause(), uniforms: u as unknown as Clip['uniforms'], rank: Infinity, wanted: false, ready: false }
     let texture: THREE.VideoTexture | null = null
-    const start = () => {
-      if (texture) return
+    let held: THREE.CanvasTexture | null = null
+    const show = (on: boolean) => {
+      clip.ready = on
+      if (!on || texture) return
       texture = new THREE.VideoTexture(video)
       u.uVideo.value = texture
       const c = cropTo(video.videoWidth, video.videoHeight, w / h, clipFrame, clipFocus)
       u.uCrop.value.set(c.w, c.h, c.x, 1 - c.y - c.h)
-      clip.ready = true
+    }
+    const freeze = () => {
+      if (!held) {
+        const canvas = document.createElement('canvas')
+        canvas.width = 480
+        canvas.height = Math.round((480 * h) / w)
+        u.uHeld.value = held = new THREE.CanvasTexture(canvas)
+        held.generateMipmaps = false
+        held.minFilter = THREE.LinearFilter
+      }
+      const canvas = held.image as HTMLCanvasElement
+      const c = cropTo(video.videoWidth, video.videoHeight, w / h, clipFrame, clipFocus)
+      canvas.getContext('2d')?.drawImage(video, c.x * video.videoWidth, c.y * video.videoHeight, c.w * video.videoWidth, c.h * video.videoHeight, 0, 0, canvas.width, canvas.height)
+      held.needsUpdate = true
     }
     const fail = () => setBroken(playable)
-    const stop = playParts(video, clipParts, start)
+    const stop = playParts(video, clipParts, { show, freeze, hold: (amount) => void (u.uHold.value = amount), may: () => clip.wanted && !document.hidden })
     video.addEventListener('error', fail)
     clips.add(clip)
     poster.clip = clip
@@ -254,8 +276,9 @@ export function usePoster({ posterUrl, clipUrl, clipFocus, clipParts, clipFrame,
       video.removeAttribute('src')
       video.load()
       texture?.dispose()
-      u.uVideo.value = null
-      u.uAlive.value = 0
+      held?.dispose()
+      u.uVideo.value = u.uHeld.value = null
+      u.uAlive.value = u.uHold.value = 0
     }
   }, [poster, playable, withVideo, clipFocus, clipParts, clipFrame, w, h])
 

@@ -6,6 +6,7 @@
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
+import { syncTrailers } from './trailers.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const IMAGES = path.join(ROOT, 'public/cinema/tmdb')
@@ -94,7 +95,7 @@ function demoFormats(film, genres) {
 const JOBS = { Director: 'Director', Screenplay: 'Writer', Writer: 'Writer', 'Original Music Composer': 'Music', 'Director of Photography': 'Cinematography', Editor: 'Editor', Producer: 'Producer' }
 
 async function film(id) {
-  const d = await api(`/movie/${id}`, { append_to_response: 'credits,release_dates,reviews,videos,keywords', include_video_language: 'en,hi,ta,te,ml,kn,mr,null' })
+  const d = await api(`/movie/${id}`, { append_to_response: 'credits,release_dates,reviews,keywords' })
   if (!d.poster_path || !d.overview || d.adult) return null
   const genres = d.genres.map((g) => g.name)
   const inIndia = d.release_dates.results.find((r) => r.iso_3166_1 === 'IN')?.release_dates ?? []
@@ -107,10 +108,6 @@ async function film(id) {
   const person = async (p) => ({ name: p.name, role: p.role, photoUrl: await image('w185', p.file) })
   const posterUrl = await image('w500', d.poster_path)
   if (!posterUrl) return null
-  const trailers = d.videos.results
-    .filter((v) => v.site === 'YouTube' && ['Trailer', 'Teaser'].includes(v.type))
-    .sort((a, b) => (a.type === b.type ? Number(b.official) - Number(a.official) : a.type === 'Trailer' ? -1 : 1))
-    .slice(0, 4)
   const releaseDate = (inIndia.map((r) => r.release_date).sort()[0] ?? d.release_date).slice(0, 10)
   return {
     id: `${slug(d.title) || 'film'}-${d.id}`,
@@ -143,7 +140,8 @@ async function film(id) {
     })),
     starShares: null,
     hashtags: d.keywords.keywords.slice(0, 5).map((k) => `#${k.name.replace(/(^|[^a-z0-9])([a-z0-9])/gi, (_, __, c) => c.toUpperCase()).replace(/[^A-Za-z0-9]/g, '')}`).filter((h) => h.length > 2 && h.length < 24),
-    trailers: trailers.map((v) => ({ id: v.id, title: v.name, youtubeId: v.key, clipUrl: null })),
+    // Filled in from trailers.json, which holds only checked ones.
+    trailers: [],
     source: 'tmdb',
   }
 }
@@ -196,4 +194,6 @@ await writeFile(path.join(OUT, 'tmdb.json'), JSON.stringify(films, null, 1))
 await writeFile(path.join(ROOT, 'public/cinema/tmdb/about.txt'), `Images from TMDB (https://www.themoviedb.org), fetched ${new Date().toISOString().slice(0, 10)}. Not for redistribution.\n`)
 // Clear out pictures of films that have left cinemas.
 for (const f of await readdir(IMAGES)) if (!kept.has(f) && f !== 'about.txt') await rm(path.join(IMAGES, f))
+console.log('\nTrailers:')
+await syncTrailers(films)
 console.log(`Saved ${films.length} films. Restart or refresh the site to see them.`)

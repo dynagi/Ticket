@@ -63,11 +63,19 @@ export default function TrailerDialog({ movies, onClose }: { movies: Movie[]; on
   return (
     <Dialog title={single ? `${movies[0].title} trailers` : 'Trailers'} wide onClose={onClose}>
       {!trailer ? (
-        <p className="text-muted">There are no trailers to show yet.</p>
+        <div className="flex items-center gap-5">
+          {single && <img src={movies[0].posterUrl} alt="" className="w-28 shrink-0 rounded-2xl sm:w-36" />}
+          <p className="text-muted">No official trailer has been released yet. It will appear here once the studio publishes one.</p>
+        </div>
       ) : (
         <>
           <div className="aspect-video max-h-[52dvh] w-full overflow-hidden rounded-[20px] bg-navy">
-            {trailer.youtubeId ? (
+            {blocked.includes(at) ? (
+              <div className="relative grid h-full place-items-center p-6 text-center">
+                <img src={item.movie.backdropUrl} alt="" className="absolute inset-0 h-full w-full object-cover opacity-30" />
+                <p role="status" className="relative max-w-md text-lg font-semibold text-white">This trailer can’t be played here. It may be blocked in your country or have been removed.</p>
+              </div>
+            ) : trailer.youtubeId ? (
               <YouTube key={trailer.id} id={trailer.youtubeId} title={`${item.movie.title}: ${trailer.title}`} onBlocked={skip} />
             ) : (
               <video key={trailer.id} src={trailer.clipUrl ?? undefined} poster={item.movie.posterUrl} controls autoPlay muted loop playsInline className="h-full w-full object-contain" aria-label={`${item.movie.title}: ${trailer.title}`} />
@@ -76,7 +84,11 @@ export default function TrailerDialog({ movies, onClose }: { movies: Movie[]; on
           <p className="mt-4 font-sora text-lg font-bold">
             {item.movie.title}: {trailer.title}
           </p>
-          {blocked.includes(at) && <p className="mt-1 text-muted">This trailer can’t be played here.</p>}
+          {trailer.publisher && (
+            <p className="mt-1 text-muted">
+              Official {trailer.kind} from {trailer.publisher}
+            </p>
+          )}
           {trailer.youtubeId && (
             <a
               href={`https://www.youtube.com/watch?v=${trailer.youtubeId}`}

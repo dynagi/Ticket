@@ -48,6 +48,9 @@ export interface Trailer {
   title: string
   youtubeId: string | null
   clipUrl: string | null
+  kind?: 'trailer' | 'teaser'
+  /** Who released it, checked against YouTube. */
+  publisher?: string
 }
 
 export interface Movie {

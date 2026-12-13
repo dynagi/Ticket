@@ -7,19 +7,37 @@ const layer = 'absolute inset-0 overflow-hidden transition-opacity duration-500'
 /** The film's preview video, cut to its best few seconds and cropped to the poster. */
 function Clip({ movie, onFail }: { movie: Movie; onFail: () => void }) {
   const ref = useRef<HTMLVideoElement>(null)
+  const held = useRef<HTMLCanvasElement>(null)
   const [style, setStyle] = useState<CSSProperties | null>(null)
+  const [on, setOn] = useState(false)
   const { clipParts, clipFrame, clipFocus } = movie
   useEffect(() => {
     const video = ref.current!
-    return playParts(video, clipParts, () => {
-      const box = video.parentElement!
-      const c = cropTo(video.videoWidth, video.videoHeight, box.offsetWidth / box.offsetHeight, clipFrame, clipFocus)
+    const canvas = held.current!
+    const crop = () => cropTo(video.videoWidth, video.videoHeight, canvas.offsetWidth / canvas.offsetHeight, clipFrame, clipFocus)
+    const fit = () => {
+      const c = crop()
       setStyle({ width: `${100 / c.w}%`, height: `${100 / c.h}%`, left: `${(-c.x / c.w) * 100}%`, top: `${(-c.y / c.h) * 100}%` })
+    }
+    return playParts(video, clipParts, {
+      show: (now) => {
+        if (now) fit()
+        setOn(now)
+      },
+      freeze: () => {
+        const c = crop()
+        canvas.width = canvas.offsetWidth
+        canvas.height = canvas.offsetHeight
+        canvas.getContext('2d')?.drawImage(video, c.x * video.videoWidth, c.y * video.videoHeight, c.w * video.videoWidth, c.h * video.videoHeight, 0, 0, canvas.width, canvas.height)
+      },
+      hold: (amount) => void (canvas.style.opacity = String(amount)),
+      may: () => !document.hidden,
     })
   }, [clipParts, clipFrame, clipFocus])
   return (
-    <span className={`${layer} ${style ? 'opacity-100' : 'opacity-0'}`}>
+    <span className={`${layer} bg-black ${on ? 'opacity-100' : 'opacity-0'}`}>
       <video ref={ref} src={movie.clipUrl!} muted loop autoPlay playsInline onError={onFail} style={style ?? undefined} className="absolute h-full w-full max-w-none object-fill" />
+      <canvas ref={held} className="absolute inset-0 h-full w-full opacity-0" />
     </span>
   )
 }

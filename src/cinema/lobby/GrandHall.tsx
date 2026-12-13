@@ -32,6 +32,9 @@ export const light = {
   /** 0 in the dark, 1 with the lights up. */
   uLamp: { value: 0 },
 }
+/** The film on show colours the hall a little, and the lights dip while one poster makes way for the next. */
+export const mood = { dim: 0, tint: null as THREE.Vector3 | null }
+
 const GOALS = Object.fromEntries(Object.entries(LOOKS).map(([k, v]) => [k, { base: tone(v.base), glow: tone(v.glow), accent: tone(v.accent), stars: v.stars }])) as Record<Look, { base: THREE.Vector3; glow: THREE.Vector3; accent: THREE.Vector3; stars: number }>
 
 const worldVertex = /* glsl */ `
@@ -303,10 +306,10 @@ function NameInLights({ look, still }: { look: Look; still: boolean }) {
   })
   return (
     <>
-      <mesh position={[0, 8.75, -17]} material={mat} renderOrder={-2}>
+      <mesh position={[0, 10.5, -17]} material={mat} renderOrder={-2}>
         <planeGeometry args={[11, 2.15]} />
       </mesh>
-      <mesh position={[0, -8.75, -17]} scale-y={-1} material={under} renderOrder={-9}>
+      <mesh position={[0, -10.5, -17]} scale-y={-1} material={under} renderOrder={-9}>
         <planeGeometry args={[11, 2.15]} />
       </mesh>
     </>
@@ -359,11 +362,9 @@ function Beams({ few, still }: { few: boolean; still: boolean }) {
   )
 }
 
-/** The end of the hall: a great curved screen between two turning reels, and two more screens on the side walls. */
-function Screens({ films, still, few }: { films: Movie[]; still: boolean; few: boolean }) {
-  const front = useHall((s) => s.films.find((f) => f.id === s.over) ?? s.films[s.at])
-  const at = Math.max(0, films.findIndex((f) => f.id === front?.id))
-  const other = (by: number) => films[(at + by) % films.length]?.backdropUrl ?? null
+/** The end of the hall: a great curved screen between two turning reels, and two more screens on the side walls. All show the film on stage. */
+function Screens({ still, few }: { still: boolean; few: boolean }) {
+  const front = useHall((s) => s.films[s.at])
   const reels = useRef<THREE.Group>(null)
   const own = useOwn(() => ({
     reel: makeReel(),
@@ -410,7 +411,7 @@ function Screens({ films, still, few }: { films: Movie[]; still: boolean; few: b
       {!few &&
         [-1, 1].map((s) => (
           <group key={s} position={[s * 10.4, 4.1, -14.5]} rotation-y={-s * 1.05}>
-            <BigScreen url={other(s < 0 ? 1 : 2)} size={[7.6, 4]} bend={0.5} melt={0.02} still={still} />
+            <BigScreen url={front?.backdropUrl ?? null} size={[7.6, 4]} bend={0.5} melt={0.02} level={0.45} still={still} />
             {[-2.1, 2.1].map((y) => (
               <mesh key={y} position={[0, y, 0.2]} material={own.edge}>
                 <boxGeometry args={[7.2, 0.05, 0.05]} />
@@ -431,17 +432,20 @@ export default function GrandHall({ still, desktop }: { still: boolean; desktop:
     floor: new THREE.ShaderMaterial({ vertexShader: worldVertex, fragmentShader: floorFragment, depthWrite: false, uniforms: { ...light, uFront: { value: new THREE.Vector3(0, 0, -5.1) } } }),
     vault: new THREE.ShaderMaterial({ vertexShader: worldVertex, fragmentShader: vaultFragment, side: THREE.BackSide, uniforms: light }),
   }))
+  const lamp = useRef(0)
+  const warm = useMemo(() => new THREE.Vector3(), [])
   // The lights come up as you walk in.
   useEffect(() => {
-    light.uLamp.value = hall.introDone || still ? 1 : 0
+    lamp.current = hall.introDone || still ? 1 : 0
   }, [still])
   useFrame(({ clock }, dt) => {
     light.uTime.value = still ? 0 : clock.elapsedTime
-    light.uLamp.value = Math.min(1, light.uLamp.value + dt * 0.55)
+    lamp.current = Math.min(1, lamp.current + dt * 0.55)
+    light.uLamp.value = lamp.current * (1 - 0.42 * mood.dim)
     const goal = GOALS[look]
     const k = still ? 1 : Math.min(1, dt * 2.2)
     light.uBase.value.lerp(goal.base, k)
-    light.uGlow.value.lerp(goal.glow, k)
+    light.uGlow.value.lerp(mood.tint ? warm.copy(goal.glow).lerp(mood.tint, 0.3) : goal.glow, k)
     light.uAccent.value.lerp(goal.accent, k)
     light.uStars.value += (goal.stars - light.uStars.value) * k
     if (scene.background instanceof THREE.Color) scene.background.setRGB(...(light.uBase.value.toArray().map((v) => (v * 0.5) ** 2.2) as [number, number, number]))
@@ -460,7 +464,7 @@ export default function GrandHall({ still, desktop }: { still: boolean; desktop:
       {films.length > 0 && (
         <>
           <FilmStrips films={films} />
-          <Screens films={films} still={still} few={!desktop} />
+          <Screens still={still} few={!desktop} />
         </>
       )}
     </>

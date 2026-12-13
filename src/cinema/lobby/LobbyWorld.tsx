@@ -84,7 +84,7 @@ function LobbyCamera({ reducedMotion, tier }: { reducedMotion: boolean; tier: De
     }
     const wheel = (e: WheelEvent) => {
       const by = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
-      if (Math.abs(by) < 8 || e.timeStamp - turned < 320 || e.ctrlKey) return
+      if (Math.abs(by) < 8 || e.timeStamp - turned < 800 || e.ctrlKey) return
       turned = e.timeStamp
       acts.turn(Math.sign(by))
     }
@@ -163,7 +163,7 @@ function LobbyCamera({ reducedMotion, tier }: { reducedMotion: boolean; tier: De
     // The picture sits a little high, leaving room for the panel below.
     const down = (tall ? 0.09 : 0.05) * (1 - r.picked)
     camera.setViewOffset(size.width, size.height, 0, size.height * down, size.width, size.height)
-    runClips(clock.elapsedTime, tier === 'desktop' ? 3 : 1)
+    runClips(clock.elapsedTime, 1)
   }, -10)
   return null
 }
@@ -178,7 +178,7 @@ export default function LobbyWorld({ tier, reducedMotion }: { tier: DeviceTier; 
       <LobbyCamera reducedMotion={reducedMotion} tier={tier} />
       <GrandHall still={reducedMotion} desktop={desktop} />
       <Motes count={desktop ? 190 : 60} spread={[20, 9, 34]} color="#ffe9b8" size={0.8} still={reducedMotion} />
-      <Posters tier={tier} still={reducedMotion} />
+      <Posters still={reducedMotion} />
       {any && <Ready />}
     </>
   )

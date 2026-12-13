@@ -1,23 +1,30 @@
-import { ArrowRight, ChevronLeft, ChevronRight, Play, Star } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { LOBBY } from '../../config/lobby'
 import type { Movie } from '../../data/cinema/types'
 import { useReducedMotion } from '../../hooks/useDeviceTier'
 import { auraStore, useAura } from '../../store/useAuraStore'
-import Finder from '../lobby/Finder'
 import { hall, useHall } from '../lobby/hall'
+import LobbyMenu from '../lobby/LobbyMenu'
 import LobbyPlain from '../lobby/LobbyPlain'
 import { cinemaSound } from '../lobby/sound'
 import { useLobby, type LobbyState } from '../lobby/useLobby'
 import { use3D, useTravel } from '../nav'
-import { readSaved } from '../saved'
-import ControlsHint from '../ui/ControlsHint'
-import { btn, longDate, runtime } from '../ui/kit'
+import { readSaved, useSaved } from '../saved'
+import { btn } from '../ui/kit'
 import TrailerDialog from '../ui/TrailerDialog'
 import { listen, useStage, wish } from '../world/stage'
 
-const onDark = 'border border-white/20 bg-[#120a33]/80 text-white backdrop-blur-xl'
+/** Says what a button does, and its key, while it is pointed at or focused. */
+const Tip = ({ children }: { children: string }) => (
+  <span aria-hidden="true" className="pointer-events-none absolute bottom-[calc(100%+10px)] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#120a33] px-3 py-1.5 text-sm font-medium text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 max-lg:hidden">
+    {children}
+  </span>
+)
 const round =
-  'pointer-events-auto grid h-12 w-12 shrink-0 place-items-center rounded-full border border-white/30 bg-white/10 text-white transition hover:border-sun hover:bg-sun hover:text-navy'
+  'group pointer-events-auto relative grid h-12 w-12 shrink-0 place-items-center rounded-full border border-white/30 bg-white/10 text-white transition hover:border-sun hover:bg-sun hover:text-navy'
+const two = (n: number) => String(n).padStart(2, '0')
 
 /** "Welcome to Raj Mahal Talkies", then what is inside, while the visitor glides in. Any key or click moves on. */
 function Welcome({ onDone }: { onDone: () => void }) {
@@ -61,15 +68,21 @@ function Welcome({ onDone }: { onDone: () => void }) {
 }
 
 /** What floats over the 3D hall. */
-function Over3D({ lobby, onOpen, onTrailers }: { lobby: LobbyState; onOpen: (m: Movie) => void; onTrailers: () => void }) {
+function Over3D({ lobby, onOpen, onTrailers }: { lobby: LobbyState; onOpen: (m: Movie) => void; onTrailers: (m: Movie) => void }) {
   const calm = useReducedMotion()
   const travel = useTravel()
+  const navigate = useNavigate()
+  const leave = () => void navigate('/')
   const [welcome, setWelcome] = useState(() => !hall.introDone && !calm)
   const audioOn = useAura((s) => s.audioOn)
   const leaving = useStage((s) => s.leaving)
   const at = useHall((s) => s.at)
-  const over = useHall((s) => s.over)
+  const menu = useHall((s) => s.menu)
+  const [auto, setAuto] = useSaved('auto', LOBBY.autoChange)
+  // Read out only what the visitor asked for, not every film that comes by itself.
+  const [asked, setAsked] = useState(true)
   const { shown, key, look, searching, section } = lobby
+  const closeMenu = () => hall.set({ menu: false })
 
   useEffect(() => {
     if (welcome) return
@@ -94,7 +107,7 @@ function Over3D({ lobby, onOpen, onTrailers }: { lobby: LobbyState; onOpen: (m: 
   }, [key])
   useEffect(() => {
     hall.set({ picked: null, over: null })
-    return () => hall.set({ picked: null, over: null, open: false })
+    return () => hall.set({ picked: null, over: null, open: false, menu: false })
   }, [])
 
   useEffect(() => {
@@ -102,12 +115,12 @@ function Over3D({ lobby, onOpen, onTrailers }: { lobby: LobbyState; onOpen: (m: 
     return () => cinemaSound.room(false)
   }, [audioOn])
 
-  const front = shown[Math.min(at, shown.length - 1)] as Movie | undefined
-  const movie = shown.find((m) => m.id === over) ?? front
+  const movie = shown[Math.min(at, shown.length - 1)] as Movie | undefined
 
   const turn = (by: number) => {
     const n = shown.length
     if (!n || hall.get().picked) return
+    setAsked(true)
     hall.set({ at: (((hall.get().at + by) % n) + n) % n })
     cinemaSound.tick()
   }
@@ -124,8 +137,8 @@ function Over3D({ lobby, onOpen, onTrailers }: { lobby: LobbyState; onOpen: (m: 
     cinemaSound.choose()
     onOpen(m)
   }
-  const latest = useRef({ turn, change, open, front, shown, welcome })
-  latest.current = { turn, change, open, front, shown, welcome }
+  const latest = useRef({ turn, change, open, movie, shown, welcome })
+  latest.current = { turn, change, open, movie, shown, welcome }
   useEffect(
     () =>
       listen({
@@ -147,13 +160,46 @@ function Over3D({ lobby, onOpen, onTrailers }: { lobby: LobbyState; onOpen: (m: 
       else if (e.key === 'ArrowLeft') l.turn(-1)
       else if (e.key === 'ArrowDown') l.change(1)
       else if (e.key === 'ArrowUp') l.change(-1)
-      else if (e.key === 'Enter' && l.front && !el.closest?.('button, a')) l.open(l.front)
+      else if (e.key === 'Enter' && l.movie && !el.closest?.('button, a')) l.open(l.movie)
+      else if (e.key.toLowerCase() === 'm') hall.set({ menu: true })
       else return
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  // The next film comes by itself, unless the visitor is busy with this one.
+  const many = shown.length > 1
+  useEffect(() => {
+    if (!auto || calm || welcome || !many) return
+    let stayed = 0
+    let quiet = LOBBY.secondsAfterTouch
+    const touched = () => void (quiet = 0)
+    const signs = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
+    signs.forEach((s) => window.addEventListener(s, touched, { passive: true }))
+    const off = hall.watch((now, was) => void (now.at !== was.at && (stayed = 0)))
+    const t = window.setInterval(() => {
+      const s = hall.get()
+      const busy = document.hidden || s.over || s.picked || s.menu || document.querySelector('dialog[open]') || document.activeElement?.closest('[data-film-bar]')
+      if (busy) return
+      stayed++
+      quiet++
+      if (stayed < LOBBY.secondsPerFilm || quiet < LOBBY.secondsAfterTouch) return
+      setAsked(false)
+      hall.set({ at: (s.at + 1) % s.films.length })
+    }, 1000)
+    return () => {
+      window.clearInterval(t)
+      signs.forEach((s) => window.removeEventListener(s, touched))
+      off()
+    }
+  }, [auto, calm, welcome, many, key])
+
+  const book = () => {
+    wish.open = false
+    travel('/cinema/city')
+  }
 
   return (
     <main className="pointer-events-none absolute inset-0 flex flex-col justify-between px-3 pb-3 pt-18 sm:px-8 sm:pb-5 sm:pt-21">
@@ -162,95 +208,75 @@ function Over3D({ lobby, onOpen, onTrailers }: { lobby: LobbyState; onOpen: (m: 
         <Welcome onDone={() => setWelcome(false)} />
       ) : (
         <>
-          <div className="pointer-events-auto mx-auto animate-rise lg:hidden short:hidden">
-            <Finder lobby={lobby} dark />
-          </div>
-
-          <div className={`mx-auto mt-auto flex w-full max-w-7xl animate-rise flex-col items-center gap-2.5 transition-opacity duration-300 ${leaving ? 'opacity-0' : ''}`}>
-            <div className="pointer-events-none flex w-full items-center justify-center gap-2 lg:justify-between short:justify-between">
-              <div role="group" aria-label="Section" className={`${onDark} pointer-events-auto flex max-w-full overflow-x-auto rounded-full p-1 [scrollbar-width:none]`}>
-                {lobby.sections.map((s) => {
-                  const on = !searching && s.id === look
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => {
-                        lobby.clear()
-                        lobby.setLook(s.id)
-                      }}
-                      className={`min-h-11 shrink-0 rounded-full px-2 text-sm font-semibold tracking-tight transition sm:px-5 sm:text-[15px] sm:tracking-normal short:px-3 ${on ? 'bg-sun text-navy' : 'hover:text-sun'}`}
-                    >
-                      {s.label}
-                    </button>
-                  )
-                })}
-              </div>
-              <div className="pointer-events-auto max-lg:hidden short:block short:[&_label:has(select)]:hidden">
-                <Finder lobby={lobby} dark />
-              </div>
-            </div>
-
-            <section aria-label="Film in front" className={`${onDark} pointer-events-auto flex w-full items-center gap-2 rounded-[28px] p-3 sm:gap-5 sm:px-5 short:py-1.5`}>
-              {movie ? (
-                <>
-                  <button type="button" onClick={() => turn(-1)} aria-label="Previous film" className={`${round} max-sm:self-start`}>
+          <section
+            aria-label="Film in front"
+            data-film-bar
+            className={`pointer-events-auto mx-auto mt-auto flex w-full max-w-5xl animate-rise items-center gap-3 rounded-[28px] border border-white/15 bg-[#120a33]/72 p-3 text-white backdrop-blur-xl transition-opacity duration-300 max-sm:items-start sm:gap-5 sm:px-5 short:items-center short:py-1.5 ${leaving ? 'opacity-0' : ''}`}
+          >
+            {movie ? (
+              <>
+                {many && (
+                  <button type="button" onClick={() => turn(-1)} aria-label="Previous film" className={round}>
                     <ChevronLeft className="h-6 w-6" aria-hidden="true" />
+                    <Tip>Previous film (←)</Tip>
                   </button>
-                  <div className="flex min-w-0 flex-1 flex-col items-center gap-2.5 lg:flex-row lg:gap-6 short:flex-row">
-                    <div className="w-full min-w-0 flex-1 max-lg:text-center">
-                      <h2 className="truncate font-sora text-xl font-extrabold leading-tight sm:text-2xl">{movie.title}</h2>
-                      <p className="mt-1 flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-sm text-white/85 max-lg:justify-center sm:text-[15px]">
-                        {movie.status === 'upcoming' && <span className="rounded-full bg-sun px-2.5 py-0.5 text-sm font-bold text-navy">In cinemas {longDate(movie.releaseDate)}</span>}
-                        {movie.votes > 0 && (
-                          <span className="flex items-center gap-1 font-semibold text-white">
-                            <Star className="h-4 w-4 fill-sun text-sun" aria-hidden="true" />
-                            {movie.rating.toFixed(1)}/10
-                          </span>
-                        )}
-                        {movie.durationMin > 0 && <span className="max-sm:hidden">{runtime(movie.durationMin)}</span>}
-                        <span className="max-sm:hidden">{movie.genres.slice(0, 2).join(', ')}</span>
-                      </p>
-                      <p className="mt-1 line-clamp-1 text-[15px] text-white/85 max-sm:hidden short:hidden">{movie.summary}</p>
-                    </div>
-                    <div className="flex shrink-0 justify-center gap-2 max-sm:-mx-14">
-                      <button type="button" onClick={() => open(movie)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-sun px-4 font-bold text-navy transition hover:bg-white max-sm:text-[15px] sm:px-5">
-                        See this film
-                        <ArrowRight className="h-[18px] w-[18px]" strokeWidth={3} aria-hidden="true" />
-                      </button>
-                      <button type="button" onClick={() => {
-                          wish.open = false
-                          travel('/cinema/city')
-                        }} className={`${btn.primary} px-4! max-sm:text-[15px] sm:px-5!`}>
-                        Book Ticket Now
-                      </button>
-                      <button type="button" onClick={onTrailers} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/30 px-4 font-semibold transition hover:border-sun hover:text-sun max-sm:hidden short:hidden">
-                        <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-                        Watch trailers
-                      </button>
-                    </div>
+                )}
+                <div className="flex min-w-0 flex-1 flex-col items-center gap-3 lg:flex-row lg:gap-6 short:flex-row">
+                  <div key={movie.id} className="w-full min-w-0 flex-1 animate-rise max-lg:text-center short:text-left">
+                    <h2 className="line-clamp-2 font-sora text-xl font-extrabold leading-tight sm:truncate sm:text-2xl short:truncate">{movie.title}</h2>
+                    <p className="mt-1 line-clamp-2 text-[15px] leading-snug text-white/85 short:hidden">{movie.summary || movie.tagline}</p>
                   </div>
-                  <button type="button" onClick={() => turn(1)} aria-label="Next film" className={`${round} max-sm:self-start`}>
-                    <ChevronRight className="h-6 w-6" aria-hidden="true" />
-                  </button>
-                </>
-              ) : (
-                <div className="w-full py-2 text-center">
-                  <h2 className="font-sora text-xl font-bold">{searching ? 'No film matches that' : 'Bringing in the films…'}</h2>
-                  {searching && (
-                    <button type="button" onClick={lobby.clear} className={`${btn.primary} mt-3`}>
-                      Clear search and filters
+                  <div className="flex shrink-0 items-center justify-center gap-4 whitespace-nowrap sm:gap-5">
+                    <p className="font-sora text-[15px] font-semibold tabular-nums text-white/85">
+                      <span className="sr-only">Film </span>
+                      <span className="text-lg text-white">{two(at + 1)}</span>
+                      <span aria-hidden="true"> / </span>
+                      <span className="sr-only"> of </span>
+                      {two(shown.length)}
+                    </p>
+                    <button type="button" onClick={() => open(movie)} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-sun px-5 font-bold text-navy transition hover:bg-white sm:px-6">
+                      Explore movie
+                      <ArrowRight className="h-[18px] w-[18px]" strokeWidth={3} aria-hidden="true" />
                     </button>
-                  )}
+                  </div>
                 </div>
-              )}
-            </section>
-            <ControlsHint />
-          </div>
-          {/* Only what the visitor chose, not every poster the mouse passes over. */}
-          <p role="status" className="sr-only">
-            {front ? `${searching ? 'Search results' : section.label}, film ${at + 1} of ${shown.length}: ${front.title}` : ''}
+                {many && (
+                  <button type="button" onClick={() => turn(1)} aria-label="Next film" className={round}>
+                    <ChevronRight className="h-6 w-6" aria-hidden="true" />
+                    <Tip>Next film (→)</Tip>
+                  </button>
+                )}
+              </>
+            ) : (
+              <div className="w-full py-2 text-center">
+                <h2 className="font-sora text-xl font-bold">{searching ? 'No film matches that' : 'Bringing in the films…'}</h2>
+                {searching && (
+                  <button type="button" onClick={lobby.clear} className={`${btn.primary} mt-3`}>
+                    Clear search and filters
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+          {menu && (
+            <LobbyMenu
+              lobby={lobby}
+              movie={movie}
+              onClose={closeMenu}
+              onShow={(i) => {
+                setAsked(true)
+                hall.set({ at: i })
+              }}
+              onOpen={open}
+              onBook={book}
+              onTrailer={() => movie && onTrailers(movie)}
+              auto={auto}
+              onAuto={setAuto}
+              onLeave={leave}
+            />
+          )}
+                    <p role="status" className="sr-only">
+            {movie && asked ? `${searching ? 'Search results' : section.label}, film ${at + 1} of ${shown.length}: ${movie.title}` : ''}
           </p>
         </>
       )}
@@ -263,7 +289,7 @@ export default function Lobby() {
   const threeD = use3D()
   const travel = useTravel()
   const lobby = useLobby()
-  const [trailers, setTrailers] = useState(false)
+  const [trailers, setTrailers] = useState<Movie[] | null>(null)
 
   useEffect(() => void (wish.open = false), [])
 
@@ -280,12 +306,11 @@ export default function Lobby() {
     wish.open = !city
     travel(city ? `/cinema/${city}/movie/${m.id}` : '/cinema/city', 1000)
   }
-  const onTrailers = () => setTrailers(true)
   const films = lobby.shown.some((m) => m.trailers.length) ? lobby.shown : lobby.films
   return (
     <>
-      {threeD ? <Over3D lobby={lobby} onOpen={open} onTrailers={onTrailers} /> : <LobbyPlain lobby={lobby} onOpen={open} onTrailers={onTrailers} />}
-      {trailers && films.length > 0 && <TrailerDialog movies={films} onClose={() => setTrailers(false)} />}
+      {threeD ? <Over3D lobby={lobby} onOpen={open} onTrailers={(m) => setTrailers([m])} /> : <LobbyPlain lobby={lobby} onOpen={open} onTrailers={() => setTrailers(films)} />}
+      {trailers && <TrailerDialog movies={trailers} onClose={() => setTrailers(null)} />}
     </>
   )
 }

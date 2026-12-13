@@ -1,216 +1,91 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useLoader, useThree } from '@react-three/fiber'
 import gsap from 'gsap'
 import * as THREE from 'three'
 import type { Movie } from '../../data/cinema/types'
-import type { DeviceTier } from '../../hooks/useDeviceTier'
-import { makeText, PosterCard, useOwn, type Pose } from '../world/parts'
+import { PosterCard } from '../world/parts'
 import { acts } from '../world/stage'
-import { light } from './GrandHall'
-import { hall, useHall, type Look } from './hall'
+import { light, mood } from './GrandHall'
+import { hall, useHall } from './hall'
+
+// One film at a time. The poster in the hall leaves, the lights dip, and the next one makes its
+// entrance, never the same way twice in a row.
 
 const SIZE: [number, number] = [2.4, 3.6]
-/** Where the poster in front hangs. */
-export const FRONT = { x: 0, y: 2.3, z: -5.1 }
-
-// ------------------------------------------------------------------ Where posters belong
-
-/** Stations to the right of the front poster, one for each step away from it: x, y, z, turn, roll. The left side mirrors them. */
-const STATIONS: Record<Look, [number, number, number, number, number][]> = {
-  // A wide arc round the visitor.
-  featured: [[0, FRONT.y, FRONT.z, 0, 0], [3.6, 2.75, -6.2, -0.4, 0], [7, 2.3, -8, -0.66, 0.03], [5.6, 6.1, -15, -0.3, -0.03]],
-  // A staircase climbing away to one side.
-  trending: [[0, FRONT.y, FRONT.z, 0, 0], [3.5, 2.2, -6, -0.35, -0.06], [6.7, 3.4, -8.2, -0.55, 0.06], [5.8, 5.2, -12.5, -0.35, -0.06], [8.6, 5.6, -15, -0.5, 0.05], [1.5, 4.6, -24, -0.1, 0]],
-  // Two rows on an invisible curved wall.
-  now: [[0, FRONT.y, FRONT.z, 0, 0], [3.5, 2.2, -6.2, -0.36, 0], [5.9, 5.2, -12, -0.36, 0], [7, 2.2, -8.2, -0.62, 0], [8.4, 5.3, -13.4, -0.6, 0], [9.6, 2.6, -16, -0.7, 0]],
-  // A long spiral out into the dark.
-  soon: [[0, FRONT.y, FRONT.z, 0, 0], [3.6, 2.1, -6.6, -0.45, 0.05], [7, 3.4, -10, -0.66, -0.08], [5.4, 6.2, -15, -0.35, 0.08], [2.6, 4.7, -19, -0.1, -0.05], [0.4, 4.4, -24, 0, 0]],
-}
-
+/** Where the poster hangs, and how large. */
+const PLACE = { x: 0, y: 2.42, z: -5.1, scale: 1.16 }
 const mix = THREE.MathUtils.lerp
-function station(look: Look, o: number, narrow: boolean, out: Pose) {
-  const list = STATIONS[look]
-  const far = Math.min(Math.abs(o), list.length - 1)
-  const i = Math.min(Math.floor(far), list.length - 2)
-  const k = far - i
-  const [a, b] = [list[i], list[i + 1]]
-  // Below zero offset is the left side; crossing the middle is smooth because the middle is at x = 0.
-  const s = o < 0 ? -1 : 1
-  out.x = s * mix(a[0], b[0], k) * (narrow ? 0.72 : 1)
-  out.y = mix(a[1], b[1], k)
-  out.z = mix(a[2], b[2], k)
-  out.turn = s * mix(a[3], b[3], k)
-  out.roll = s * mix(a[4], b[4], k)
-  // The staircase goes up on one side and down on the other.
-  if (look === 'trending') out.y = Math.max(1.95, out.y + o * 0.22 * Math.min(1, far))
-}
 
-// ------------------------------------------------------------------ How they come and go
-
-type Edge = 'left' | 'right' | 'below' | 'above' | 'deep' | 'behind'
-const EDGES: Edge[] = ['left', 'right', 'below', 'above', 'deep', 'behind']
-/** A point out of sight in that direction, and a point the path bends towards on the way. */
-function wayIn(edge: Edge, r: () => number): { start: THREE.Vector3; bend: THREE.Vector3; turn: number; roll: number } {
-  const x = (r() - 0.5) * 7
-  const v = (a: number, b: number, c: number) => new THREE.Vector3(a, b, c)
-  if (edge === 'left') return { start: v(-12, 1.5 + r() * 4, -4 - r() * 3), bend: v(-5, 5.5, -3), turn: 1.5, roll: 0.5 }
-  if (edge === 'right') return { start: v(12, 1.5 + r() * 4, -4 - r() * 3), bend: v(5, 0.9 + r() * 4, -2.5), turn: -1.5, roll: -0.5 }
-  if (edge === 'below') return { start: v(x, -4.2, -6 - r() * 2), bend: v(x * 1.2, 4.6, -5), turn: (r() - 0.5) * 1.6, roll: 0.25 }
-  if (edge === 'above') return { start: v(x, 13, -7 - r() * 3), bend: v(x * 1.4, 5, -3.5), turn: (r() - 0.5) * 2, roll: -0.4 }
-  if (edge === 'deep') return { start: v(x * 0.5, 4, -40), bend: v(x * 1.6, 7, -16), turn: 2.4, roll: 0.2 }
-  return { start: v(x * 0.35 + 1.4, 5.4, 5.5), bend: v(x * 0.5, 4.6, -1.6), turn: 0.3, roll: 0.6 }
-}
-
-/** A seeded dice roll for each poster, so no two move alike. */
-function dice(text: string) {
-  let h = 2166136261
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
-  return () => {
-    h = Math.imul(h ^ (h >>> 15), 2246822507)
-    h = Math.imul(h ^ (h >>> 13), 3266489909)
-    return ((h ^= h >>> 16) >>> 0) / 4294967296
-  }
-}
-
-/** What every poster in the hall needs to know about the others, worked out once a frame. */
-const shared = { lead: 0, crowd: 0, picked: 0, pointer: new THREE.Vector2(), moved: 0 }
-
-// ------------------------------------------------------------------ The words on a poster
-
-/** Title and a line about the film, over the foot of the poster while it is pointed at. */
-function Words({ movie }: { movie: Movie }) {
-  const { mat } = useOwn(() => ({ mat: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false }) }))
-  const map = useMemo(
-    () =>
-      makeText(960, 600, (c, w, h) => {
-        const g = c.createLinearGradient(0, 0, 0, h)
-        g.addColorStop(0, 'rgba(10,6,30,0)')
-        g.addColorStop(0.42, 'rgba(10,6,30,0.86)')
-        g.addColorStop(1, 'rgba(10,6,30,0.97)')
-        c.fillStyle = g
-        c.beginPath()
-        c.roundRect(0, 0, w, h, [0, 0, 34, 34])
-        c.fill()
-        c.textAlign = 'left'
-        const lines = (text: string, font: string, most: number) => {
-          c.font = font
-          const out: string[] = []
-          let line = ''
-          for (const word of text.split(/\s+/)) {
-            if (line && c.measureText(`${line} ${word}`).width > w - 96) {
-              out.push(line)
-              line = word
-              if (out.length === most) break
-            } else line = line ? `${line} ${word}` : word
-          }
-          if (out.length < most && line) out.push(line)
-          else if (out.length === most) out[most - 1] = `${out[most - 1].replace(/[\s,.;:]+$/, '')}…`
-          return out
-        }
-        const title = lines(movie.title, '800 62px Sora, system-ui, sans-serif', 2)
-        const about = lines(movie.summary || movie.tagline, '500 34px Inter, system-ui, sans-serif', 3)
-        let y = h - 30 - about.length * 44 - 64 - title.length * 68
-        c.fillStyle = '#fff'
-        c.font = '800 62px Sora, system-ui, sans-serif'
-        for (const t of title) c.fillText(t, 48, (y += 68) - 34)
-        c.fillStyle = '#ffc83d'
-        c.font = '600 34px Sora, system-ui, sans-serif'
-        c.fillText([movie.votes ? `${movie.rating.toFixed(1)}/10` : '', ...movie.genres.slice(0, 2)].filter(Boolean).join('   '), 48, (y += 64) - 34, w - 96)
-        c.fillStyle = '#ddd6ff'
-        c.font = '500 34px Inter, system-ui, sans-serif'
-        for (const t of about) c.fillText(t, 48, (y += 44) - 20)
-      }),
-    [movie],
-  )
-  useEffect(() => {
-    mat.map = map
-    mat.needsUpdate = true
-    return () => map.dispose()
-  }, [map, mat])
-  useFrame((_, dt) => void (mat.opacity = Math.min(1, mat.opacity + dt * 5)))
-  const tall = (SIZE[0] * 600) / 960
-  return (
-    <mesh position={[0, -SIZE[1] / 2 + tall / 2, 0.015]} material={mat} renderOrder={2} raycast={() => undefined}>
-      <planeGeometry args={[SIZE[0], tall]} />
-    </mesh>
-  )
-}
-
-// ------------------------------------------------------------------ One poster
-
-interface Trip {
-  /** 0 out of sight, 1 at its station. */
-  u: number
-  start: THREE.Vector3
-  bend: THREE.Vector3
+/** How far a poster is from its place: metres, turns, and size compared with its full size. */
+interface Away {
+  x: number
+  y: number
+  z: number
   turn: number
+  tilt: number
   roll: number
+  size: number
+  seen: number
 }
+/** Whether the preview may play: not during an entrance, nor on the way out, when the poster shows itself. */
+interface Play {
+  on: boolean
+}
+const HOME: Away = { x: 0, y: 0, z: 0, turn: 0, tilt: 0, roll: 0, size: 1, seen: 1 }
 
-function Floater({ movie, index, total, look, leaving, tours, touch, video, still }: {
-  movie: Movie
-  index: number
-  total: number
-  look: Look
-  leaving: boolean
-  /** Lets the hall send this poster out by one edge and back in by another. */
-  tours: Map<string, () => void>
-  touch: boolean
-  video: boolean
-  still: boolean
-}) {
-  const [hot, setHot] = useState(false)
+interface Entrance {
+  from: Away
+  /** Seconds, and how the sideways, upward and turning moves ease. Different eases bend the path. */
+  time: number
+  side: string
+  rise: string
+  spin: string
+  /** Where the poster before it goes, so that one seems to make way for the other. */
+  before: Partial<Away>
+}
+const ENTRANCES: Entrance[] = [
+  // Sweeps in from the right, banking like a kite.
+  { from: { x: 11, y: 0.9, z: -2.5, turn: -1.25, tilt: 0, roll: -0.3, size: 0.62, seen: 0 }, time: 2.3, side: 'power3.out', rise: 'sine.inOut', spin: 'power2.out', before: { x: -10, y: 0.6, z: -2, turn: 1.1, roll: 0.2 } },
+  // Comes forward out of the far end of the hall.
+  { from: { x: 0.6, y: 2.4, z: -31, turn: 0.35, tilt: 0.12, roll: 0, size: 0.75, seen: 0 }, time: 2.7, side: 'power2.out', rise: 'power1.inOut', spin: 'sine.out', before: { y: 1.2, z: 5.5, tilt: -0.15, size: 1.1 } },
+  // Rises through the floor, leaning back, then straightens.
+  { from: { x: 1.2, y: -5.2, z: 0.6, turn: 0.3, tilt: -0.75, roll: 0.1, size: 0.72, seen: 1 }, time: 2.5, side: 'sine.out', rise: 'power3.out', spin: 'back.out(1.15)', before: { y: 7.5, z: -2, tilt: 0.5 } },
+  // From the left, low and close, swinging round to face you.
+  { from: { x: -10.5, y: -0.6, z: 1.2, turn: 1.4, tilt: 0, roll: 0.18, size: 0.66, seen: 0 }, time: 2.4, side: 'power3.out', rise: 'back.out(1.6)', spin: 'power3.out', before: { x: 10, y: 0.8, z: -3, turn: -1.1, roll: -0.2 } },
+  // Edge-on at first, turning open like a door in the middle of the hall.
+  { from: { x: -2.6, y: 0.7, z: -12, turn: -1.56, tilt: 0.2, roll: -0.42, size: 0.7, seen: 0 }, time: 2.8, side: 'power2.inOut', rise: 'sine.inOut', spin: 'power2.inOut', before: { x: 0.8, y: 0.5, z: -20, turn: 1.3, roll: 0.25 } },
+  // Lowered from the vault, settling with a little give.
+  { from: { x: -1.4, y: 8.6, z: -3, turn: -0.5, tilt: 0.55, roll: 0.16, size: 0.7, seen: 0 }, time: 2.5, side: 'sine.out', rise: 'back.out(0.9)', spin: 'power2.out', before: { x: 1, y: -5.4, z: 0.5, tilt: -0.5 } },
+]
+let turnOf = 0
+
+/** Draws one poster: its place, plus however far it still is from there, plus a slow life of its own. */
+function Solo({ movie, entrance, away, play, video, still }: { movie: Movie; entrance: Entrance; away: Away; play: Play; video: boolean; still: boolean }) {
   const camera = useThree((s) => s.camera)
-  const narrow = useThree((s) => s.size.width < s.size.height)
-  const seed = useMemo(() => {
-    const r = dice(`${movie.id}${look}`)
-    return { r, a: r() * 6.28, b: r() * 6.28, c: r() * 6.28, pa: 0.35 + r() * 0.35, pb: 0.28 + r() * 0.3, pc: 0.16 + r() * 0.16, reach: 0.7 + r() * 0.7 }
-  }, [movie.id, look])
-  const trip = useRef<Trip | null>(null)
-  trip.current ??= { u: still ? 1 : 0, ...wayIn(EDGES[index % EDGES.length], seed.r) }
-  const own = useMemo(() => ({ at: new THREE.Vector3(), seen: new THREE.Vector3(), push: new THREE.Vector2(), near: 0, picked: 0, dim: 0, t: 0 }), [])
+  const tall = useThree((s) => s.size.width < s.size.height)
+  const own = useMemo(() => ({ at: new THREE.Vector3(), picked: 0, t: 0 }), [])
 
-  const offset = () => {
-    const raw = index - shared.lead
-    // Long rows join up at the ends; short ones just stop.
-    const half = total / 2 - 0.5
-    return total > 4 ? ((((raw + half) % total) + total) % total) - half : raw
-  }
-
+  // Mounted only once its picture is loaded, so the entrance never starts with nothing to see.
   useEffect(() => {
-    const t = trip.current!
+    gsap.killTweensOf(away)
     if (still) {
-      t.u = leaving ? 0 : 1
+      Object.assign(away, HOME)
       return
     }
-    gsap.killTweensOf(t)
-    if (leaving) {
-      // Everyone leaves by a different way, the far ones first.
-      Object.assign(t, wayIn(EDGES[(index + 3) % EDGES.length], seed.r))
-      gsap.to(t, { u: 0, duration: 0.75 + seed.r() * 0.35, delay: seed.r() * 0.15, ease: 'power2.in' })
-    } else {
-      gsap.to(t, { u: 1, duration: 1.7 + seed.r() * 0.9, delay: 0.1 + index * 0.17, ease: ['power3.out', 'expo.out', 'back.out(1.1)', 'power2.out'][index % 4] })
-    }
-    return () => void gsap.killTweensOf(t)
-  }, [leaving, still, index, seed])
-
-  useEffect(() => {
-    if (still || leaving) return
-    tours.set(movie.id, () => {
-      const t = trip.current!
-      // Only those off to the sides, and nobody the visitor is looking at.
-      if (t.u < 1 || Math.abs(offset()) < 0.9 || hall.get().over === movie.id) return
-      const pick = () => EDGES[Math.floor(seed.r() * EDGES.length)]
-      Object.assign(t, wayIn(pick(), seed.r))
-      gsap
-        .timeline()
-        .to(t, { u: 0, duration: 1.5, ease: 'power2.in' })
-        .call(() => void Object.assign(t, wayIn(pick(), seed.r)))
-        .to(t, { u: 1, duration: 2.3, ease: 'power3.out' }, '+=0.2')
-    })
-    return () => void tours.delete(movie.id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tours, movie.id, still, leaving, seed])
+    const { from, time, side, rise, spin } = entrance
+    Object.assign(away, from)
+    const tl = gsap
+      .timeline()
+      .to(away, { seen: 1, duration: 0.5, ease: 'none' }, 0)
+      .to(away, { x: 0, z: 0, duration: time, ease: side }, 0)
+      .to(away, { y: 0, duration: time, ease: rise }, 0)
+      .to(away, { turn: 0, tilt: 0, roll: 0, duration: time * 1.08, ease: spin }, 0)
+      .to(away, { size: 1, duration: time * 1.05, ease: 'power2.out' }, 0)
+      .to(mood, { dim: 0, duration: 1.6, ease: 'sine.inOut' }, 0.5)
+      // The poster has a moment to itself before its preview begins.
+      .call(() => void (play.on = true), [], time + 0.7)
+    return () => void tl.kill()
+  }, [away, entrance, play, still])
 
   return (
     <PosterCard
@@ -218,170 +93,127 @@ function Floater({ movie, index, total, look, leaving, tours, touch, video, stil
       size={SIZE}
       video={video}
       still={still}
-      rank={() => (leaving || trip.current!.u < 0.6 || Math.abs(offset()) > 1.6 ? Infinity : Math.abs(offset()))}
-      onHover={(on) => {
-        if (leaving) return
-        setHot(on)
-        if (on) hall.set({ over: movie.id })
-        else if (hall.get().over === movie.id) hall.set({ over: null })
-      }}
+      rank={() => (play.on ? 0 : Infinity)}
+      onHover={(on) => hall.set({ over: on ? movie.id : null })}
       onPick={() => {
-        if (leaving || hall.get().picked) return
-        // A finger has no hover: the first tap brings the poster forward, the next one goes in.
-        if (touch && Math.abs(offset()) > 0.5) hall.set({ at: index, over: null })
-        else acts.pick(movie.id)
+        if (!hall.get().picked && away.seen > 0.5) acts.pick(movie.id)
       }}
       pose={(t, hover, out) => {
         const dt = THREE.MathUtils.clamp(t - own.t, 0, 0.05)
         own.t = t
-        const o = offset()
-        const far = Math.abs(o)
-        const front = Math.max(0, 1 - far)
-        const free = 1 - 0.78 * front
-        station(look, o, narrow, out)
+        const full = PLACE.scale * (tall ? 1.1 : 1)
+        out.x = PLACE.x + away.x + Math.sin(t * 0.37) * 0.07
+        out.y = PLACE.y + away.y + Math.sin(t * 0.62) * 0.07
+        out.z = PLACE.z + away.z + Math.sin(t * 0.29 + 1) * 0.16 + hover * 0.45
+        out.turn = away.turn + Math.sin(t * 0.41) * 0.055 * (1 - hover)
+        out.tilt = away.tilt + Math.sin(t * 0.53 + 2) * 0.018
+        out.roll = away.roll + Math.sin(t * 0.33 + 4) * 0.008
+        out.scale = full * away.size * (1 + hover * 0.03)
+        out.fade = away.seen
+        out.glow = 0.5
+        out.bright = light.uLamp.value * (0.86 + 0.14 * away.seen)
 
-        // A slow life of its own: each axis at its own pace, so the path never repeats.
-        out.x += (Math.sin(t * seed.pa + seed.a) * 0.3 + Math.sin(t * seed.pc * 1.7 + seed.b) * 0.16) * free
-        out.y += (Math.sin(t * seed.pb * 1.6 + seed.b) * 0.2 + Math.sin(t * seed.pa * 0.7 + seed.c) * 0.14) * (0.35 + 0.65 * free)
-        out.z += Math.sin(t * seed.pc + seed.c) * seed.reach * 1.25 * free
-        out.turn += Math.sin(t * seed.pb + seed.a) * 0.15 * (0.4 + 0.6 * free)
-        out.tilt = Math.sin(t * seed.pa * 0.9 + seed.b) * 0.055 * free
-        out.roll = (out.roll ?? 0) + Math.sin(t * seed.pc * 1.3 + seed.a) * 0.06 * free
-
-        // The pointer: the whole company shifts with depth, and those near it stir and come closer.
-        const p = shared.pointer
-        const deep = (-out.z - 4) * 0.045
-        out.x -= p.x * deep * shared.moved
-        out.y -= p.y * deep * 0.5 * shared.moved
-        const dx = own.seen.x - p.x
-        const dy = own.seen.y - p.y
-        const near = Math.exp(-(dx * dx * 5 + dy * dy * 4)) * shared.moved * (1 - hover)
-        own.near += (near - own.near) * Math.min(1, dt * 6)
-        out.x += Math.sign(dx || 1) * own.near * 0.22
-        out.z += own.near * 0.55
-        out.turn -= dx * own.near * 0.5
-
-        // Pointed at: forward and lit. Everyone else makes room.
-        const others = shared.crowd * (1 - hover)
-        out.z += hover * 1.15 - others * 0.9
-        out.x *= 1 - hover * 0.06
-        out.turn *= 1 - hover * 0.8
-        out.roll *= 1 - hover
-        out.scale = 1 + front * 0.04 + hover * 0.09
-        own.dim += ((1 - others * 0.5) * (0.72 + 0.28 * Math.max(front, hover)) - own.dim) * (still ? 1 : Math.min(1, dt * 9))
-        out.bright = own.dim * light.uLamp.value
-        out.glow = front * 0.5
-        out.fade = total > 4 ? THREE.MathUtils.clamp(Math.min(total / 2 + 0.5 - o, o + total / 2 - 0.5) * 3 - 0.5, 0, 1) : 1
-
-        // On the way in or out: along a curve from beyond the edge.
-        const j = trip.current!
-        if (j.u < 1) {
-          const u = j.u
-          const a = (1 - u) ** 2
-          const b = 2 * u * (1 - u)
-          const c = u * u
-          out.x = j.start.x * a + j.bend.x * b + out.x * c
-          out.y = j.start.y * a + j.bend.y * b + out.y * c
-          out.z = j.start.z * a + j.bend.z * b + out.z * c
-          out.turn += j.turn * (1 - u)
-          out.roll += j.roll * (1 - u)
-          out.fade *= Math.min(1, u * 7)
-        }
-
-        // Chosen: it flies to the visitor while the others fall back into the dark.
-        const chosen = hall.get().picked
-        if (chosen === movie.id) {
-          own.picked = Math.min(1, own.picked + dt * 1.5)
+        // Chosen: it flies to the visitor, straight into the film's own page.
+        if (hall.get().picked === movie.id) {
+          own.picked = Math.min(1, own.picked + dt * 1.3)
           const k = THREE.MathUtils.smootherstep(own.picked, 0, 1)
-          camera.getWorldDirection(own.at).multiplyScalar(4).add(camera.position)
+          camera.getWorldDirection(own.at).multiplyScalar(3.6).add(camera.position)
           out.x = mix(out.x, own.at.x, k)
           out.y = mix(out.y, own.at.y, k)
           out.z = mix(out.z, own.at.z, k)
           out.turn = mix(out.turn, camera.rotation.y, k)
           out.roll *= 1 - k
           out.bright = 1
-        } else {
-          own.picked = 0
-          if (shared.picked > 0) {
-            out.z -= shared.picked * 9
-            out.fade *= 1 - shared.picked
-          }
-        }
-        own.seen.set(out.x, out.y, out.z).project(camera)
+        } else own.picked = 0
       }}
-    >
-      {hot && !leaving && <Words movie={movie} />}
-    </PosterCard>
+    />
   )
 }
 
-// ------------------------------------------------------------------ The company
-
-interface Act {
-  n: number
-  key: string
-  look: Look
-  films: Movie[]
-  leaving: boolean
+/** A film's own colour, from its poster: the average of its livelier pixels, at full strength. */
+function colourOf(url: string, done: (c: THREE.Vector3 | null) => void) {
+  const img = new Image()
+  img.onload = () => {
+    const c = document.createElement('canvas')
+    c.width = 12
+    c.height = 18
+    const g = c.getContext('2d', { willReadFrequently: true })
+    if (!g) return done(null)
+    g.drawImage(img, 0, 0, 12, 18)
+    const px = g.getImageData(0, 0, 12, 18).data
+    const sum = new THREE.Vector3()
+    for (let i = 0; i < px.length; i += 4) {
+      const spread = Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2])
+      sum.add(new THREE.Vector3(px[i], px[i + 1], px[i + 2]).multiplyScalar(spread))
+    }
+    const most = Math.max(sum.x, sum.y, sum.z)
+    done(most > 0 ? sum.divideScalar(most) : null)
+  }
+  img.onerror = () => done(null)
+  img.src = url
 }
 
-/** All the posters. When the section changes, one company leaves as the next comes in. */
-export default function Posters({ tier, still }: { tier: DeviceTier; still: boolean }) {
-  const key = useHall((s) => (s.open ? s.key : ''))
-  const [playing, setPlaying] = useState<Act[]>([])
-  const count = useRef(0)
-  const tours = useMemo(() => new Map<string, () => void>(), [])
+/** The film on show. When another is wanted, this one makes way first, so two are never seen together. */
+export default function Posters({ still }: { still: boolean }) {
+  const wanted = useHall((s) => (s.open && s.key ? s.films[s.at] : undefined))
+  const [on, setOn] = useState<{ movie: Movie; entrance: Entrance; n: number } | null>(null)
+  const away = useMemo<Away>(() => ({ ...HOME, seen: 0 }), [])
+  const play = useMemo<Play>(() => ({ on: false }), [])
+  const latest = useRef(wanted)
+  latest.current = wanted
+  const going = useRef(false)
+  const onNow = useRef(on)
+  onNow.current = on
 
   useEffect(() => {
-    if (!key) {
-      // Nothing to show: whoever is here leaves.
-      setPlaying((list) => (list.length ? list.map((a) => ({ ...a, leaving: true })) : list))
-      return
+    const bring = () => {
+      play.on = false
+      going.current = false
+      const movie = latest.current
+      setOn((was) => (movie ? { movie, entrance: ENTRANCES[turnOf++ % ENTRANCES.length], n: (was?.n ?? 0) + 1 } : null))
     }
-    const { look, films, at } = hall.get()
-    const n = ++count.current
-    shared.lead = at
-    setPlaying((list) => [...list.map((a) => ({ ...a, leaving: true })), { n, key, look, films, leaving: false }])
-    const t = window.setTimeout(() => setPlaying((list) => list.filter((a) => a.n >= n)), still ? 0 : 1300)
-    return () => window.clearTimeout(t)
-  }, [key, still])
+    // On its way out already; whatever is wanted by the end comes next.
+    if (going.current || wanted?.id === onNow.current?.movie.id) return
+    if (!onNow.current || still) return bring()
+    going.current = true
+    play.on = false
+    gsap.killTweensOf(away)
+    gsap.killTweensOf(mood)
+    gsap.to(mood, { dim: 1, duration: 0.8, ease: 'sine.inOut' })
+    gsap
+      .timeline({ onComplete: bring })
+      .to(away, { ...ENTRANCES[turnOf % ENTRANCES.length].before, duration: 1.05, ease: 'power2.in' }, 0)
+      .to(away, { seen: 0, duration: 0.35, ease: 'sine.in' }, 0.72)
+  }, [wanted, away, play, still])
+  useEffect(
+    () => () => {
+      gsap.killTweensOf([away, mood])
+      going.current = false
+      Object.assign(mood, { dim: 0, tint: null })
+    },
+    [away],
+  )
 
-  // Every few seconds one poster goes for a flight: out by one edge, back by another.
+  // The hall takes a hint of the film's colour, and the films on either side are fetched ahead.
   useEffect(() => {
-    if (still) return
-    const t = window.setInterval(() => {
-      const all = [...tours.values()]
-      if (all.length > 3 && !hall.get().picked && !document.hidden) all[Math.floor(Math.random() * all.length)]()
-    }, 4200)
-    return () => window.clearInterval(t)
-  }, [tours, still])
-
-  useFrame(({ pointer }, rawDt) => {
-    const dt = Math.min(rawDt, 0.05)
-    const s = hall.get()
-    const total = s.films.length
-    if (total) {
-      let gap = s.at - shared.lead
-      if (total > 4) gap = ((((gap + total / 2) % total) + total) % total) - total / 2
-      shared.lead += gap * (still ? 1 : 1 - Math.exp(-dt * 4.2))
+    if (!wanted) return
+    let live = true
+    colourOf(wanted.posterUrl, (c) => void (live && (mood.tint = c)))
+    const { films, at } = hall.get()
+    for (const by of [1, -1]) {
+      const next = films[(at + by + films.length) % films.length]
+      if (!next || next === wanted) continue
+      useLoader.preload(THREE.TextureLoader, next.posterUrl, (l) => void l.setCrossOrigin('anonymous'))
+      new Image().src = next.backdropUrl
     }
-    const k = 1 - Math.exp(-dt * 6)
-    shared.crowd += ((s.over ? 1 : 0) - shared.crowd) * k
-    shared.picked += ((s.picked ? 1 : 0) - shared.picked) * (1 - Math.exp(-dt * 3.5))
-    if (pointer.x || pointer.y) shared.moved += ((still || tier !== 'desktop' ? 0 : 1) - shared.moved) * k
-    shared.pointer.lerp(pointer, 1 - Math.exp(-dt * 5))
-  }, -5)
+    return () => {
+      live = false
+    }
+  }, [wanted])
 
+  // Cleared here too: a poster that leaves from under the pointer never hears it go.
+  useEffect(() => () => hall.set({ over: null }), [on?.n])
   return (
-    <>
-      {playing.map((a) =>
-        a.films.map((m, i) => (
-          // Each waits for its own picture, so one slow poster doesn't hold up the rest.
-          <Suspense key={`${a.n}:${m.id}`} fallback={null}>
-            <Floater movie={m} index={i} total={a.films.length} look={a.look} leaving={a.leaving} tours={tours} touch={tier !== 'desktop'} video={!still} still={still} />
-          </Suspense>
-        )),
-      )}
-    </>
+    <Suspense fallback={null}>{on && <Solo key={on.n} movie={on.movie} entrance={on.entrance} away={away} play={play} video={!still} still={still} />}</Suspense>
   )
 }

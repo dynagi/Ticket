@@ -183,7 +183,7 @@ export const makeBeam = (color: string, strength: number) =>
   })
 
 /** A big cinema screen. Cross-fades when the picture changes, melts away at its edges, shimmers like a projection. */
-export function BigScreen({ url, size, bend = 0, melt = 0.06, fadeLeft = 0, order = -5, still, ...place }: { order?: number; url: string | null; size: [number, number]; bend?: number; melt?: number; fadeLeft?: number; still: boolean; position?: [number, number, number]; rotation?: [number, number, number] }) {
+export function BigScreen({ url, size, bend = 0, melt = 0.06, fadeLeft = 0, level = 1, order = -5, still, ...place }: { order?: number; /** How bright, up to 1. */ level?: number; url: string | null; size: [number, number]; bend?: number; melt?: number; fadeLeft?: number; still: boolean; position?: [number, number, number]; rotation?: [number, number, number] }) {
   const { mat } = useOwn(() => ({
     mat: new THREE.ShaderMaterial({
       transparent: true,
@@ -192,11 +192,11 @@ export function BigScreen({ url, size, bend = 0, melt = 0.06, fadeLeft = 0, orde
       uniforms: {
         uA: { value: null as THREE.Texture | null }, uB: { value: null as THREE.Texture | null },
         uFitA: { value: new THREE.Vector2(1, 1) }, uFitB: { value: new THREE.Vector2(1, 1) },
-        uMix: { value: 0 }, uShow: { value: 0 }, uTime: { value: 0 }, uMelt: { value: melt }, uLeft: { value: fadeLeft },
+        uMix: { value: 0 }, uShow: { value: 0 }, uTime: { value: 0 }, uMelt: { value: melt }, uLeft: { value: fadeLeft }, uLevel: { value: level },
       },
       vertexShader: worldVertex,
       fragmentShader: /* glsl */ `
-        varying vec2 vUv; uniform sampler2D uA, uB; uniform vec2 uFitA, uFitB; uniform float uMix, uShow, uTime, uMelt, uLeft;
+        varying vec2 vUv; uniform sampler2D uA, uB; uniform vec2 uFitA, uFitB; uniform float uMix, uShow, uTime, uMelt, uLeft, uLevel;
         vec2 fit(vec2 f) { return (vUv - 0.5) * f * (0.95 + 0.025 * sin(uTime * 0.25)) + 0.5; }
         void main() {
           vec3 c = mix(texture2D(uA, fit(uFitA)).rgb, texture2D(uB, fit(uFitB)).rgb, smoothstep(0.0, 1.0, uMix));
@@ -205,7 +205,7 @@ export function BigScreen({ url, size, bend = 0, melt = 0.06, fadeLeft = 0, orde
           c += sweep * 0.09;
           vec2 e = smoothstep(vec2(0.0), vec2(uMelt, uMelt * 1.6), min(vUv, 1.0 - vUv));
           float a = e.x * e.y * uShow * smoothstep(0.0, 1.0, uLeft > 0.0 ? vUv.x / uLeft : 1.0);
-          gl_FragColor = vec4(pow(c, vec3(2.2)), a);
+          gl_FragColor = vec4(pow(c, vec3(2.2)) * uLevel, a);
           ${OUT}
         }`,
     }),
@@ -319,6 +319,8 @@ export function PosterCard({ film, size, video, still, rank, pose, onPick, onHov
           uVideo: poster.material.uniforms.uVideo,
           uAlive: poster.material.uniforms.uAlive,
           uReel: poster.material.uniforms.uReel,
+          uHeld: poster.material.uniforms.uHeld,
+          uHold: poster.material.uniforms.uHold,
           uCrop: poster.material.uniforms.uCrop,
           uFade: poster.material.uniforms.uFade,
           uPower: { value: 0.5 },
@@ -483,7 +485,8 @@ export function StageCamera({ shot, from = [0, 1.2, 7], still, speed = 2.4, touc
     camera.lookAt(r.look)
     camera.fov = r.fov + r.push * 14
     camera.setViewOffset(size.width, size.height, r.sx * size.width, r.sy * size.height, size.width, size.height)
-    runClips(clock.elapsedTime)
+    // Only the film in front, or the one pointed at.
+    runClips(clock.elapsedTime, 1)
   }, -10)
   return null
 }

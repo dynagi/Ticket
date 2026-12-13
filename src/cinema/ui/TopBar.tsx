@@ -1,10 +1,10 @@
-import { ArrowLeft, Box, Check, LayoutList, Store } from 'lucide-react'
+import { ArrowLeft, Box, Check, EllipsisVertical, LayoutList, Store } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import AuraMark from '../../components/AuraMark'
 import { auraStore, leaveForOverview, useAura } from '../../store/useAuraStore'
+import { hall, useHall } from '../lobby/hall'
 import { useBack } from '../nav'
 import { writeSaved } from '../saved'
-import SoundButton from './SoundButton'
 
 const STEPS = ['Cinema', 'City', 'Movie', 'Theatre', 'Seats', 'Pay']
 
@@ -26,6 +26,10 @@ export default function TopBar({ overlay = false }: { overlay?: boolean }) {
   const at = currentStep(pathname)
   const has3D = useAura((s) => s.has3D)
   const simple = useAura((s) => s.simple)
+  // The 3D lobby keeps the film in the middle of attention: the rest waits in its menu.
+  const quiet = has3D && !simple && pathname.replace(/\/$/, '') === '/cinema'
+  const ready = useHall((s) => s.open)
+  const menu = useHall((s) => s.menu)
   const setSimple = (on: boolean) => {
     auraStore.set({ simple: on, curtain: false })
     writeSaved('simple', on)
@@ -47,6 +51,21 @@ export default function TopBar({ overlay = false }: { overlay?: boolean }) {
           <span className="font-sora text-xl font-extrabold tracking-wide max-sm:sr-only">AURA</span>
         </Link>
 
+        {quiet && ready && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={menu}
+            title="Films, filters, trailers and settings (M)"
+            onClick={() => hall.set({ menu: true })}
+            className="ml-auto flex h-11 animate-rise items-center gap-1.5 rounded-full border border-lav-2 bg-white pl-3 pr-5 text-[15px] font-semibold text-navy shadow-soft transition hover:border-grape hover:text-grape-dark"
+          >
+            <EllipsisVertical className="h-5 w-5 text-grape" aria-hidden="true" />
+            Menu
+          </button>
+        )}
+
+        {!quiet && <>
         <Link to="/" aria-label="Back to city" className={`${tool} max-sm:px-0`}>
           <Store className="h-[18px] w-[18px] text-grape" aria-hidden="true" />
           <span className="max-xl:sr-only">Back to city</span>
@@ -57,8 +76,6 @@ export default function TopBar({ overlay = false }: { overlay?: boolean }) {
             <span className="max-xl:sr-only">{simple ? '3D view' : 'Simple view'}</span>
           </button>
         )}
-
-        {has3D && !simple && pathname.replace(/\/$/, '') === '/cinema' && <SoundButton className={`${tool} max-sm:px-0`} />}
 
         <nav aria-label="Booking progress" className="ml-auto">
           <p className="whitespace-nowrap rounded-full bg-sun px-3 py-2 text-sm font-semibold text-navy sm:px-4 lg:hidden">
@@ -90,6 +107,7 @@ export default function TopBar({ overlay = false }: { overlay?: boolean }) {
             })}
           </ol>
         </nav>
+        </>}
       </div>
     </header>
   )

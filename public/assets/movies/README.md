@@ -1,6 +1,6 @@
 # Preview videos for the cinema lobby
 
-Short clips that play inside the floating posters of Raj Mahal Talkies.
+Short clips that play inside the posters of Raj Mahal Talkies. Official trailers are separate: see the end of this page.
 
 ## Add your videos
 
@@ -31,7 +31,7 @@ The videos are not uploaded to GitHub (see `.gitignore`), so they exist only on 
 ## What works best
 
 - MP4 with H.264 video. 720p is plenty.
-- 5 to 7 seconds and under 3 MB is best for a live site. A long video works too: choose the seconds to show with `parts` (below), and the browser fetches only what it needs.
+- 8 to 12 seconds and under 5 MB is best for a live site. A long video works too: choose the seconds to show with `parts` (below), and the browser fetches only what it needs.
 - Any shape works: the video is cropped to fill the upright poster. Upright clips (2:3 or 9:16) lose the least.
 - They always play muted, so the file needs no sound.
 - Use only clips you have the right to show.
@@ -46,7 +46,7 @@ Open `src/config/moviePreviews.ts` and change or add a line:
 
 - `movieId` is the last part of the film's page address, for example `/cinema/mumbai/movie/dune-part-three-1170608`. The TMDB number alone (`'1170608'`) works too.
 - `focus: [0.3, 0.5]` is optional. It keeps that part of the video in view when the sides are cropped: 0 is left or top, 1 is right or bottom.
-- `parts: [[96.2, 101.3]]` is optional. It plays only those seconds, over and over. List several to play them in turn: `[[6.2, 7.4], [13.3, 14.9]]`.
+- `parts: [[96.2, 101.3]]` is optional. It plays only those seconds, shows the poster for a moment, then starts over. List several to play them in turn, with a dissolve between them: `[[6.2, 7.4], [13.3, 14.9]]`.
 - `frame: [0, 0.22, 1, 0.49]` is optional. It says where the picture is in a video with black bars or captions: left, top, width and height, each from 0 to 1.
 - `poster: '/assets/movies/posters/my-poster.jpg'` is optional. It replaces the TMDB poster; put the picture in `public/assets/movies/posters/`.
 
@@ -55,3 +55,15 @@ There is no limit of ten. Add as many lines as you like.
 You can also skip the list: a file named after the film's id or TMDB number, such as `1170608.mp4`, is matched by itself.
 
 A file that no film is matched to is simply not used. It is never given to a film it doesn't belong to.
+
+## Official trailers
+
+`npm run sync:trailers` finds each film's trailer again. Run it when a new trailer comes out; `npm run sync:tmdb` does it too. It asks TMDB which YouTube videos belong to the film, then keeps only those that
+
+1. can be shown on other sites,
+2. come from a channel listed in `scripts/trailer-channels.mjs`, and
+3. name the film in their title.
+
+The result is `src/data/cinema/generated/trailers.json`: for every film its TMDB number, poster, preview video, trailers with their YouTube key and publisher, its status, and what was turned down and why. The site shows only trailers from this file.
+
+If a studio's trailer is turned down with "channel not on the list", check that the channel is really theirs and add it to `scripts/trailer-channels.mjs`. The same file has `PREFERRED`, for choosing a video by hand.

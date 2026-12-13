@@ -16,7 +16,7 @@ export interface Section {
 }
 
 const byTalk = (a: Movie, b: Movie) => b.popularity - a.popularity
-/** More than this and the hall gets crowded. The gallery shows every film. */
+/** More than this is a long way to turn. The gallery shows every film. */
 const MOST = 10
 
 /** The four parts of the lobby. Films with their own preview video come first in the featured six. */
@@ -46,9 +46,11 @@ interface Hall {
   picked: string | null
   /** The welcome is over and the posters may come in. */
   open: boolean
+  /** The menu is out. */
+  menu: boolean
 }
 
-let state: Hall = { key: '', look: 'featured', films: [], at: 0, over: null, picked: null, open: false }
+let state: Hall = { key: '', look: 'featured', films: [], at: 0, over: null, picked: null, open: false, menu: false }
 const listeners = new Set<() => void>()
 
 export const hall = {
@@ -56,6 +58,15 @@ export const hall = {
   set(partial: Partial<Hall>) {
     state = { ...state, ...partial }
     listeners.forEach((l) => l())
+  },
+  /** Calls back on every change, with the state before it. Returns a function that stops it. */
+  watch(tell: (now: Hall, was: Hall) => void) {
+    let was = state
+    return subscribe(() => {
+      const before = was
+      was = state
+      tell(state, before)
+    })
   },
   /** Kept between visits, so coming back finds the hall as it was left. */
   introDone: false,

@@ -15,7 +15,8 @@ export interface MoviePreview {
   focus?: [x: number, y: number]
   /**
    * Optional: which parts to play, in seconds, so a long video can be used as it is. The parts play
-   * one after another and then start over. Aim for 5 to 7 seconds in all.
+   * one after another, then the poster shows for a moment before they start over. Aim for 8 to 12
+   * seconds in all, and begin and end parts where the film itself cuts to another shot.
    */
   parts?: [from: number, to: number][]
   /**
@@ -30,14 +31,14 @@ export interface MoviePreview {
  * until you do, the film has a teaser made from its TMDB pictures. To use a name for another film, change its movieId.
  */
 export const MOVIE_PREVIEWS: MoviePreview[] = [
-  { movieId: 'avengers-doomsday-1003596', video: '/assets/movies/previews/movie-01.mp4', parts: [[96.2, 101.3]] },
-  { movieId: 'the-hunger-games-sunrise-on-the-reaping-1300968', video: '/assets/movies/previews/movie-02.mp4', parts: [[39.2, 46.4]] },
-  { movieId: 'scene-1402181', video: '/assets/movies/previews/movie-03.mp4', parts: [[6, 7.5], [11, 12.2], [12.95, 14.5]], frame: [0, 0.22, 1, 0.49] },
-  { movieId: 'dune-part-three-1170608', video: '/assets/movies/previews/movie-04.mp4', parts: [[0.2, 6.7]] },
-  { movieId: 'wildwood-791523', video: '/assets/movies/previews/movie-05.mp4', parts: [[6.2, 7.4], [13.3, 14.9], [1.4, 2.3]] },
-  { movieId: 'ramayana-rise-of-a-legend-656908', video: '/assets/movies/previews/movie-06.mp4', parts: [[78.1, 80.6], [82.4, 85.3]] },
-  { movieId: 'you-can-see-everything-1765072', video: '/assets/movies/previews/movie-07.mp4', parts: [[117.2, 124]], frame: [0, 0, 1, 0.65] },
-  { movieId: 'ghost-soldier-1562642', video: '/assets/movies/previews/movie-08.mp4', parts: [[1, 7]], frame: [0.02, 0.31, 0.96, 0.38] },
-  { movieId: 'jumanji-open-world-1260649', video: '/assets/movies/previews/movie-09.mp4', parts: [[8.3, 13]], frame: [0, 0.02, 1, 0.57] },
-  { movieId: 'king-1145110', video: '/assets/movies/previews/movie-10.mp4', parts: [[4.8, 9.1]] },
+  { movieId: 'avengers-doomsday-1003596', video: '/assets/movies/previews/movie-01.mp4', parts: [[96.2, 101.3], [103, 107.6]] },
+  { movieId: 'the-hunger-games-sunrise-on-the-reaping-1300968', video: '/assets/movies/previews/movie-02.mp4', parts: [[33.2, 36.2], [39.2, 46.4]] },
+  { movieId: 'scene-1402181', video: '/assets/movies/previews/movie-03.mp4', parts: [[0.6, 2.3], [5.2, 7.9], [11, 14.5]], frame: [0, 0.22, 1, 0.49] },
+  { movieId: 'dune-part-three-1170608', video: '/assets/movies/previews/movie-04.mp4', parts: [[0.2, 9.6]] },
+  { movieId: 'wildwood-791523', video: '/assets/movies/previews/movie-05.mp4', parts: [[6.2, 7], [13.45, 14.95], [1.4, 2.35]] },
+  { movieId: 'ramayana-rise-of-a-legend-656908', video: '/assets/movies/previews/movie-06.mp4', parts: [[78.1, 80.6], [82.4, 85.3], [96.3, 99.5]] },
+  { movieId: 'you-can-see-everything-1765072', video: '/assets/movies/previews/movie-07.mp4', parts: [[117.2, 128.4]], frame: [0, 0, 1, 0.65] },
+  { movieId: 'ghost-soldier-1562642', video: '/assets/movies/previews/movie-08.mp4', parts: [[2.5, 11.6]], frame: [0.02, 0.31, 0.96, 0.38] },
+  { movieId: 'jumanji-open-world-1260649', video: '/assets/movies/previews/movie-09.mp4', parts: [[4.7, 13]], frame: [0, 0.02, 1, 0.57] },
+  { movieId: 'king-1145110', video: '/assets/movies/previews/movie-10.mp4', parts: [[30.9, 36.1], [53.2, 56.2]] },
 ]

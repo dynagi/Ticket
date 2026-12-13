@@ -10,15 +10,22 @@ import type { City, CitySummary, Movie, Show, Theatre, TheatreShows } from './ty
 
 // Real films, when `npm run sync:tmdb` has downloaded them. The file is git-ignored, so this may match nothing.
 const synced = import.meta.glob<{ default: Movie[] }>('./generated/tmdb.json')
+// The trailer map that `npm run sync:trailers` makes: official videos only, each one checked.
+interface TrailerMap {
+  films: { movieId: string; trailers: { youtubeKey: string; name: string; kind: 'trailer' | 'teaser'; publisher: string }[] }[]
+}
+const mapped = import.meta.glob<{ default: TrailerMap }>('./generated/trailers.json')
 
 let films: Promise<Movie[]> | null = null
 function allMovies(): Promise<Movie[]> {
   films ??= (async () => {
     const load = synced['./generated/tmdb.json']
     const real = load ? (await load()).default : []
+    const trailers = new Map((await mapped['./generated/trailers.json']?.())?.default.films.map((f) => [f.movieId, f.trailers]))
+    const official = (id: string) => (trailers.get(id) ?? []).map((t) => ({ id: t.youtubeKey, title: t.name, youtubeId: t.youtubeKey, clipUrl: null, kind: t.kind, publisher: t.publisher }))
     // `status` is worked out again, since films come out after the last download.
     const today = isoDate(new Date())
-    const all: Movie[] = real.length ? real.map((m) => ({ ...m, status: m.releaseDate > today ? 'upcoming' : 'now' })) : INVENTED_FILMS
+    const all: Movie[] = real.length ? real.map((m) => ({ ...m, trailers: official(m.id), status: m.releaseDate > today ? 'upcoming' : 'now' })) : INVENTED_FILMS
     return all.map(withPreview)
   })()
   return films

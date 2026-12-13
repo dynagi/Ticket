@@ -114,8 +114,8 @@ export default function PosterCarousel({ movies, at, onChange, onOpen, moving }:
                 style={{ animationDelay: `${-(i % 5) * 1.1}s` }}
               >
                 <img src={m.posterUrl} alt="" draggable={false} className="h-full w-full object-cover" />
-                {alive && Math.abs(slot) <= 1 && <PosterClip movie={m} />}
-                {!alive && !calm && Math.abs(slot) <= 1 && (
+                {alive && centre && <PosterClip movie={m} />}
+                {!(alive && centre) && !calm && Math.abs(slot) <= 1 && (
                   <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1/3 animate-sheen bg-gradient-to-r from-transparent via-white/35 to-transparent" />
                 )}
               </button>
