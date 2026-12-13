@@ -117,7 +117,7 @@ export function Arena({ category, crowd }: { category: Category; crowd: number }
     const profile = [[0.46, 0.5], [0.9, 9.4], [0.97, 9.6], [0.985, 11.4], [1, 11.4], [1.02, 0]].map(([x, y]) => new THREE.Vector2(x, y))
     return {
       // The seating stops either side of the stage (west); the outer wall goes all the way round.
-      bowl: new THREE.LatheGeometry(profile.slice(0, 5), 64, Math.PI * 1.5 + 0.5, Math.PI * 2 - 1),
+      bowl: new THREE.LatheGeometry(profile.slice(0, 5), 64, Math.PI * 1.5 + 0.69, Math.PI * 2 - 1.38),
       wall: new THREE.LatheGeometry(profile.slice(4), 64),
       boards: new THREE.MeshBasicMaterial({ color: '#54349c' }),
       seats: new THREE.MeshStandardMaterial({ color: '#3d3467', roughness: 0.9, side: THREE.DoubleSide }),

@@ -30,3 +30,6 @@ export const MOVIE_SCREEN_TALL: Tile[] = [
   { src: sticker(3), at: [0.37, 0.55, 0.26, 0.45], color: '#ff7a3d' },
   { src: sticker(6), at: [0.63, 0.55, 0.37, 0.45], color: '#7a45ff' },
 ]
+
+/** The stage screen, in the shot with the words "Concerts and events". The band stands in front of the strip left free at the bottom. */
+export const CONCERT_SCREEN: Tile[] = [{ src: sticker(5), at: [0, 0, 1, 0.8], color: '#ff2f92' }]

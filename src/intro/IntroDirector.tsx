@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { seededRandom } from '../city/random'
+import { getCategory, shopLocalToWorld } from '../data/categories'
 import { useFrame } from '../scene/cityFrame'
 import { canvasTexture } from '../scene/signage'
 import { mat4, useDisposeOnUnmount } from '../scene/utils'
 import { Instances } from '../scene/world/Instances'
 import { useAura } from '../store/useAuraStore'
 import { holdNight } from '../store/useDayNight'
-import { MOVIE_SCREEN, MOVIE_SCREEN_TALL } from '../config/introScreens'
+import { CONCERT_SCREEN, MOVIE_SCREEN, MOVIE_SCREEN_TALL } from '../config/introScreens'
 import { drawCollage } from './collage'
 import { CUTS, FILM_LENGTH, HALL_AT, INTRO_VIDEO, shotAt, SHOTS } from './film'
 import { cine } from './live'
@@ -84,9 +85,37 @@ export default function IntroDirector({ reducedMotion }: { reducedMotion: boolea
   }, -400)
 
   return (
-    <group ref={hall} position={HALL_AT} visible={false} userData={{ warm: true }}>
-      <CinemaHall />
-    </group>
+    <>
+      <group ref={hall} position={HALL_AT} visible={false} userData={{ warm: true }}>
+        <CinemaHall />
+      </group>
+      <ConcertScreen playing={playing} />
+    </>
+  )
+}
+
+/** Hangs over the arena's advertising screen while the film plays, and reaches higher so the band and the title leave the picture clear. */
+function ConcertScreen({ playing }: { playing: boolean }) {
+  const own = useMemo(() => {
+    const picture = canvasTexture(1024, 736, (ctx, w, h) => {
+      ctx.fillStyle = '#1a0a3a'
+      ctx.fillRect(0, 0, w, h)
+    })
+    return { picture, screen: new THREE.MeshBasicMaterial({ map: picture }), plane: new THREE.PlaneGeometry(13.04, 9.37) }
+  }, [])
+  useDisposeOnUnmount(own)
+  const [ready, setReady] = useState(false)
+  useEffect(() => drawCollage(own.picture, CONCERT_SCREEN, () => setReady(true)), [own])
+  const events = getCategory('events')
+  return (
+    <mesh
+      geometry={own.plane}
+      material={own.screen}
+      position={shopLocalToWorld(events, [-17.5, 7.62, -22])}
+      rotation-y={events.facing + Math.PI / 2}
+      visible={playing && ready}
+      raycast={() => undefined}
+    />
   )
 }
 
