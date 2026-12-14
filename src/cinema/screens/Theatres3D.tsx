@@ -1,18 +1,23 @@
-import { ArrowLeft, Heart, RefreshCcw, Star } from 'lucide-react'
+import { ArrowLeft, DoorOpen, Eye, Footprints, Heart, RefreshCcw, Star } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { City, Format, Movie } from '../../data/cinema/types'
 import { useTravel } from '../nav'
 import { useSavedSet } from '../saved'
+import { Doorstep, MiniDistrict, WalkPad } from '../ui/DistrictHUD'
 import { Credit, glass } from '../ui/float'
 import { InMovie } from '../ui/InCity'
 import { btn, clock, plural } from '../ui/kit'
 import { bookable, Choice, DateStrip, Legend, PRICES, ShowChip, SORTS, TIMES, useShowList } from '../ui/shows'
+import { theatreSource } from '../../data/cinema/theatres'
 import { listen, stage, useStage, wish } from '../world/stage'
 
 function District({ city, movie }: { city: City; movie: Movie }) {
   const travel = useTravel()
   const favourites = useSavedSet('theatres')
   const lit = useStage((s) => s.lit)
+  const onFoot = useStage((s) => s.walk)
+  const inside = useStage((s) => s.inside)
+  const entering = useStage((s) => s.entering)
   const [cardsFocus, setCardsFocus] = useState(false)
   const s = useShowList(city, movie)
   const { list, here } = s
@@ -33,11 +38,14 @@ function District({ city, movie }: { city: City; movie: Movie }) {
     stage.set({ theatre: pickedId, lit: null })
     if (panel.current) panel.current.scrollTop = 0
   }, [pickedId])
-  useEffect(() => () => stage.set({ theatre: null, lit: null }), [])
+  useEffect(() => () => stage.set({ theatre: null, lit: null, walk: false, near: null, entering: null, inside: null }), [])
 
   const choose = (id: string | null) => {
     setCardsFocus(true)
     s.set('theatre', id)
+    // On foot, choosing a cinema walks you in through its doors.
+    if (id && stage.get().walk) stage.set({ entering: id })
+    if (!id) stage.set({ entering: null, inside: null })
   }
   const latest = useRef({ choose, pickedId })
   latest.current = { choose, pickedId }
@@ -59,15 +67,55 @@ function District({ city, movie }: { city: City; movie: Movie }) {
   }, [pickedId, cardsFocus])
 
   const t = picked?.theatre
+  const toggle = (
+    <button
+      type="button"
+      onClick={() => stage.set({ walk: !onFoot, near: null })}
+      className={`${btn.light} w-full justify-center px-4!`}
+    >
+      {onFoot ? <Eye className="h-4 w-4" aria-hidden="true" /> : <Footprints className="h-4 w-4" aria-hidden="true" />}
+      {onFoot ? 'See the district from above' : 'Walk the district'}
+    </button>
+  )
+
   return (
     <main className="absolute inset-0 flex flex-col justify-end px-3 pb-3 pt-20 sm:px-8 lg:justify-start lg:pt-21">
-      <div className={`${glass} pointer-events-auto flex max-h-[54dvh] w-full flex-col overflow-hidden lg:max-h-[calc(100dvh-7.5rem)] lg:w-[29rem]`}>
+      {onFoot && !inside && !entering && (
+        <>
+          <Doorstep theatres={list.map((x) => x.theatre)} onEnter={(id) => choose(id)} />
+          <div className="pointer-events-none absolute bottom-3 right-3 flex flex-col items-end gap-3 lg:bottom-6 lg:right-8">
+            <div className="pointer-events-auto h-36 w-36 sm:h-44 sm:w-44">
+              <MiniDistrict theatres={list.map((x) => x.theatre)} onPick={(id) => choose(id)} />
+            </div>
+            <WalkPad />
+          </div>
+        </>
+      )}
+      <div className={`${glass} pointer-events-auto flex w-full flex-col overflow-hidden lg:max-h-[calc(100dvh-7.5rem)] lg:w-[29rem] ${onFoot && !t ? 'max-h-[34dvh]' : 'max-h-[54dvh]'}`}>
         <div className="border-b border-lav-2 px-5 pb-2 pt-4">
           <h1 className="font-sora text-xl font-extrabold leading-tight">{t ? t.name : `Theatres in ${city.name}`}</h1>
+          {inside && <p className="text-[13px] font-semibold text-grape-dark">You’re inside</p>}
           <p className="text-[15px] text-muted">{t ? `${t.area}, ${t.distanceKm.toFixed(1)} km ${here ? 'from you' : 'from the centre'}` : `Showing ${movie.title}`}</p>
           <div className="[&_button]:w-[62px] [&_button]:rounded-2xl [&_button]:py-1.5 [&>div]:mx-0! [&>div]:gap-1.5 [&>div]:px-0! [&>div]:pb-2">
             <DateStrip days={s.days} value={s.date} onPick={(d) => s.set('date', d === s.days[0] ? null : d)} />
           </div>
+          <div className="pb-2">
+            {inside ? (
+              <button type="button" onClick={() => stage.set({ inside: null, entering: null })} className={`${btn.light} w-full justify-center px-4!`}>
+                <DoorOpen className="h-4 w-4" aria-hidden="true" />
+                Back out to the street
+              </button>
+            ) : (
+              toggle
+            )}
+          </div>
+          {onFoot && (
+            <p className="pb-2 text-[13px] text-muted">
+              {inside
+                ? 'You’re in the foyer. W A S D to walk, drag to look round; the trailer is playing over the doors to the hall. Pick a showtime to go in and choose your seat.'
+                : 'W A S D or the arrows to walk, drag to look round, Shift to run. Click a cinema, or walk to its doors.'}
+            </p>
+          )}
         </div>
 
         <div ref={panel} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto px-5 py-4 outline-none!">
@@ -87,6 +135,16 @@ function District({ city, movie }: { city: City; movie: Movie }) {
                 <Star className="h-5 w-5 fill-sun text-sun" aria-hidden="true" />
                 {t.rating.toFixed(1)}/5 <span className="rounded-full bg-lav px-2.5 py-0.5 text-[13px] font-medium text-muted">Demo rating</span>
               </p>
+              {!inside && (
+                <button
+                  type="button"
+                  onClick={() => stage.set({ walk: true, entering: t.id })}
+                  className={`${btn.primary} mt-4 w-full justify-center`}
+                >
+                  <DoorOpen className="h-5 w-5" aria-hidden="true" />
+                  Go inside {t.name.length > 18 ? 'the cinema' : t.name}
+                </button>
+              )}
               <h2 className="mt-5 font-sora text-lg font-bold">Showtimes</h2>
               <ul className="mt-2.5 flex flex-wrap gap-2">
                 {picked.shows.map((x) => (
@@ -178,7 +236,11 @@ function District({ city, movie }: { city: City; movie: Movie }) {
                   </div>
                 )
               )}
-              <p className="mt-4 text-[13px] text-muted">Theatres, ratings, showtimes and prices are demo data. The city model is a sketch, not exact streets.</p>
+              <p className="mt-4 text-[13px] text-muted">
+                {theatreSource === 'demo'
+                  ? 'Theatres, ratings, showtimes and prices are demo data. The city model is a sketch, not exact streets.'
+                  : `Cinemas and their positions are real, from ${theatreSource === 'google' ? 'Google Places' : 'OpenStreetMap'}; the district is laid out from their real bearings and distances, scaled to a walk. Showtimes, prices, halls and facilities are demo data.`}
+              </p>
               {movie.source === 'tmdb' && (
                 <div className="mt-2 [&>p]:text-left [&>p]:text-muted">
                   <Credit real />

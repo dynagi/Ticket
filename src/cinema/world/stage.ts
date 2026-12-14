@@ -20,6 +20,14 @@ interface Stage {
   theatres: Theatre[]
   theatre: string | null
   lit: string | null
+  /** The cinema whose doors the visitor is standing at, while walking the district. */
+  near: string | null
+  /** Walking the theatre district on foot, instead of looking at it from above. */
+  walk: boolean
+  /** A cinema whose doors are opening while the camera walks in. */
+  entering: string | null
+  /** The cinema you are standing inside: its foyer is showing. */
+  inside: string | null
   here: { lat: number; lng: number } | null
   /** Playing the goodbye move before the next stage. */
   leaving: boolean
@@ -32,7 +40,7 @@ interface Stage {
 }
 
 let state: Stage = {
-  cities: [], cityAt: 0, rows: [], row: 0, filmAt: 0, movie: null, theatres: [], theatre: null, lit: null, here: null, leaving: false, ready: false, watching: false, covered: false,
+  cities: [], cityAt: 0, rows: [], row: 0, filmAt: 0, movie: null, theatres: [], theatre: null, lit: null, near: null, walk: false, entering: null, inside: null, here: null, leaving: false, ready: false, watching: false, covered: false,
 }
 const listeners = new Set<() => void>()
 

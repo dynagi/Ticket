@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "sync:tmdb": "node scripts/sync-tmdb.mjs",
     "sync:trailers": "node scripts/trailers.mjs",
+    "sync:theatres": "node scripts/sync-theatres.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -112,10 +112,16 @@ export interface Theatre {
   lat: number
   lng: number
   amenities: string[]
-  /** Out of 5. Demo data. */
+  /** Out of 5. Real when it came from Google, otherwise demo data. */
   rating: number
   formats: Format[]
   cancellable: boolean
+  /** Where the place itself came from: a real map, or invented for the demo. */
+  source?: 'google' | 'osm' | 'demo'
+  /** Street address, when the map knew one. */
+  address?: string
+  /** How many people rated it, when the map knew. */
+  reviews?: number | null
 }
 
 export interface Show {
