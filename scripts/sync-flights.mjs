@@ -279,7 +279,7 @@ async function openskyAirport(icao, begin, end, known) {
   return byRoute
 }
 
-async function main() {
+async function main(force) {
   const key = process.env.AMADEUS_KEY?.trim()
   const secret = process.env.AMADEUS_SECRET?.trim()
   const stack = process.env.AVIATIONSTACK_KEY?.trim()
@@ -287,7 +287,7 @@ async function main() {
   if (!routes.length) return console.log('No route in the list uses only', only.join(', '))
 
 
-  const source = wanted ?? (key ? 'amadeus' : stack ? 'aviationstack' : 'adsb')
+  const source = force ?? wanted ?? (key ? 'amadeus' : stack ? 'aviationstack' : 'adsb')
   const token = source === 'amadeus' ? await amadeusToken(key, secret) : null
 
   // Keep whatever was fetched before, so one bad run does not empty the board.
@@ -413,6 +413,14 @@ async function main() {
           }
         } catch (err) {
           console.log(`failed: ${err.message}`)
+          // A key the service will not accept is not a route problem: nothing here will work, so
+          // say so once and let the keyless source do the job instead.
+          if (/invalid_access_key|invalid api key|401|403/i.test(err.message)) {
+            console.log(`\n${source} would not accept the key in .env.local. Check it at your`)
+            console.log('account page, or remove the line to use the keyless source.')
+            console.log('Reading the keyless source instead.\n')
+            return main.call(null, 'adsb')
+          }
         }
         await wait(700)
       }

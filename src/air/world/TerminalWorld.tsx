@@ -10,6 +10,7 @@ import { useAir } from '../store'
 import { AirBridge, Airfield, Airliner, STANDS, STAND_Z } from './airfield'
 import { BaggageCounter, CouponsCounter, FoodCounter, PaymentCounter, TicketCounter } from './counters'
 import { GateEnd } from './gate'
+import Merged from '../../scene/Merged'
 import { useBudget } from './budget'
 import { useWaves } from './staged'
 import { useAirMats, type AirMats } from './mats'
@@ -113,7 +114,7 @@ function Shell({ mats, polished }: { mats: AirMats; polished: boolean }) {
 function Rings({ mats }: { mats: AirMats }) {
   const { rings, lite } = useBudget()
   return (
-    <group>
+    <Merged key={`${rings}-${lite}`}>
       {span(rings, HALL.back + 16, HALL.front - 12).map((z) => (
         <group key={z} position={[0, 0, z]}>
           <C p={[0, HALL.roof - 1.4, 0]} r={0.035} h={2.8} m={mats.brass} />
@@ -132,7 +133,7 @@ function Rings({ mats }: { mats: AirMats }) {
           {!lite && <pointLight position={[0, HALL.roof - 3.4, 0]} color="#ffd79a" intensity={26} distance={22} decay={2} />}
         </group>
       ))}
-    </group>
+    </Merged>
   )
 }
 
@@ -143,7 +144,7 @@ function Planters({ mats }: { mats: AirMats }) {
   const fronds = lite ? 4 : 8
   const boxes = useMemo(() => obstacles().filter((b) => Math.abs(b.halfX - 1.4) < 0.01), [])
   return (
-    <group>
+    <Merged key={fronds}>
       {boxes.map((b, i) => (
         <group key={i} position={[b.x, 0, b.z]}>
           <B p={[0, 0.3, 0]} s={[2.8, 0.6, 2.8]} m={mats.stone} />
@@ -165,7 +166,7 @@ function Planters({ mats }: { mats: AirMats }) {
           </mesh>
         </group>
       ))}
-    </group>
+    </Merged>
   )
 }
 
@@ -256,7 +257,7 @@ function Stands({ mats }: { mats: AirMats }) {
     { paint: '#2f3a63', trim: '#9B7BFF' },
   ]
   return (
-    <group>
+    <Merged key={`${flight?.id ?? 'none'}-${flight?.stand ?? 0}-${stands}-${lite}`}>
       {STANDS.map((x, i) => {
         const mine = flight?.stand === i + 1
         // On a thrifty machine only the nearest few stands are built, and always the visitor's.
@@ -272,7 +273,7 @@ function Stands({ mats }: { mats: AirMats }) {
           </group>
         )
       })}
-    </group>
+    </Merged>
   )
 }
 

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { fuselageGeometry, windowLine, wingGeometry } from './aero'
+import Merged from '../../scene/Merged'
 import type { AirMats } from './mats'
 import { B, C, span, type Vec3 } from './parts'
 import { HALL } from './terminal'
@@ -231,7 +232,7 @@ export function Airfield({ mats }: { mats: AirMats }) {
   const white = useMemo(() => new THREE.MeshStandardMaterial({ color: '#e6e8ec', roughness: 0.9 }), [])
   const mid = (APRON_FROM + APRON_TO) / 2
   return (
-    <group>
+    <Merged>
       <mesh position={[0, -0.02, mid]} rotation-x={-Math.PI / 2} material={mats.apron} receiveShadow>
         <planeGeometry args={[260, APRON_FROM - APRON_TO]} />
       </mesh>
@@ -292,6 +293,6 @@ export function Airfield({ mats }: { mats: AirMats }) {
           <pointLight position={[0, 21.6, 0]} color="#ffeccd" intensity={60} distance={70} decay={2} />
         </group>
       ))}
-    </group>
+    </Merged>
   )
 }

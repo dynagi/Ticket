@@ -205,6 +205,12 @@ phone goes further still: quarter-size textures, no shadow map, no reflected env
 of cloud, and the city is unmounted while the airport is open so the two are never on the graphics
 card at once. The visitor's own aircraft is always built, whatever the budget.
 
+The city's own `Merged` now does the airport's heavy lifting too: the pier, the apron and its
+markings, the planters and the chandeliers are each drawn as one mesh a material instead of
+hundreds of small ones. Each merge carries a `key` of whatever would change it — the flight, the
+budget — so a new livery or a thriftier device still remounts and rebuilds it. That, with the work
+below, took the settled concourse from about 1,490 objects drawn a frame to 564.
+
 Three more things keep the tab answering. The world is built in waves, a frame apart — the hall
 and the visitor first, then the counters, then the apron, then the furnishing — so no single frame
 has to build everything and the browser never offers to kill the page. Only the visitor's own

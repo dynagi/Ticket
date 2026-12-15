@@ -12,3 +12,6 @@ public/assets/movies/previews/*.webm
 public/assets/intro/
 # API keys for the art and data scripts stay on this computer.
 .env.local
+.env
+.env.*
+!.env.example
