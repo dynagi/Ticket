@@ -45,6 +45,15 @@
   --animate-rise: rise 0.5s ease-out both;
   /* A card dealt onto the table: up from below, leaning back, out of focus. */
   --animate-deal: deal 0.8s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  /* The cinema's trending screen. */
+  --animate-drift: drift 26s ease-in-out infinite alternate;
+  --animate-beam: beam 11s ease-in-out infinite alternate;
+  --animate-beam-back: beam-back 13s ease-in-out infinite alternate;
+  --animate-draw: draw 0.9s 0.45s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  --animate-ring-spin: ring-spin 6s linear infinite;
+  --animate-kenburns: kenburns 16s ease-in-out infinite alternate;
+  --animate-glint: glint 5.5s 1.5s ease-in-out infinite;
+  --animate-bob: bob 6s ease-in-out infinite;
   --animate-letter: letter 0.7s cubic-bezier(0.2, 0.9, 0.2, 1) both;
 
   --animate-hall: hall 7s ease-in-out infinite;
@@ -175,6 +184,57 @@
     from {
       opacity: 0;
       transform: translateY(24px);
+    }
+  }
+  @keyframes drift {
+    to {
+      transform: translate(-3%, 2%) scale(1.08);
+    }
+  }
+  @keyframes beam {
+    from {
+      transform: rotate(-14deg);
+    }
+    to {
+      transform: rotate(10deg);
+    }
+  }
+  @keyframes beam-back {
+    from {
+      transform: rotate(12deg);
+    }
+    to {
+      transform: rotate(-12deg);
+    }
+  }
+  @keyframes draw {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  @keyframes ring-spin {
+    to {
+      --ring: 360deg;
+    }
+  }
+  @keyframes kenburns {
+    to {
+      transform: scale(1.09) translate(-1.5%, -1%);
+    }
+  }
+  @keyframes glint {
+    0%,
+    55% {
+      transform: translateX(0) skewX(-12deg);
+    }
+    85%,
+    100% {
+      transform: translateX(340%) skewX(-12deg);
+    }
+  }
+  @keyframes bob {
+    50% {
+      transform: translateY(-7px);
     }
   }
   @keyframes deal {
@@ -332,4 +392,14 @@
     radial-gradient(circle at 88% 78%, rgba(255, 226, 160, 0.5) 0 2px, transparent 4px),
     radial-gradient(circle at 9% 86%, rgba(255, 226, 160, 0.6) 0 1px, transparent 2.5px);
   background-size: 170px 190px;
+}
+
+/* The circling light round the #1 film on the trending screen: the angle is animated, so it is registered. */
+@property --ring {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+.ring-light {
+  background: conic-gradient(from var(--ring), #ffc83d, #ff6fb5 25%, #7a5cff 50%, #3ee6d2 75%, #ffc83d);
 }
