@@ -51,7 +51,7 @@ export const gallery = {
     listeners.forEach((l) => l())
   },
   /** What the scene asks of the page: a film to open. */
-  acts: { open: (_id: string) => {}, openWall: (_m: Movie) => {} },
+  acts: { open: (_id: string) => {}, openWall: (_m: Movie) => {}, /** In the one-poster view: bring a film from the walls onto the stage. */ show: (_m: Movie) => {} },
 }
 export function useGallery<T>(pick: (s: Gallery) => T): T {
   return useSyncExternalStore(subscribe, () => pick(state))

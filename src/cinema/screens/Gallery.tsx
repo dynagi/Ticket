@@ -10,7 +10,7 @@ import { mood } from '../lobby/GrandHall'
 import { hall, type Look } from '../lobby/hall'
 import { cinemaSound } from '../lobby/sound'
 import type { LobbyState } from '../lobby/useLobby'
-import { featureList, lookFor, poolOf, wallPlay } from '../lobby/walls'
+import { featureList, lookFor, wallPlay } from '../lobby/walls'
 import * as THREE from 'three'
 import { listen, useStage } from '../world/stage'
 import Trending from './Trending'
@@ -97,8 +97,7 @@ export default function Gallery({ lobby, onPick, onTrailer }: { lobby: LobbyStat
   }, [])
   useEffect(() => void (slow && gallery.set({ on: false })), [slow])
 
-  // The films playing on the walls and floor all around, and the ones that take turns on the main screen.
-  useEffect(() => void gallery.set({ pool: poolOf(lobby.sections) }), [lobby.sections])
+  // The films that take turns on the main screen. (The films on the walls and floor are set by the lobby.)
   const features = useMemo(() => featureList(lobby.sections), [lobby.sections])
   useEffect(() => {
     // It starts on a film other than the poster in front, which plays its own preview.

@@ -64,7 +64,7 @@ let turnOf = 0
 function Solo({ movie, entrance, away, play, video, still }: { movie: Movie; entrance: Entrance; away: Away; play: Play; video: boolean; still: boolean }) {
   const camera = useThree((s) => s.camera)
   const tall = useThree((s) => s.size.width < s.size.height)
-  const own = useMemo(() => ({ at: new THREE.Vector3(), picked: 0, t: 0 }), [])
+  const own = useMemo(() => ({ at: new THREE.Vector3(), picked: 0, t: 0, seen: true }), [])
 
   // Mounted only once its picture is loaded, so the entrance never starts with nothing to see.
   useEffect(() => {
@@ -94,7 +94,8 @@ function Solo({ movie, entrance, away, play, video, still }: { movie: Movie; ent
       size={SIZE}
       video={video}
       still={still}
-      rank={() => (play.on ? 0 : Infinity)}
+      // Only while in sight: turned to the walls or the floor, the visitor sees their films play instead.
+      rank={() => (play.on && own.seen ? 0 : Infinity)}
       onHover={(on) => hall.set({ over: on ? movie.id : null })}
       onPick={() => {
         if (!hall.get().picked && away.seen > 0.5) acts.pick(movie.id)
@@ -126,6 +127,8 @@ function Solo({ movie, entrance, away, play, video, still }: { movie: Movie; ent
           out.roll *= 1 - k
           out.bright = 1
         } else own.picked = 0
+        own.at.set(out.x, out.y, out.z).project(camera)
+        own.seen = own.at.z < 1 && Math.abs(own.at.x) < 1.1 && Math.abs(own.at.y) < 1.1
       }}
     />
   )

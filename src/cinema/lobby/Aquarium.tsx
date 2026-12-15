@@ -5,7 +5,9 @@ import type { Movie } from '../../data/cinema/types'
 import type { DeviceTier } from '../../hooks/useDeviceTier'
 import { attachVideo, savesData, type Clip, type VideoUniforms } from '../clips'
 import { useOwn } from '../world/parts'
+import { stage } from '../world/stage'
 import { gallery, useGallery } from './gallery'
+import { hall } from './hall'
 import { glass, HALL, HALL_LIGHT, light, worldVertex } from './GrandHall'
 import { fillPanes, makePanes, PANE_R, tallPane, wallPlay, type Pane } from './walls'
 
@@ -142,6 +144,24 @@ const live = new Map<string, Live>()
 /** When the panes started to light up, on the clock of the scene. */
 const reveal = { start: null as number | null }
 const MAIN = new THREE.Vector3(0, 4.6, HALL.back + 2)
+
+/**
+ * The tunnel serves both the poster gallery and the one-poster view. Whether its films can be
+ * pointed at and played now, and whether the visitor is on the way out.
+ */
+const open = () => {
+  const g = gallery.get()
+  if (reveal.start === null) return false
+  return g.on ? g.phase === 'done' && !g.picked : !hall.get().picked && !stage.get().leaving
+}
+const going = () => (gallery.get().on ? Boolean(gallery.get().picked) : Boolean(hall.get().picked) || stage.get().leaving)
+/** The film on the poster in front, which plays its own preview. */
+const front = () => {
+  const g = gallery.get()
+  if (g.on) return g.over ?? g.sel
+  const h = hall.get()
+  return h.films[h.at]?.id ?? null
+}
 const ahead = new THREE.Vector3()
 const toward = new THREE.Vector3()
 
@@ -157,7 +177,7 @@ function usePlayback(tier: DeviceTier) {
     const most = tier === 'desktop' ? 3 : tier === 'tablet' ? 2 : 1
     camera.getWorldDirection(ahead)
     const scored: { key: string; id: string; score: number }[] = []
-    if (g.phase === 'done' && !g.picked) {
+    if (open()) {
       for (const [key, s] of live) {
         if (!s.video) continue
         const chosen = wallPlay.focus === key && g.wall?.id === s.movie.id
@@ -176,7 +196,7 @@ function usePlayback(tier: DeviceTier) {
     }
     scored.sort((a, b) => a.score - b.score)
     // The poster in focus plays its own preview.
-    const playing = new Set([g.over ?? g.sel])
+    const playing = new Set([front()])
     wallPlay.ranks.clear()
     for (const s of scored) {
       if (wallPlay.ranks.size >= most || playing.has(s.id)) continue
@@ -276,19 +296,15 @@ function PaneView({ pane, movie, still, texture }: { pane: Pane; movie: Movie; s
     const from = reveal.start
     u.uShow.value = still ? (from === null ? 0 : 1) : from === null ? 0 : THREE.MathUtils.clamp((clock.elapsedTime - from - Math.abs(pane.bay - 2) * 0.16 - (floor ? 0.25 : 0)) / 0.9, 0, 1)
     u.uHot.value += ((s?.hover || chosen ? 1 : 0) - u.uHot.value) * Math.min(1, dt * 6)
-    away.current += ((g.picked ? 1 : 0) - away.current) * Math.min(1, dt * 3)
+    away.current += ((going() ? 1 : 0) - away.current) * Math.min(1, dt * 3)
     u.uLevel.value = 1 - 0.55 * away.current
     if (playing.current) playing.current.rank = wallPlay.ranks.get(pane.key) ?? Infinity
   })
 
-  const ready = () => {
-    const g = gallery.get()
-    return g.phase === 'done' && !g.picked && reveal.start !== null
-  }
   const point = (e: ThreeEvent<PointerEvent>, on: boolean) => {
     const s = live.get(pane.key)
     if (!s) return
-    if (on && !ready()) return
+    if (on && !open()) return
     if (on) e.stopPropagation()
     s.hover = on
     document.body.style.cursor = on ? 'pointer' : ''
@@ -301,8 +317,11 @@ function PaneView({ pane, movie, still, texture }: { pane: Pane; movie: Movie; s
       onPointerOver={(e) => point(e, true)}
       onPointerOut={(e) => point(e, false)}
       onClick={(e) => {
-        if (e.delta > 6 || !ready()) return
+        if (e.delta > 6 || !open()) return
         e.stopPropagation()
+        document.body.style.cursor = ''
+        // In the gallery a first click brings the film into the panel; in the one-poster view it comes onto the stage.
+        if (!gallery.get().on) return gallery.acts.show(movie)
         wallPlay.focus = pane.key
         gallery.acts.openWall(movie)
       }}
@@ -368,8 +387,9 @@ export default function Aquarium({ tier, still }: { tier: DeviceTier; still: boo
   )
   useFrame(({ clock }) => {
     const g = gallery.get()
-    // The tunnel lights up once the posters are in, and the floor clears with it.
-    if (reveal.start === null && g.phase === 'done' && g.films.length) reveal.start = clock.elapsedTime
+    // The tunnel lights up once the posters are in (or, in the one-poster view, once the visitor is in), and the floor clears with it.
+    const h = hall.get()
+    if (reveal.start === null && pool.length && (g.on ? g.phase === 'done' && g.films.length > 0 : h.films.length > 0 && hall.introDone)) reveal.start = clock.elapsedTime
     const from = reveal.start
     glass.uSee.value = from === null ? 0 : still ? 1 : THREE.MathUtils.clamp((clock.elapsedTime - from - 0.2) / 1.4, 0, 1)
   })

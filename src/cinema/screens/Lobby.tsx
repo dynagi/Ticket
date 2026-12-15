@@ -1,20 +1,22 @@
 import { ArrowRight, ChevronLeft, ChevronRight, LayoutGrid } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { LOBBY } from '../../config/lobby'
 import type { Movie } from '../../data/cinema/types'
 import { useReducedMotion } from '../../hooks/useDeviceTier'
 import { auraStore, useAura } from '../../store/useAuraStore'
+import { gallery } from '../lobby/gallery'
 import { hall, useHall } from '../lobby/hall'
 import LobbyMenu from '../lobby/LobbyMenu'
 import LobbyPlain from '../lobby/LobbyPlain'
 import { cinemaSound } from '../lobby/sound'
 import { useLobby, type LobbyState } from '../lobby/useLobby'
+import { lookFor, poolOf } from '../lobby/walls'
 import { use3D, useBack, useTravel } from '../nav'
 import { useSaved } from '../saved'
 import { btn } from '../ui/kit'
 import TrailerDialog from '../ui/TrailerDialog'
-import { listen, useStage, wish } from '../world/stage'
+import { listen, stage, useStage, wish } from '../world/stage'
 import type { Look } from '../lobby/hall'
 import Gallery from './Gallery'
 
@@ -302,6 +304,7 @@ export default function Lobby() {
   const threeD = use3D()
   const travel = useTravel()
   const navigate = useNavigate()
+  const location = useLocation()
   const lobby = useLobby()
   const [trailers, setTrailers] = useState<Movie[] | null>(null)
   // Without a film in the address the hall shows its trending films first; with one, its one-poster view.
@@ -333,6 +336,28 @@ export default function Lobby() {
   }
 
   useEffect(() => void (wish.open = false), [])
+
+  // Every film in the lobby plays somewhere on the hall's walls and floor, in the gallery and in the one-poster view alike.
+  useEffect(() => void gallery.set({ pool: poolOf(lobby.sections) }), [lobby.sections])
+
+  // In the one-poster view, a film clicked on the walls comes onto the stage, from its own group if it is not in this one.
+  const show = (m: Movie) => {
+    const s = hall.get()
+    if (s.picked || stage.get().leaving) return
+    cinemaSound.tick()
+    const i = lobby.shown.findIndex((x) => x.id === m.id)
+    if (i >= 0) return void hall.set({ at: i, over: null })
+    lobby.clear()
+    lobby.setLook(lookFor(m, lobby.sections))
+    placed.current = true
+    void navigate(`/cinema?film=${encodeURIComponent(m.id)}`, { replace: true, state: location.state })
+  }
+  const latestShow = useRef(show)
+  latestShow.current = show
+  useEffect(() => {
+    gallery.acts.show = (m) => latestShow.current(m)
+    return () => void (gallery.acts.show = () => {})
+  }, [])
 
   // Never leave the curtain down if the 3D is slow to arrive.
   useEffect(() => {

@@ -369,13 +369,11 @@ function Beams({ few, still }: { few: boolean; still: boolean }) {
   )
 }
 
-/** The end of the hall: a great curved screen between two turning reels, and two more screens on the side walls. All show the film on stage. */
-function Screens({ still, few }: { still: boolean; few: boolean }) {
+/** The end of the hall: a great curved screen between two turning reels. The side walls play their own films (see Aquarium.tsx). */
+function Screens({ still }: { still: boolean }) {
   const shown = useHall((s) => s.films[s.at])
-  // Over the poster gallery, once the posters are in, the main wall plays its own featured film,
-  // and the side screens give way to the trailer walls.
+  // Over the poster gallery, once the posters are in, the main wall plays its own featured film.
   const feature = useGallery((s) => (s.on && s.phase === 'done' ? s.feature : null))
-  const gallery = useGallery((s) => s.on)
   const front = feature ?? shown
   const reels = useRef<THREE.Group>(null)
   const own = useOwn(() => ({
@@ -420,18 +418,6 @@ function Screens({ still, few }: { still: boolean; few: boolean }) {
           <mesh key={s} position={[s * 9.6, 4.4, HALL.back + 2.6]} scale={0.42} geometry={own.reel} material={own.gold} />
         ))}
       </group>
-      {!few &&
-        !gallery &&
-        [-1, 1].map((s) => (
-          <group key={s} position={[s * 10.4, 4.1, -14.5]} rotation-y={-s * 1.05}>
-            <BigScreen url={front?.backdropUrl ?? null} size={[7.6, 4]} bend={0.5} melt={0.02} level={0.45} still={still} />
-            {[-2.1, 2.1].map((y) => (
-              <mesh key={y} position={[0, y, 0.2]} material={own.edge}>
-                <boxGeometry args={[7.2, 0.05, 0.05]} />
-              </mesh>
-            ))}
-          </group>
-        ))}
     </>
   )
 }
@@ -477,7 +463,7 @@ export default function GrandHall({ still, desktop }: { still: boolean; desktop:
       {films.length > 0 && (
         <>
           <FilmStrips films={films} />
-          <Screens still={still} few={!desktop} />
+          <Screens still={still} />
         </>
       )}
     </>

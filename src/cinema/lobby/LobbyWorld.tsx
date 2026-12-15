@@ -7,7 +7,7 @@ import { runClips } from '../clips'
 import { Motes, Ready, useCleanScene } from '../world/parts'
 import { acts, stage } from '../world/stage'
 import GrandHall from './GrandHall'
-import { gallery, useGallery } from './gallery'
+import { useGallery } from './gallery'
 import { hall, useHall } from './hall'
 import Launch from './Launch'
 import Aquarium from './Aquarium'
@@ -70,9 +70,8 @@ function LobbyCamera({ reducedMotion, tier }: { reducedMotion: boolean; tier: De
       const k = e.pointerType === 'touch' ? 0.8 : 1
       const r = rig.current
       r.yaw += (e.clientX - held.x) * 0.0035 * k
-      // Over the gallery the walls, the ceiling and the floor all play films, so the head turns further: right down to the feet.
-      const [low, high] = gallery.get().on ? [-1.25, 1.2] : [-0.5, 0.9]
-      r.pitch = THREE.MathUtils.clamp(r.pitch + (e.clientY - held.y) * 0.0028 * k, low, high)
+      // The walls, the ceiling and the floor all play films, so the head turns a long way: right down to the feet.
+      r.pitch = THREE.MathUtils.clamp(r.pitch + (e.clientY - held.y) * 0.0028 * k, -1.25, 1.2)
       held.x = e.clientX
       held.y = e.clientY
       idle.current = 0
@@ -168,8 +167,8 @@ function LobbyCamera({ reducedMotion, tier }: { reducedMotion: boolean; tier: De
     // The picture sits a little high, leaving room for the panel below.
     const down = (tall ? 0.09 : 0.05) * (1 - r.picked)
     camera.setViewOffset(size.width, size.height, 0, size.height * down, size.width, size.height)
-    // Over the gallery the walls and floor play too, a few at a time.
-    runClips(clock.elapsedTime, gallery.get().on ? (tier === 'desktop' ? 3 : tier === 'tablet' ? 2 : 1) : 1)
+    // The walls and floor play too, a few at a time.
+    runClips(clock.elapsedTime, tier === 'desktop' ? 3 : tier === 'tablet' ? 2 : 1)
   }, -10)
   return null
 }
@@ -187,7 +186,7 @@ export default function LobbyWorld({ tier, reducedMotion }: { tier: DeviceTier; 
       <Motes count={desktop ? 190 : 60} spread={[20, 9, 34]} color="#ffe9b8" size={0.8} still={reducedMotion} />
       <Posters still={reducedMotion} />
       {showing && <Launch still={reducedMotion} tier={tier} />}
-      {showing && <Aquarium still={reducedMotion} tier={tier} />}
+      <Aquarium still={reducedMotion} tier={tier} />
       {any && <Ready />}
     </>
   )
