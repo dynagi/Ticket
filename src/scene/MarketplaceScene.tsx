@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { useProgress } from '@react-three/drei'
 import * as THREE from 'three'
@@ -174,6 +174,9 @@ export default function MarketplaceScene({ tier, reducedMotion, view, stage, air
   const [level, setLevel] = useState(START_LEVEL)
   const { dpr, samples } = LEVELS[level]
   const inCity = view === 'city'
+  // One camera object for the life of the scene. A fresh object here would be applied to the camera
+  // on every render, snapping it back to this position and undoing whatever world is driving it.
+  const startCamera = useMemo(() => ({ fov: 50, near: 0.2, far: 1500, position: [120, 190, 360] as [number, number, number] }), [])
   const [cityBuilt, setCityBuilt] = useState(inCity)
   if (inCity && !cityBuilt) setCityBuilt(true)
 
@@ -189,7 +192,7 @@ export default function MarketplaceScene({ tier, reducedMotion, view, stage, air
         dpr={Math.min(maxDpr, dpr)}
         frameloop={view === 'off' ? 'never' : 'always'}
         gl={{ antialias: tier !== 'desktop', powerPreference: 'high-performance' }}
-        camera={{ fov: 50, near: 0.2, far: 1500, position: [120, 190, 360] }}
+        camera={startCamera}
         onPointerMissed={() => setHovered(null)}
         // Only the picture is hidden from screen readers; buttons floating in the scene are not.
         onCreated={({ gl }) => gl.domElement.setAttribute('aria-hidden', 'true')}

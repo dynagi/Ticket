@@ -34,6 +34,8 @@ interface Air extends Choices {
   tapping: boolean
   /** The bus is at the gate and its doors are open. */
   busHere: boolean
+  /** While walking the aisle: the free seat you are standing beside. */
+  beside: string | null
   /** Which day's flights are showing. */
   day: string
   /** Seats being looked at from inside the cabin rather than along it. */
@@ -55,7 +57,7 @@ const start: Air = {
   x: 0, z: 26, angle: Math.PI,
   pad: { x: 0, y: 0 }, turn: 0,
   walkingTo: null, at: null, over: null, ready: false,
-  belt: false, tapping: false, busHere: false,
+  belt: false, tapping: false, busHere: false, beside: null,
   day: '', sitting: null, booked: false, cabinView: 'above', overClass: null, klass: null,
 }
 
@@ -70,7 +72,7 @@ export const air = {
   },
   /** Start again, keeping where the visitor is standing. */
   reset() {
-    air.set({ ...emptyChoices(), step: 'ticket', walkingTo: null, belt: false, tapping: false, busHere: false, sitting: null, booked: false, cabinView: 'above', overClass: null, klass: null })
+    air.set({ ...emptyChoices(), step: 'ticket', walkingTo: null, belt: false, tapping: false, busHere: false, beside: null, sitting: null, booked: false, cabinView: 'above', overClass: null, klass: null })
   },
 }
 
@@ -96,4 +98,11 @@ export function takeSeat(id: string, rupees: number, klass: CabinClass['id']) {
 export function toggleMeal(id: string) {
   const meals = state.meals.includes(id) ? state.meals.filter((m) => m !== id) : [...state.meals, id]
   air.set({ meals, paid: false })
+}
+
+// While developing, the journey is reachable from the browser console: `air.set({ step: 'gate' })`,
+// `takeFlight(...)` and so on, so a late step can be looked at without walking the whole terminal.
+// Vite drops this branch from a production build.
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  Object.assign(window as unknown as Record<string, unknown>, { air, takeFlight, takeSeat })
 }

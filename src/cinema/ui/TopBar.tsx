@@ -48,7 +48,8 @@ export default function TopBar({ overlay = false }: { overlay?: boolean }) {
           <ArrowLeft className="h-[18px] w-[18px]" aria-hidden="true" />
           Back
         </button>
-        <Link to="/" onClick={leaveForOverview} aria-label="AURA home" className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-paper/90 px-3 text-navy max-sm:hidden">
+        {/* The way back to the city, on every screen and at every size: Back only steps up one. */}
+        <Link to="/" onClick={leaveForOverview} aria-label="Back to the city" title="Back to the city" className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-paper/90 px-3 text-navy">
           <AuraMark className="h-8 w-8 text-accent" />
           <span className="font-sora text-xl font-extrabold tracking-wide max-sm:sr-only">AURA</span>
         </Link>

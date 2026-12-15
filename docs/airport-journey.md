@@ -71,3 +71,97 @@ The camera's three positions are worked out in `cabinView.ts`, away from the sce
 can be checked: that the whole aircraft fits in the first frame, that each class shot is aimed at
 its own class, and that sitting in a seat really puts your eyes in that seat, looking out of its
 own side of the aircraft.
+
+## Third person
+
+Nothing in the journey is seen through the traveller's own eyes. You watch them from behind:
+
+- **The concourse.** `src/air/world/chase.ts` works out the shot — 4.6 m behind the traveller, 2.5 m
+  up, aimed 2.4 m in front of them at head height. The boom shortens in 0.4 m steps whenever the
+  point behind them is somewhere a person could not stand (a wall, a counter, a planter), and
+  collapses to nothing in a tight corner, where the traveller is hidden rather than shown inside
+  out. `Walker.tsx` draws the traveller: coat, head, swinging legs and arms, a case wheeled along.
+- **The apron.** `rideCamera` in `ride.ts` trails the bus from 11 m back and 5.4 m up, swinging from
+  side-on at the kerb to straight behind it by the time it parks, so the arrival looks along the bus
+  at the aircraft.
+- **The cabin.** `seatShot` sits just behind and above the chosen seat, off the aisle side, so you
+  see the traveller sitting in it with the window beyond; `Sitter` in `CabinWorld.tsx` puts them
+  there.
+
+## Artwork
+
+Textures are painted in code and stay that way by default. `npm run art` paints over them with
+Nano Banana (Gemini's image model): prompts in `art/manifest.json`, pictures into `public/art`,
+picked up by `artImage` in `src/scene/generatedArt.ts`. A missing PNG is simply never used, so the
+site runs the same with no art folder and no API key. Needs `GEMINI_API_KEY` in `.env.local`, which
+is git-ignored; the PNGs are committed so nobody else needs a key.
+
+## How it looks
+
+The terminal is set at dusk, because warm light on polished stone flatters a scene built out of
+boxes.
+
+- `sky.tsx` paints a graded evening sky (shader dome, no texture fetched) and renders the same
+  gradient once into a cube map with `PMREMGenerator`, which becomes `scene.environment`. That is
+  what the brass, the steel and the glass are reflecting. A city stands on the horizon beyond the
+  grass.
+- The light is one low golden sun coming in across the apron at 2.6, a cool fill from the entrance
+  end, and a quiet hemisphere. The hall's own light comes from brass rings hung down the centre, a
+  cove running the length of both walls, and a warm downlight at every counter.
+- The floor is `MeshReflectorMaterial` on a desktop and the plain painted stone elsewhere, so the
+  hall stands upside down in it only where there is a GPU to spare. The texture under it is warm
+  cream slabs with a dark inlay band edged in brass down the walkway.
+- Counters carry a brass edge under the stone top, a kick rail at the foot and a brass surround on
+  the hanging sign. The planters have brass bands and a palm each.
+
+## The aircraft
+
+`aero.ts` holds the shapes, so the jets on the apron and the one you board are the same aeroplane:
+
+- `fuselageGeometry` lathes a half-profile — a rounded nose, a straight tube and a finer tail cone —
+  and lays it along z with the nose at +z.
+- `wingGeometry` builds a planform from a `Shape`: long root chord, short tip chord, swept back as
+  it goes out. The same function cuts the wings, the tailplane and the fin.
+- On top of those: winglets, engines on pylons with an inlet ring, a spinner and a dark fan face,
+  nose gear and a two-wheel bogie under each wing root, a cheatline and a trim line, lit cabin
+  windows down both sides, a flight deck at the nose, door outlines, a red beacon that pulses and
+  wingtip strobes that double-flash with navigation lights — red to port, green to starboard.
+
+## The cabin, built to the reel
+
+The reel this is modelled on (instagram.com/reel/Df5LH0-RKTx) is behind a login, so its frames were
+never available: what follows was built from its caption, which describes a 3D aircraft above the
+clouds, a roof that turns to glass, each class lighting up with its price, one tap flying you into
+a seat, the view out of your own window before you pay, and an upgrade into a first-class suite and
+then "The Residence".
+
+- **Above the clouds.** A shader sky, a sun with its glare, and two decks of cloud that slide aft,
+  which is what makes the aircraft look as though it is flying rather than parked in a void.
+- **The glass roof.** `roofGlass(view)` lerps the roof's opacity: see-through from outside, solid
+  once you are in a seat.
+- **A class is a lit stretch of the aircraft**, not a label: a band of light along the floor and
+  along the bins in the class's own colour, a divider across the cabin at its front, and its name,
+  its "from" price and how many seats are left standing over it. Hovering lights it.
+- **Tapping a class flies you into it**; tapping a seat sits you in it. The lid that catches a tap
+  on a whole class only exists in the overhead view, or it would swallow every tap meant for a seat.
+- **Seats** are a cushion, a leaning back, a headrest and a pair of armrests, drawn as four
+  instanced meshes so a 300-seat aircraft is still four draw calls.
+- **The Residence** is a room in the nose, ahead of the suites: a sofa with timber arms, a low table,
+  a screen, a double bed made up under a reading light behind a timber screen, and a glazed shower
+  with a brass rose.
+
+## Walking the aisle
+
+`cabinWalk.ts` is the pure half: `aislesOf` reads the aisles off the widest class's layout, so a
+narrow body has one and a wide body two; `standableInCabin` lets you stand in an aisle or in either
+galley, which are open across the tube, and nowhere else; `walkCabin` slides you along a row rather
+than stopping dead against it; `seatBeside` says which free seat you are standing next to; and
+`cabinChase` is the camera, behind the shoulder and pulled in at the ends.
+
+`CabinWalker.tsx` drives it with the concourse's controls — W A S D or the arrows, drag to turn,
+space or enter to sit — and the panel shows the seat you are beside with a "Sit in 14A" button.
+While you walk, the roof goes solid, the class dividers are taken out of the way, and `Look` keeps
+its hands off the camera.
+
+The traveller figure now lives in `traveller.tsx`, so the same person walks the concourse and the
+aisle.

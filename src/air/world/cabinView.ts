@@ -4,7 +4,7 @@
 
 import type { AirSeat, CabinClass, CabinPlan } from '../data/cabin'
 
-export type CabinView = 'above' | 'class' | 'seat'
+export type CabinView = 'above' | 'class' | 'seat' | 'walk'
 
 export interface Shot {
   pos: [number, number, number]
@@ -50,9 +50,10 @@ export function seatShot(plan: CabinPlan, seat: AirSeat): Shot {
   const side = seat.x < 0 ? -1 : 1
   const wall = (plan.width / 2) * side
   return {
-    pos: [seat.x, 1.14, seat.z - 0.06],
-    // Turned towards the nearest window, and a little forward, as you would sit.
-    look: [wall * 2.6, 0.92, seat.z + 1.7],
+    // Over the traveller's shoulder: behind the seat, a little above it and off the aisle side, so
+    // you see them sitting there with the window beyond.
+    pos: [seat.x - side * 0.46, 1.52, seat.z - 1.05],
+    look: [wall * 1.9, 0.95, seat.z + 1.35],
     fov: 62,
   }
 }
@@ -65,7 +66,7 @@ export function shotFor(plan: CabinPlan, view: CabinView, klass: CabinClass['id'
 }
 
 /** How see-through the roof is in each view: glass from outside, solid once you are inside. */
-export const roofGlass = (view: CabinView) => (view === 'seat' ? 1 : view === 'class' ? 0.1 : 0.06)
+export const roofGlass = (view: CabinView) => (view === 'seat' || view === 'walk' ? 1 : view === 'class' ? 0.1 : 0.06)
 
 /** The cheapest free seat in a class, which is the price its label shows. */
 export function fromPrice(plan: CabinPlan, klass: CabinClass['id']) {

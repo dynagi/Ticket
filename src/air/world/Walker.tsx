@@ -1,26 +1,33 @@
-// Walking the concourse. The keyboard, the thumb pad and the drag of a finger all move the same
-// person; finishing a counter hands the walk over to the terminal, which carries you to the next.
+// Walking the concourse, seen over the traveller's shoulder. The keyboard, the thumb pad and the
+// drag of a finger all move the same person; finishing a counter hands the walk over to the
+// terminal, which carries you to the next.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { air } from '../store'
 import type { Step } from '../journey'
 import { deskNear, obstacles, routeTo, standAt, deskFor, walk } from './terminal'
+import { BOOM, chaseShot } from './chase'
+import type { AirMats } from './mats'
+import { Traveller, type TravellerHandle } from './traveller'
 
-/** Eye height, in metres. */
-const EYES = 1.68
 const PACE = 4.4
 const RUN = 8.2
 
-export default function Walker({ still }: { still: boolean }) {
+export default function Walker({ still, mats }: { still: boolean; mats: AirMats }) {
   const camera = useThree((s) => s.camera)
   const gl = useThree((s) => s.gl)
   const here = useRef({ x: air.get().x, z: air.get().z })
   const look = useRef(air.get().angle)
   const keys = useRef(new Set<string>())
   const bob = useRef(0)
+  const stride = useRef(0)
   const boxes = useRef(obstacles())
+  const figure = useRef<TravellerHandle>(null)
+  const shoulder = useRef(BOOM.back)
+  const eye = useMemo(() => new THREE.Vector3(), [])
+  const aim = useMemo(() => new THREE.Vector3(), [])
   const guided = useRef<{ points: { x: number; z: number }[]; legs: number[]; total: number; gone: number; to: Step } | null>(null)
   const told = useRef(0)
 
@@ -46,7 +53,7 @@ export default function Walker({ still }: { still: boolean }) {
     }
   }, [])
 
-  // Dragging anywhere on the picture turns you, so a touchscreen can look around.
+  // Dragging anywhere on the picture swings the camera round the traveller.
   useEffect(() => {
     const el = gl.domElement
     let from: { x: number; id: number } | null = null
@@ -70,13 +77,14 @@ export default function Walker({ still }: { still: boolean }) {
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.05)
     const state = air.get()
+    let moving = 0
 
     // A counter has asked for the visitor: lay a route and start walking it.
     if (state.walkingTo && guided.current?.to !== state.walkingTo) {
       const points = routeTo(here.current.x, here.current.z, state.walkingTo)
       if (points.length > 1) {
-        const legs = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.z - points[i].z))
-        guided.current = { points, legs, total: legs.reduce((n, l) => n + l, 0), gone: 0, to: state.walkingTo }
+        const legList = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.z - points[i].z))
+        guided.current = { points, legs: legList, total: legList.reduce((n, l) => n + l, 0), gone: 0, to: state.walkingTo }
         // With reduced motion the walk is skipped: you are simply there.
         if (still) guided.current.gone = guided.current.total
       } else {
@@ -96,10 +104,10 @@ export default function Walker({ still }: { still: boolean }) {
       here.current = { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k }
       // Face the way you are walking, then turn to the desk as you arrive.
       const desk = deskFor(g.to)
-      const facing = g.gone > g.total - 2.5 && desk ? standAt(desk).angle : Math.atan2(b.x - a.x, b.z - a.z) + Math.PI
-      let turn = ((facing - look.current + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI
+      const facing = g.gone > g.total - 2.5 && desk ? standAt(desk).angle : Math.atan2(b.x - a.x, b.z - a.z)
+      const turn = ((facing - look.current + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI
       look.current += turn * Math.min(1, dt * 5)
-      bob.current += dt * 9
+      moving = g.gone < g.total ? 1 : 0
       if (g.gone >= g.total) {
         air.set({ walkingTo: null, step: g.to })
         guided.current = null
@@ -116,14 +124,35 @@ export default function Walker({ still }: { still: boolean }) {
         const dx = (Math.sin(look.current) * ahead + Math.sin(look.current + Math.PI / 2) * side) * speed
         const dz = (Math.cos(look.current) * ahead + Math.cos(look.current + Math.PI / 2) * side) * speed
         here.current = walk(here.current.x, here.current.z, dx, dz, boxes.current)
-        bob.current += dt * (k.has('shift') ? 13 : 9)
+        moving = k.has('shift') ? 1.45 : 1
       }
     }
 
-    camera.position.set(here.current.x, EYES + Math.sin(bob.current) * 0.035, here.current.z)
-    camera.quaternion.setFromEuler(new THREE.Euler(0, look.current, 0, 'YXZ'))
-    if (camera instanceof THREE.PerspectiveCamera && camera.fov !== 62) {
-      camera.fov = 62
+    // The traveller stands where the walk has got to, facing the way they are going.
+    stride.current += dt * moving * 7.2
+    bob.current += dt * moving * 9
+    const body = figure.current?.group
+    if (body) {
+      body.position.set(here.current.x, Math.abs(Math.sin(bob.current)) * 0.03, here.current.z)
+      body.rotation.y = look.current
+      // Pressed into a corner the camera ends up inside the traveller: hide them rather than show
+      // the inside of a head.
+      body.visible = shoulder.current > 1.6
+    }
+    figure.current?.stride(stride.current, moving)
+
+    // The camera rides behind them, pulling in close rather than through a wall or a counter.
+    const shot = chaseShot(here.current.x, here.current.z, look.current, boxes.current)
+    shoulder.current = shot.reach
+    eye.set(...shot.pos)
+    // Eased, so the view settles behind a turn instead of snapping round with it. Worked out from
+    // the real time since the last frame rather than a clamped step, so a slow machine's camera
+    // still keeps up with the traveller instead of trailing further behind every frame.
+    camera.position.lerp(eye, still ? 1 : 1 - Math.exp(-7 * raw))
+    aim.set(...shot.aim)
+    camera.lookAt(aim)
+    if (camera instanceof THREE.PerspectiveCamera && camera.fov !== 58) {
+      camera.fov = 58
       camera.updateProjectionMatrix()
     }
 
@@ -140,7 +169,8 @@ export default function Walker({ still }: { still: boolean }) {
     }
   })
 
-  return null
+  // The traveller you are following, drawn by the shared figure.
+  return <Traveller ref={figure} mats={mats} />
 }
 
 /** Send the visitor to a counter, walking. */

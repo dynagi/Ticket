@@ -17,10 +17,10 @@ export interface Pose {
 }
 
 /** Where the bus waits at the gate, nose along the terminal's face. */
-export const BUS_STOP: Pose = { x: 7, z: HALL.back - 6, angle: -Math.PI / 2 }
+export const BUS_STOP: Pose = { x: 2, z: HALL.back - 7, angle: -Math.PI / 2 }
 
 /** Where it comes in from, off to the side of the terminal. */
-const BUS_START: Pose = { x: 64, z: HALL.back - 6, angle: -Math.PI / 2 }
+const BUS_START: Pose = { x: 64, z: HALL.back - 7, angle: -Math.PI / 2 }
 
 /** The corners of the drive out to a stand: along the terminal, then down the lead-in line. */
 export function ridePath(stand: number) {
@@ -80,14 +80,20 @@ export function busAt(t: number, stand: number): Pose {
   return along(ridePath(stand), eased(Math.max(0, Math.min(1, t))))
 }
 
-/** Where a rider's eyes are: in the bus, a little above its floor and behind the windscreen. */
+/**
+ * The camera that follows the bus across the apron: behind it and above, with the aircraft it is
+ * heading for kept in the frame. Third person, like the walk through the terminal.
+ */
 export function rideCamera(t: number, stand: number): { pos: [number, number, number]; look: [number, number, number] } {
   const now = busAt(t, stand)
-  const ahead = busAt(Math.min(1, t + 0.04), stand)
-  const side = now.angle + Math.PI / 2
+  const ahead = busAt(Math.min(1, t + 0.05), stand)
+  // Swing in from side-on at the start to straight behind by the time it parks, so the arrival
+  // looks along the bus at the aircraft.
+  const swing = (1 - Math.min(1, Math.max(0, t))) * 0.7
+  const behind = now.angle + Math.PI + swing
   return {
-    pos: [now.x - Math.sin(side) * 0.9, 2.5, now.z - Math.cos(side) * 0.9],
-    // Looking out of the windows, towards where the bus is going.
-    look: [ahead.x + Math.sin(now.angle) * 6, 2.2, ahead.z + Math.cos(now.angle) * 6],
+    pos: [now.x + Math.sin(behind) * 11, 5.4, now.z + Math.cos(behind) * 11],
+    // Aimed past the bus at the stand it is making for.
+    look: [ahead.x + Math.sin(now.angle) * 4, 2.1, ahead.z + Math.cos(now.angle) * 4],
   }
 }

@@ -3,6 +3,7 @@
 
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
+import { MeshReflectorMaterial } from '@react-three/drei'
 import * as THREE from 'three'
 import { clock, flightsOn } from '../data/flights'
 import { useAir } from '../store'
@@ -11,19 +12,41 @@ import { BaggageCounter, CouponsCounter, FoodCounter, PaymentCounter, TicketCoun
 import { GateEnd } from './gate'
 import { useAirMats, type AirMats } from './mats'
 import { B, C, Downlight, Ready, span, Words } from './parts'
+import { DuskSky, Skyline, SkyLight } from './sky'
+import { APRON_TO } from './airfield'
 import { DESKS, HALL, obstacles } from './terminal'
 import Walker from './Walker'
 
 /** The shell: floor, side walls, the glazed front and back, and the ribbed roof over it all. */
-function Shell({ mats }: { mats: AirMats }) {
+function Shell({ mats, polished }: { mats: AirMats; polished: boolean }) {
   const length = HALL.front - HALL.back
   const mid = (HALL.front + HALL.back) / 2
   const ribs = useMemo(() => span(Math.round(length / 6), HALL.back + 3, HALL.front - 3), [length])
   return (
     <group>
-      <mesh position={[0, 0, mid]} rotation-x={-Math.PI / 2} material={mats.floor} receiveShadow>
-        <planeGeometry args={[HALL.half * 2, length]} />
-      </mesh>
+      {/* The floor. On a desktop it is polished enough to hold the hall upside down in it. */}
+      {polished ? (
+        <mesh position={[0, 0, mid]} rotation-x={-Math.PI / 2} receiveShadow>
+          <planeGeometry args={[HALL.half * 2, length]} />
+          <MeshReflectorMaterial
+            map={mats.floor.map}
+            mirror={0.34}
+            blur={[320, 90]}
+            resolution={1024}
+            mixBlur={1.1}
+            mixStrength={2.2}
+            depthScale={0.9}
+            minDepthThreshold={0.3}
+            maxDepthThreshold={1.3}
+            roughness={0.5}
+            metalness={0.22}
+          />
+        </mesh>
+      ) : (
+        <mesh position={[0, 0, mid]} rotation-x={-Math.PI / 2} material={mats.floor} receiveShadow>
+          <planeGeometry args={[HALL.half * 2, length]} />
+        </mesh>
+      )}
       {/* Side walls, glazed above head height so the daylight comes in. */}
       {[-1, 1].map((s) => (
         <group key={s}>
@@ -31,7 +54,14 @@ function Shell({ mats }: { mats: AirMats }) {
           <mesh position={[s * HALL.half, 7.6, mid]} rotation-y={Math.PI / 2} material={mats.glass}>
             <planeGeometry args={[length, 6.4]} />
           </mesh>
-          {ribs.map((z) => <C key={z} p={[s * (HALL.half - 0.2), 5.6, z]} r={0.16} h={11.2} m={mats.steel} />)}
+          {ribs.map((z) => <C key={z} p={[s * (HALL.half - 0.2), 5.6, z]} r={0.16} h={11.2} m={mats.rib} />)}
+          {/* A cove of warm light where the wall meets the glazing, the length of the hall. */}
+          <B p={[s * (HALL.half - 0.45), 4.5, mid]} s={[0.5, 0.26, length - 4]} m={mats.glow} />
+          <B p={[s * (HALL.half - 0.5), 4.2, mid]} s={[0.7, 0.12, length - 4]} m={mats.brass} />
+          {/* A brass handrail along the wall, at the height of a hand. */}
+          <mesh position={[s * (HALL.half - 0.7), 1.05, mid]} rotation-x={Math.PI / 2} material={mats.brass}>
+            <cylinderGeometry args={[0.05, 0.05, length - 6, 10]} />
+          </mesh>
         </group>
       ))}
       {/* The roof: a shallow vault on steel ribs. */}
@@ -48,9 +78,9 @@ function Shell({ mats }: { mats: AirMats }) {
         <group key={z}>
           <mesh position={[0, HALL.roof - 0.05, z]} rotation-x={Math.PI / 2}>
             <planeGeometry args={[7, 5]} />
-            <meshStandardMaterial color="#ffffff" emissive="#eaf2ff" emissiveIntensity={0.9} />
+            <meshStandardMaterial color="#ffffff" emissive="#f6e6ff" emissiveIntensity={0.55} />
           </mesh>
-          <Downlight p={[0, HALL.roof - 1.5, z]} color="#f2f6ff" power={40} />
+          <Downlight p={[0, HALL.roof - 1.5, z]} color="#ffeccd" power={26} />
         </group>
       ))}
       {/* The entrance, with its doors, at the near end. */}
@@ -75,6 +105,32 @@ function Shell({ mats }: { mats: AirMats }) {
   )
 }
 
+/** Brass rings of light hung down the middle of the hall, over the walkway. */
+function Rings({ mats }: { mats: AirMats }) {
+  return (
+    <group>
+      {span(5, HALL.back + 16, HALL.front - 12).map((z) => (
+        <group key={z} position={[0, 0, z]}>
+          <C p={[0, HALL.roof - 1.4, 0]} r={0.035} h={2.8} m={mats.brass} />
+          <mesh position={[0, HALL.roof - 2.9, 0]} rotation-x={Math.PI / 2} material={mats.brass}>
+            <torusGeometry args={[2.6, 0.1, 10, 48]} />
+          </mesh>
+          <mesh position={[0, HALL.roof - 3.0, 0]} rotation-x={Math.PI / 2} material={mats.glow}>
+            <torusGeometry args={[2.6, 0.055, 8, 48]} />
+          </mesh>
+          <mesh position={[0, HALL.roof - 3.5, 0]} rotation-x={Math.PI / 2} material={mats.brass}>
+            <torusGeometry args={[1.5, 0.07, 10, 36]} />
+          </mesh>
+          <mesh position={[0, HALL.roof - 3.6, 0]} rotation-x={Math.PI / 2} material={mats.glow}>
+            <torusGeometry args={[1.5, 0.04, 8, 36]} />
+          </mesh>
+          <pointLight position={[0, HALL.roof - 3.4, 0]} color="#ffd79a" intensity={26} distance={22} decay={2} />
+        </group>
+      ))}
+    </group>
+  )
+}
+
 /** The planters either side of the walkway: something green, and something to walk around. */
 function Planters({ mats }: { mats: AirMats }) {
   const boxes = useMemo(() => obstacles().filter((b) => Math.abs(b.halfX - 1.4) < 0.01), [])
@@ -84,12 +140,21 @@ function Planters({ mats }: { mats: AirMats }) {
         <group key={i} position={[b.x, 0, b.z]}>
           <B p={[0, 0.3, 0]} s={[2.8, 0.6, 2.8]} m={mats.stone} />
           <B p={[0, 0.62, 0]} s={[2.5, 0.1, 2.5]} m={mats.soil} />
-          <C p={[0, 1.4, 0]} r={0.09} h={1.6} m={mats.wood} />
-          {span(3, 0.6, 1.4).map((r, k) => (
-            <mesh key={r} position={[0, 2.1 + k * 0.42, 0]} material={mats.leaf} castShadow>
-              <sphereGeometry args={[1.5 - k * 0.42, 10, 8]} />
-            </mesh>
+          {/* A brass band round the stone, and a palm standing out of it. */}
+          <mesh position={[0, 0.56, 0]} rotation-x={Math.PI / 2} material={mats.brass}>
+            <torusGeometry args={[1.42, 0.05, 8, 24]} />
+          </mesh>
+          <C p={[0, 1.9, 0]} r={0.12} h={2.6} r2={0.16} m={mats.wood} />
+          {span(9, 0, Math.PI * 2).slice(0, 8).map((a, k) => (
+            <group key={a} rotation-y={a} position={[0, 3.1, 0]}>
+              <mesh position={[0.95, k % 2 ? 0.2 : -0.05, 0]} rotation-z={k % 2 ? -0.5 : -0.95} material={mats.leaf} castShadow>
+                <boxGeometry args={[2.1, 0.05, 0.52]} />
+              </mesh>
+            </group>
           ))}
+          <mesh position={[0, 3.2, 0]} material={mats.leaf}>
+            <sphereGeometry args={[0.3, 10, 8]} />
+          </mesh>
         </group>
       ))}
     </group>
@@ -204,19 +269,28 @@ export default function TerminalWorld({ still, desktop }: { still: boolean; desk
   return (
     <group>
       <Ready />
-      <hemisphereLight args={['#dfeaff', '#6c6a62', 1.1]} />
+      <SkyLight />
+      <DuskSky />
+      <Skyline z={APRON_TO - 300} mats={mats} />
+      <hemisphereLight args={['#bfd4f2', '#5a4a38', 0.5]} />
+      {/* The evening sun, low and off to one side, coming in over the apron. */}
       <directionalLight
-        position={[60, 90, 40]}
-        intensity={1.5}
+        position={[-120, 44, -190]}
+        intensity={2.6}
+        color="#ffcf92"
         castShadow={desktop}
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={[2048, 2048]}
+        shadow-bias={-0.0006}
         shadow-camera-left={-70}
         shadow-camera-right={70}
         shadow-camera-top={70}
         shadow-camera-bottom={-70}
-        shadow-camera-far={260}
+        shadow-camera-far={420}
       />
-      <Shell mats={mats} />
+      {/* Fill from the entrance end, so the near half of the hall is not a silhouette. */}
+      <directionalLight position={[40, 36, 120]} intensity={0.6} color="#cfe0ff" />
+      <Rings mats={mats} />
+      <Shell mats={mats} polished={desktop && !still} />
       <Planters mats={mats} />
       <Board mats={mats} />
       <Crowd mats={mats} still={still} />
@@ -227,7 +301,7 @@ export default function TerminalWorld({ still, desktop }: { still: boolean; desk
       <GateEnd mats={mats} />
       <Airfield mats={mats} />
       <Stands mats={mats} />
-      <Walker still={still} />
+      <Walker still={still} mats={mats} />
     </group>
   )
 }

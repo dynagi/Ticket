@@ -2,7 +2,8 @@
 // you wants, and the boarding pass that follows you through it. The choosing itself happens in
 // the scene; these panels say what has been chosen and what is left.
 
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { navigateTo } from '../app/navigator'
 import { bestSeats, cabinPlan, type CabinClass } from './data/cabin'
 import { clock, dayKey, span } from './data/flights'
 import { BAG_ALLOWANCE, bill, blocking, overweight, reachable, STEPS, STEP_NAMES } from './journey'
@@ -152,9 +153,25 @@ function Counter() {
         </p>
       )}
       {step === 'payment' && (
-        <p className="mt-1 text-sm text-ivory/75">
-          {c.paid ? 'Paid. The receipt is printing.' : `${money(bill(c).total)} to pay. Tap the card on the terminal.`}
-        </p>
+        <>
+          <p className="mt-1 text-sm text-ivory/75">
+            {c.paid ? 'Paid. The receipt is printing.' : `${money(bill(c).total)} to pay. Tap the card on the terminal.`}
+          </p>
+          {/* The card reader on the counter is a small thing to hit; this does the same. */}
+          {!c.paid && (
+            <button
+              type="button"
+              disabled={c.tapping}
+              onClick={() => {
+                air.set({ tapping: true })
+                window.setTimeout(() => air.set({ tapping: false, paid: true }), 1400)
+              }}
+              className="mt-2 w-full rounded-full bg-aqua/20 px-4 py-2 text-sm font-semibold text-aqua transition hover:bg-aqua/30 disabled:opacity-50"
+            >
+              {c.tapping ? 'Reading…' : 'Tap the card'}
+            </button>
+          )}
+        </>
       )}
       {step === 'gate' && (
         <p className="mt-1 text-sm text-ivory/75">
@@ -183,6 +200,8 @@ function SeatPanel() {
   const flight = useAir((s) => s.flight)
   const chosen = useAir((s) => s.seat)
   const view = useAir((s) => s.cabinView)
+  const klassId = useAir((s) => s.klass)
+  const beside = useAir((s) => s.beside)
   const booked = useAir((s) => s.booked)
   const plan = useMemo(() => (flight ? cabinPlan(flight) : null), [flight])
   if (!plan) return <p className="mt-1 text-sm text-ivory/75">No flight chosen yet.</p>
@@ -194,12 +213,22 @@ function SeatPanel() {
     const best = bestSeats(plan, id, 1)[0]
     if (best) takeSeat(best.id, best.rupees, id)
   }
+  // Looking inside a class, rather than taking a seat in it: the same thing tapping the class in
+  // the aircraft does.
+  const lookIn = (id: CabinClass['id']) => air.set({ klass: id, cabinView: 'class', overClass: null })
+  const inClass = view === 'class' ? plan.classes.find((k) => k.id === klassId) ?? null : null
+  const besideSeat = beside ? plan.seats.find((s) => s.id === beside) ?? null : null
+  const free = inClass ? plan.seats.filter((s) => s.klass === inClass.id && !s.taken) : []
   return (
     <div className="mt-1">
       <p className="text-sm text-ivory/75">
         {view === 'seat'
           ? 'This is the view from your seat. Book it, or go back out and try another.'
-          : 'The roof is glass. Hover a class to see what it costs, then tap to fly into its best seat.'}
+          : view === 'walk'
+            ? 'Walk the aisle: W A S D or the arrows, drag to turn. Stop beside a seat to take it.'
+            : view === 'class'
+              ? 'Tap a seat in the aircraft, or pick one from the list below.'
+              : 'The roof is glass. Hover a class to see what it costs, then tap one to look inside it.'}
       </p>
       <ul className="mt-3 space-y-1 text-sm">
         {plan.classes.map((k) => {
@@ -209,7 +238,7 @@ function SeatPanel() {
               <button
                 type="button"
                 disabled={!free}
-                onClick={() => sit(k.id)}
+                onClick={() => lookIn(k.id)}
                 onPointerEnter={() => air.set({ overClass: k.id })}
                 onPointerLeave={() => air.get().overClass === k.id && air.set({ overClass: null })}
                 className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition ${
@@ -225,6 +254,76 @@ function SeatPanel() {
           )
         })}
       </ul>
+      {view === 'walk' && (
+        <div className="mt-3 rounded-xl bg-white/10 p-3">
+          {besideSeat ? (
+            <>
+              <p className="font-display text-lg">
+                Seat {besideSeat.id} <span className="text-sm font-normal text-ivory/60">· {plan.classes.find((k) => k.id === besideSeat.klass)?.name}</span>
+              </p>
+              <p className="text-xs text-ivory/65">
+                {[besideSeat.window && 'window', besideSeat.aisle && 'aisle', besideSeat.legroom && 'extra legroom'].filter(Boolean).join(' · ') || 'middle seat'}
+                {' · '}
+                {money(besideSeat.rupees)}
+              </p>
+              <button
+                type="button"
+                onClick={() => takeSeat(besideSeat.id, besideSeat.rupees, besideSeat.klass)}
+                className="mt-2 w-full rounded-full bg-ivory px-4 py-2 text-sm font-semibold text-umber"
+              >
+                Sit in {besideSeat.id}
+              </button>
+            </>
+          ) : (
+            <p className="text-sm text-ivory/70">Walk down the aisle until you are beside a free seat.</p>
+          )}
+          <button
+            type="button"
+            onClick={() => air.set({ cabinView: 'above', beside: null, over: null })}
+            className="mt-2 w-full rounded-full border border-ivory/25 px-4 py-2 text-xs font-semibold text-ivory/80 hover:border-ivory/50"
+          >
+            Step back out and see the whole aircraft
+          </button>
+        </div>
+      )}
+      {/* Every free seat in the class you are looking at, for choosing one without aiming at it. */}
+      {inClass && (
+        <div className="mt-3 rounded-xl bg-white/5 p-2">
+          <div className="flex items-center justify-between px-1 pb-1.5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-ivory/60">{inClass.name} · {free.length} free</p>
+            <button type="button" onClick={() => sit(inClass.id)} className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold hover:bg-white/20">
+              Best seat
+            </button>
+          </div>
+          <div className="flex max-h-32 flex-wrap gap-1 overflow-y-auto">
+            {free.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => takeSeat(s.id, s.rupees, s.klass)}
+                onPointerEnter={() => air.set({ over: s.id })}
+                onPointerLeave={() => air.get().over === s.id && air.set({ over: null })}
+                title={`${money(s.rupees)}${s.window ? ' · window' : s.aisle ? ' · aisle' : ''}${s.legroom ? ' · extra legroom' : ''}`}
+                className={`rounded-md px-1.5 py-1 text-[11px] font-semibold tabular-nums transition ${
+                  s.id === chosen ? 'bg-aqua text-umber' : s.window ? 'bg-white/15 text-ivory hover:bg-white/25' : 'bg-white/5 text-ivory/70 hover:bg-white/15'
+                }`}
+              >
+                {s.id}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1.5 px-1 text-[11px] text-ivory/45">The brighter ones are at a window.</p>
+        </div>
+      )}
+      {view !== 'walk' && (
+        <button
+          type="button"
+          onClick={() => air.set({ cabinView: 'walk', sitting: null })}
+          className="mt-3 w-full rounded-full bg-aqua/20 px-4 py-2 text-sm font-semibold text-aqua transition hover:bg-aqua/30"
+        >
+          Walk the aisle
+        </button>
+      )}
       {seat ? (
         <div className="mt-3 rounded-xl bg-white/10 p-3">
           <p className="font-display text-lg">
@@ -264,11 +363,7 @@ function SeatPanel() {
       ) : (
         <p className="mt-3 text-xs text-ivory/55">Nothing chosen yet.</p>
       )}
-      {booked && (
-        <p className="mt-3 text-sm font-semibold text-aqua">
-          Booked. {flight?.number} · seat {chosen} · {money(bill(air.get()).total)}
-        </p>
-      )}
+      {booked && <Booked />}
     </div>
   )
 }
@@ -317,6 +412,83 @@ function Doorstep() {
   )
 }
 
+/**
+ * The end of the journey: what was booked, and the walk back out to the street. It leaves by
+ * itself after a few seconds, so the booking does not end on a screen with nowhere to go — the
+ * count is shown, and either button ends it sooner.
+ */
+function Booked() {
+  const flight = useAir((s) => s.flight)
+  const seat = useAir((s) => s.seat)
+  const total = useMemo(() => bill(air.get()).total, [])
+  const [left, setLeft] = useState(8)
+  const [holding, setHolding] = useState(false)
+  useEffect(() => {
+    if (holding) return
+    if (left <= 0) {
+      air.reset()
+      navigateTo('/')
+      return
+    }
+    const t = window.setTimeout(() => setLeft((n) => n - 1), 1000)
+    return () => window.clearTimeout(t)
+  }, [left, holding])
+  return (
+    <div className="mt-3 rounded-xl bg-aqua/15 p-3 ring-1 ring-aqua/40">
+      <p className="font-display text-lg text-aqua">Booked</p>
+      <p className="mt-0.5 text-sm text-ivory/80">
+        {flight?.number} · {flight?.from.city} to {flight?.to.city} · seat {seat} · {money(total)}
+      </p>
+      <p className="mt-1 text-xs text-ivory/55">
+        {holding ? 'Staying aboard. Leave when you are ready.' : `Back to the city in ${left}s.`}
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            air.reset()
+            navigateTo('/')
+          }}
+          className="rounded-full bg-ivory px-3 py-1.5 text-xs font-semibold text-umber"
+        >
+          Back to the city now
+        </button>
+        {!holding && (
+          <button
+            type="button"
+            onClick={() => setHolding(true)}
+            className="rounded-full border border-ivory/25 px-3 py-1.5 text-xs font-semibold text-ivory/80 hover:border-ivory/50"
+          >
+            Stay aboard
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** The way out, from anywhere in the journey: back to the street outside the shop. */
+function BackToCity({ tone = 'quiet' }: { tone?: 'quiet' | 'loud' }) {
+  const leave = () => {
+    // The journey is left behind: coming back in starts at the ticket desk again.
+    air.reset()
+    navigateTo('/')
+  }
+  return tone === 'loud' ? (
+    <button type="button" onClick={leave} className="pointer-events-auto w-full rounded-full bg-ivory px-4 py-2 text-sm font-semibold text-umber transition hover:bg-gold-bright">
+      Back to the city
+    </button>
+  ) : (
+    <button
+      type="button"
+      onClick={leave}
+      className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-umber/85 px-3 py-1.5 text-xs font-semibold text-ivory/85 ring-1 ring-white/15 backdrop-blur transition hover:text-ivory hover:ring-white/40"
+    >
+      <span aria-hidden="true">←</span> Back to the city
+    </button>
+  )
+}
+
 export default function FlightsApp() {
   const day = useAir((s) => s.day)
   useEffect(() => {
@@ -326,6 +498,7 @@ export default function FlightsApp() {
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 font-body text-ivory md:p-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <Rail />
+        <BackToCity />
       </header>
       <div className="flex items-end justify-between gap-3">
         <div className="flex flex-col gap-3">

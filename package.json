@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "art": "node scripts/art.mjs",
     "sync:tmdb": "node scripts/sync-tmdb.mjs",
     "sync:trailers": "node scripts/trailers.mjs",
     "sync:theatres": "node scripts/sync-theatres.mjs",

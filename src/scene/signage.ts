@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 
+import { artImage, cover } from './generatedArt'
+
 export const FONTS_READY =
   typeof document !== 'undefined'
     ? Promise.all([document.fonts.load('64px "Rozha One"'), document.fonts.load('600 32px "Mukta"')]).catch(() => undefined)
@@ -75,22 +77,36 @@ export function makeSignTexture({
  * A texture drawn with the 2D canvas API. Draws now and again once the web fonts are ready;
  * call `redraw(texture)` after changing whatever `draw` reads (e.g. a departures board).
  */
-export function canvasTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) {
+export function canvasTexture(
+  width: number,
+  height: number,
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number, art?: HTMLImageElement) => void,
+  /** Optional id of a generated PNG in public/art; the painted version shows until it loads. */
+  art?: string,
+) {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
   texture.anisotropy = 8
+  let picture: HTMLImageElement | undefined
   const run = () => {
     const ctx = canvas.getContext('2d')!
     ctx.clearRect(0, 0, width, height)
-    draw(ctx, width, height)
+    if (picture) cover(ctx, picture, width, height)
+    draw(ctx, width, height, picture)
     texture.needsUpdate = true
   }
   texture.userData.redraw = run
   run()
   void FONTS_READY.then(run)
+  if (art)
+    void artImage(art).then((img) => {
+      if (!img) return
+      picture = img
+      run()
+    })
   return texture
 }
 
@@ -144,6 +160,7 @@ export function makePosterTexture({
   bottom,
   accent,
   motif,
+  art,
 }: {
   title: string
   tagline: string
@@ -152,8 +169,21 @@ export function makePosterTexture({
   bottom: string
   accent: string
   motif: PosterMotif
+  /** Id of a generated photograph in public/art; it replaces the painted sky and motif. */
+  art?: string
 }) {
-  return canvasTexture(512, 768, (ctx, w, h) => {
+  return canvasTexture(512, 768, (ctx, w, h, picture) => {
+    if (picture) {
+      // The photograph is already laid down. Darken its foot so the lettering still reads.
+      const shade = ctx.createLinearGradient(0, h * 0.52, 0, h)
+      shade.addColorStop(0, 'rgba(14,6,2,0)')
+      shade.addColorStop(0.45, 'rgba(14,6,2,0.72)')
+      shade.addColorStop(1, 'rgba(14,6,2,0.94)')
+      ctx.fillStyle = shade
+      ctx.fillRect(0, h * 0.52, w, h * 0.48)
+      poster(ctx, w, h, { title, tagline, credit, accent })
+      return
+    }
     const g = ctx.createLinearGradient(0, 0, 0, h)
     g.addColorStop(0, top)
     g.addColorStop(1, bottom)
@@ -295,20 +325,29 @@ export function makePosterTexture({
       }
     }
 
-    // Title, tagline, credits
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillStyle = '#fbebd0'
-    ctx.font = `76px ${DISPLAY_FONT}`
-    ctx.fillText(title, w / 2, h * 0.76, w - 40)
-    ctx.fillStyle = accent
-    ctx.font = `600 30px ${BODY_FONT}`
-    ctx.fillText(tagline, w / 2, h * 0.85, w - 50)
-    ctx.fillStyle = 'rgba(251,235,208,0.6)'
-    ctx.font = `22px ${BODY_FONT}`
-    ctx.fillText(credit, w / 2, h * 0.93, w - 50)
-    ctx.strokeStyle = '#e7b45a'
-    ctx.lineWidth = 8
-    ctx.strokeRect(4, 4, w - 8, h - 8)
-  })
+    poster(ctx, w, h, { title, tagline, credit, accent })
+  }, art)
+}
+
+/** The lettering every poster carries, painted or photographed: title, tagline, credit, gold frame. */
+function poster(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  { title, tagline, credit, accent }: { title: string; tagline: string; credit: string; accent: string },
+) {
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = '#fbebd0'
+  ctx.font = `76px ${DISPLAY_FONT}`
+  ctx.fillText(title, w / 2, h * 0.76, w - 40)
+  ctx.fillStyle = accent
+  ctx.font = `600 30px ${BODY_FONT}`
+  ctx.fillText(tagline, w / 2, h * 0.85, w - 50)
+  ctx.fillStyle = 'rgba(251,235,208,0.6)'
+  ctx.font = `22px ${BODY_FONT}`
+  ctx.fillText(credit, w / 2, h * 0.93, w - 50)
+  ctx.strokeStyle = '#e7b45a'
+  ctx.lineWidth = 8
+  ctx.strokeRect(4, 4, w - 8, h - 8)
 }

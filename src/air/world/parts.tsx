@@ -46,15 +46,15 @@ export function Words({ text, color = '#ffffff', p, height = 0.5, r = 0, font, g
   const tex = useMemo(() => textTexture(text, color, font), [text, color, font])
   const mat = useMemo(
     () =>
+      // Built without the glow keys when there is no glow: three warns about a key whose value is
+      // undefined, and a sign without light would print that warning once for every word in the hall.
       new THREE.MeshStandardMaterial({
         map: tex ?? undefined,
         transparent: true,
         depthWrite: false,
-        emissive: glow ? new THREE.Color(color) : new THREE.Color('#000000'),
-        emissiveMap: glow ? tex ?? undefined : undefined,
-        emissiveIntensity: glow,
         roughness: 0.6,
         side: THREE.DoubleSide,
+        ...(glow && tex ? { emissive: new THREE.Color(color), emissiveMap: tex, emissiveIntensity: glow } : {}),
       }),
     [tex, color, glow],
   )

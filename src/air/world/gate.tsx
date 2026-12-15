@@ -1,7 +1,7 @@
 // The gate end of the concourse: the lounge you wait in, the board counting the boarding down,
 // and the bus that pulls up outside to take you to the aircraft.
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { clock } from '../data/flights'
@@ -44,6 +44,11 @@ export function Bus({ pose, open, mats }: { pose: Pose; open: boolean; mats: Air
   })
   const body = useMemo(() => new THREE.MeshStandardMaterial({ color: '#2f6fae', roughness: 0.4, metalness: 0.25 }), [])
   const roof = useMemo(() => new THREE.MeshStandardMaterial({ color: '#e9edf2', roughness: 0.5 }), [])
+  // A lit bus at dusk, or you would never pick it out through the terminal's glass.
+  const lit = useMemo(() => new THREE.MeshStandardMaterial({ color: '#fff4de', emissive: '#ffe3ad', emissiveIntensity: 2.2, roughness: 0.6 }), [])
+  const lamp = useMemo(() => new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 3.4, roughness: 0.4 }), [])
+  const tail = useMemo(() => new THREE.MeshStandardMaterial({ color: '#5a0f0b', emissive: '#ff3b30', emissiveIntensity: 2.2, roughness: 0.5 }), [])
+  useEffect(() => () => { lit.dispose(); lamp.dispose(); tail.dispose() }, [lit, lamp, tail])
   return (
     <group position={[pose.x, 0, pose.z]} rotation-y={pose.angle}>
       <B p={[0, 1.7, 0]} s={[3.1, 1.9, 11.5]} m={body} />
@@ -66,6 +71,21 @@ export function Bus({ pose, open, mats }: { pose: Pose; open: boolean; mats: Air
         </mesh>
       )))}
       <Words text="AURA APRON" p={[-1.58, 1.0, -2]} height={0.26} r={-Math.PI / 2} color="#dceeff" />
+      {/* Interior lights, a lit destination sign over the windscreen, and headlamps. */}
+      <B p={[0, 2.6, 0]} s={[2.6, 0.08, 10.4]} m={lit} />
+      <pointLight position={[0, 2.3, 0]} color="#ffe3ad" intensity={16} distance={14} decay={2} />
+      <B p={[0, 2.5, 5.7]} s={[2.2, 0.42, 0.08]} m={lit} />
+      <Words text="TO THE AIRCRAFT" p={[0, 2.5, 5.76]} height={0.26} color="#2b1d08" />
+      {[-1, 1].map((s2) => (
+        <group key={`lamp${s2}`}>
+          <B p={[s2 * 1.0, 1.0, 5.78]} s={[0.5, 0.3, 0.08]} m={lamp} />
+          <pointLight position={[s2 * 1.0, 1.0, 6.2]} color="#fff6e2" intensity={9} distance={22} decay={2} />
+        </group>
+      ))}
+      {/* Tail lights, so it reads as a vehicle from behind as well. */}
+      {[-1, 1].map((s2) => (
+        <B key={`tail${s2}`} p={[s2 * 1.0, 1.0, -5.78]} s={[0.5, 0.26, 0.08]} m={tail} />
+      ))}
     </group>
   )
 }
@@ -121,8 +141,13 @@ export function GateEnd({ mats }: { mats: AirMats }) {
           <Words text="NO FLIGHT YET" p={[0, 0, 0.1]} height={0.4} color="#8795ab" glow={0.8} />
         )}
       </group>
-      {/* The gate door itself, out onto the apron. */}
-      <B p={[0, 1.4, HALL.back + 0.1]} s={[4.4, 2.8, 0.1]} m={busHere ? glow : mats.dark} />
+      {/* The gate door itself, out onto the apron. It slides aside once the bus is at the kerb. */}
+      {[-1, 1].map((side) => (
+        <B key={side} p={[side * (busHere ? 3.3 : 1.1), 1.4, HALL.back + 0.1]} s={[2.2, 2.8, 0.1]} m={busHere ? glow : mats.dark} />
+      ))}
+      {/* A floodlight on the kerb, so the bus is lit as well as lit up. */}
+      <C p={[-6.5, 4, HALL.back - 5]} r={0.12} h={8} m={mats.steel} />
+      <spotLight position={[-6.5, 8, HALL.back - 5]} target-position={[BUS_STOP.x, 0, BUS_STOP.z]} angle={0.8} penumbra={0.5} intensity={120} distance={40} decay={2} color="#fff0d2" />
       <Words text="TO THE APRON" p={[0, 2.5, HALL.back - 0.02]} height={0.26} color="#0b0d12" />
       {/* The bus outside, and the steps waiting beside it. */}
       {paid && <Bus pose={riding ? BUS_STOP : pose} open={busHere && !riding} mats={mats} />}

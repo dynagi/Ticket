@@ -29,11 +29,15 @@ export function DeskBody({ desk, mats, children }: { desk: Desk; mats: AirMats; 
     <group position={[desk.x, 0, desk.z]}>
       <B p={[0, TOP / 2, 0]} s={[sx, TOP, sz]} m={mats.desk} />
       <B p={[0, TOP + 0.04, 0]} s={[sx + 0.22, 0.08, sz + 0.22]} m={mats.stone} />
+      {/* A brass edge under the stone top and a kick rail at the foot, as a good counter has. */}
+      <B p={[0, TOP - 0.03, 0]} s={[sx + 0.26, 0.04, sz + 0.26]} m={mats.brass} />
+      <B p={[0, 0.07, 0]} s={[sx + 0.1, 0.1, sz + 0.1]} m={mats.brass} />
       {/* A lit ribbon along the front edge, so the desk reads from down the hall. */}
       <B p={[nx * (sx / 2 + 0.03), 0.42, nz * (sz / 2 + 0.03)]} s={along ? [sx * 0.96, 0.07, 0.04] : [0.04, 0.07, sz * 0.96]} m={sign} />
       {/* The hanging sign board. */}
       <group position={[nx * 1.4, 4.3, nz * 1.4]} rotation-y={desk.facing}>
         <B p={[0, 0, 0]} s={[desk.width * 0.8, 1.1, 0.12]} m={mats.board} />
+        <B p={[0, 0, 0.01]} s={[desk.width * 0.8 + 0.1, 1.2, 0.1]} m={mats.brass} />
         <Words text={desk.label.toUpperCase()} p={[0, 0, 0.08]} height={0.52} color={desk.tint} glow={1.4} />
         <B p={[0, 0, -0.1]} s={[desk.width * 0.8, 1.1, 0.02]} m={sign} />
       </group>

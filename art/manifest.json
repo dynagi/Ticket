@@ -1,0 +1,38 @@
+{
+  "model": "gemini-2.5-flash-image",
+  "house": "Warm Indian art-deco travel world called AURA: deep umber, gold, ivory and peacock blue. Cinematic, hand-made, no modern UI, no logos, no watermarks, no lettering of any kind.",
+  "assets": [
+    {
+      "id": "terminal-floor",
+      "size": 1024,
+      "tiles": true,
+      "prompt": "Polished pale limestone airport floor seen straight from above, large square tiles with fine dark grout lines and soft grey veining, a faint warm sheen, even lighting, no shadows, no objects, no people."
+    },
+    {
+      "id": "lounge-carpet",
+      "size": 512,
+      "tiles": true,
+      "prompt": "Deep midnight-blue airport lounge carpet seen straight from above, dense short pile flecked with teal and gold threads, subtle woven art-deco fan pattern, even lighting, no shadows, no objects."
+    },
+    {
+      "id": "poster-goa",
+      "size": [768, 1152],
+      "prompt": "Travel poster photograph of a Goa beach at golden hour: palms leaning over pale sand, a wooden fishing boat, warm haze over the Arabian Sea. Leave the lower third calm and uncluttered. No text."
+    },
+    {
+      "id": "poster-leh",
+      "size": [768, 1152],
+      "prompt": "Travel poster photograph of Leh at dawn: bare ochre Himalayan ridges, a whitewashed monastery on a spur, prayer flags, cold blue morning light. Leave the lower third calm and uncluttered. No text."
+    },
+    {
+      "id": "poster-jaipur",
+      "size": [768, 1152],
+      "prompt": "Travel poster photograph of Jaipur: the pink sandstone facade of a palace with rows of latticed windows, warm late afternoon sun, a few pigeons. Leave the lower third calm and uncluttered. No text."
+    },
+    {
+      "id": "poster-kerala",
+      "size": [768, 1152],
+      "prompt": "Travel poster photograph of the Kerala backwaters: a houseboat on still green water between coconut palms, soft monsoon light, mirror reflections. Leave the lower third calm and uncluttered. No text."
+    }
+  ]
+}

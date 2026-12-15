@@ -8,3 +8,5 @@ public/assets/movies/previews/*.mp4
 public/assets/movies/previews/*.webm
 # Photos of people for the welcome film: this repository is public.
 public/assets/intro/
+# API keys for the art and data scripts stay on this computer.
+.env.local
