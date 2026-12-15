@@ -6,7 +6,9 @@ import { makeReel } from '../../scene/future/reel'
 import { archTube } from '../../scene/shops/cinema/arch'
 import { BigScreen, flat, makeBeam, makeText, tone, useOwn } from '../world/parts'
 import { makeSolid } from '../world/solid'
+import { useGallery } from './gallery'
 import { hall, useHall, type Look } from './hall'
+import { wallPlay } from './zones'
 
 // The hall, in metres: you stand near z = 0 and look down -z, under a long vault of glass with the
 // night sky behind it. Everything paints its own light, so it stays cheap to draw.
@@ -364,7 +366,12 @@ function Beams({ few, still }: { few: boolean; still: boolean }) {
 
 /** The end of the hall: a great curved screen between two turning reels, and two more screens on the side walls. All show the film on stage. */
 function Screens({ still, few }: { still: boolean; few: boolean }) {
-  const front = useHall((s) => s.films[s.at])
+  const shown = useHall((s) => s.films[s.at])
+  // Over the poster gallery, once the posters are in, the main wall plays its own featured film,
+  // and the side screens give way to the trailer walls.
+  const feature = useGallery((s) => (s.on && s.phase === 'done' ? s.feature : null))
+  const gallery = useGallery((s) => s.on)
+  const front = feature ?? shown
   const reels = useRef<THREE.Group>(null)
   const own = useOwn(() => ({
     reel: makeReel(),
@@ -394,7 +401,7 @@ function Screens({ still, few }: { still: boolean; few: boolean }) {
           <circleGeometry args={[HALL.r, 48, 0, Math.PI]} />
         </mesh>
       ))}
-      <BigScreen url={front?.backdropUrl ?? null} size={[15, 7.2]} bend={1.6} melt={0.012} position={[0, 4.6, HALL.back + 2]} still={still} />
+      <BigScreen url={front?.backdropUrl ?? null} size={[15, 7.2]} bend={1.6} melt={0.012} position={[0, 4.6, HALL.back + 2]} clip={feature?.screenClip ?? null} rank={() => wallPlay.ranks.get('main') ?? Infinity} still={still} />
       <group position={[0, -4.6, HALL.back + 2]} scale-y={-1}>
         <BigScreen url={front?.backdropUrl ?? null} size={[15, 7.2]} bend={1.6} melt={0.3} order={-9} still={still} />
       </group>
@@ -409,6 +416,7 @@ function Screens({ still, few }: { still: boolean; few: boolean }) {
         ))}
       </group>
       {!few &&
+        !gallery &&
         [-1, 1].map((s) => (
           <group key={s} position={[s * 10.4, 4.1, -14.5]} rotation-y={-s * 1.05}>
             <BigScreen url={front?.backdropUrl ?? null} size={[7.6, 4]} bend={0.5} melt={0.02} level={0.45} still={still} />

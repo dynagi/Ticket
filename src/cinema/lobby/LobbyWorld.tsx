@@ -7,9 +7,11 @@ import { runClips } from '../clips'
 import { Motes, Ready, useCleanScene } from '../world/parts'
 import { acts, stage } from '../world/stage'
 import GrandHall from './GrandHall'
-import { useGallery } from './gallery'
+import { gallery, useGallery } from './gallery'
+import { mainView, viewOf, ZONES } from './zones'
 import { hall, useHall } from './hall'
 import Launch from './Launch'
+import TrailerWalls from './TrailerWalls'
 import Posters from './Posters'
 
 const EYE = 1.9
@@ -54,6 +56,31 @@ function LobbyCamera({ reducedMotion, tier }: { reducedMotion: boolean; tier: De
       tween.kill()
     }
   }, [reducedMotion])
+
+  // Visiting a trailer wall: walk over and face it; back to the middle of the hall after.
+  const zone = useGallery((s) => s.zone)
+  const away = useRef(false)
+  useEffect(() => {
+    const r = rig.current
+    const found = ZONES.find((z) => z.id === zone)
+    const wall = Boolean(zone)
+    if (!wall && !away.current) return
+    const goal = found ? viewOf(found, tall) : zone === 'main' ? mainView(tall) : { x: 0, z: HOME, y: 0, yaw: 0, pitch: 0.06 }
+    away.current = wall
+    r.free = false
+    r.vx = r.vz = 0
+    idle.current = 0
+    // Turn the shorter way round.
+    const yaw = r.yaw + Math.atan2(Math.sin(goal.yaw - r.yaw), Math.cos(goal.yaw - r.yaw))
+    const to = { x: goal.x, z: goal.z, y: wall ? goal.y - EYE : 0, yaw, pitch: goal.pitch }
+    if (reducedMotion) {
+      Object.assign(r, to)
+      r.free = !wall
+      return
+    }
+    const tween = gsap.to(r, { ...to, duration: 1.7, ease: 'power2.inOut', onComplete: () => void (r.free = !wall) })
+    return () => void tween.kill()
+  }, [zone, tall, reducedMotion])
 
   useEffect(() => {
     const el = gl.domElement
@@ -165,7 +192,8 @@ function LobbyCamera({ reducedMotion, tier }: { reducedMotion: boolean; tier: De
     // The picture sits a little high, leaving room for the panel below.
     const down = (tall ? 0.09 : 0.05) * (1 - r.picked)
     camera.setViewOffset(size.width, size.height, 0, size.height * down, size.width, size.height)
-    runClips(clock.elapsedTime, 1)
+    // Over the gallery the walls play too, a few at a time.
+    runClips(clock.elapsedTime, gallery.get().on ? (tier === 'desktop' ? 3 : tier === 'tablet' ? 2 : 1) : 1)
   }, -10)
   return null
 }
@@ -183,6 +211,7 @@ export default function LobbyWorld({ tier, reducedMotion }: { tier: DeviceTier; 
       <Motes count={desktop ? 190 : 60} spread={[20, 9, 34]} color="#ffe9b8" size={0.8} still={reducedMotion} />
       <Posters still={reducedMotion} />
       {showing && <Launch still={reducedMotion} tier={tier} />}
+      {showing && <TrailerWalls still={reducedMotion} tier={tier} />}
       {any && <Ready />}
     </>
   )

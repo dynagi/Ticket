@@ -182,7 +182,7 @@ function Flyer({ movie, rank, count, slot, run, still, tall }: { movie: Movie; r
   const own = useOwn(() => ({ trail: trailMaterial(), ring: ringMaterial(), sparks: sparkMaterial(), geo: new THREE.BufferGeometry(), edge: new THREE.MeshBasicMaterial({ color: '#1d1245', toneMapped: false }) }))
   const trail = useRef<THREE.Mesh>(null)
   const burst = useRef<THREE.Group>(null)
-  const life = useMemo(() => ({ start: null as number | null, landed: null as number | null, shown: null as number | null, lift: 0, pk: 0, away: 0, t: 0, frames: 0, a: { x: 0, y: 0, z: 0, turn: 0, tilt: 0, roll: 0, scale: 0 }, b: { x: 0, y: 0, z: 0, turn: 0, tilt: 0, roll: 0, scale: 0 } }), [])
+  const life = useMemo(() => ({ gather: 0, part: 0, start: null as number | null, landed: null as number | null, shown: null as number | null, lift: 0, pk: 0, away: 0, t: 0, frames: 0, a: { x: 0, y: 0, z: 0, turn: 0, tilt: 0, roll: 0, scale: 0 }, b: { x: 0, y: 0, z: 0, turn: 0, tilt: 0, roll: 0, scale: 0 } }), [])
   const order = launchOrder(rank, count)
 
   useMemo(() => {
@@ -208,12 +208,12 @@ function Flyer({ movie, rank, count, slot, run, still, tall }: { movie: Movie; r
         still={still}
         rank={() => {
           const g = gallery.get()
-          return g.phase === 'done' && !g.picked && (g.over ?? g.sel) === id ? 0 : Infinity
+          return g.phase === 'done' && !g.picked && !g.zone && (g.over ?? g.sel) === id ? 0 : Infinity
         }}
         onHover={(on) => {
           const g = gallery.get()
           if (on) {
-            gallery.set({ over: id, ...(g.phase === 'done' ? { sel: id } : {}) })
+            gallery.set({ over: id, ...(g.phase === 'done' ? { sel: id, wall: null } : {}) })
             hall.set({ over: id })
           } else if (g.over === id) {
             gallery.set({ over: null })
@@ -340,6 +340,16 @@ function Flyer({ movie, rank, count, slot, run, still, tall }: { movie: Movie; r
           life.away += ((picked && picked !== id ? 1 : 0) - life.away) * Math.min(1, dt * 3)
           let bright = light.uLamp.value * (0.84 + 0.26 * lift) * (1 - 0.65 * life.away)
           z -= life.away * 2.2
+          // While a trailer wall is visited, the posters draw together in the middle, out of its way.
+          // For the main screen they part instead, like curtains, to let the visitor down the middle.
+          life.gather += ((g.zone && g.zone !== 'main' ? 1 : 0) - life.gather) * Math.min(1, dt * 2.2)
+          life.part += ((g.zone === 'main' ? 1 : 0) - life.part) * Math.min(1, dt * 2.2)
+          const k = THREE.MathUtils.smoothstep(life.gather, 0, 1)
+          const part = THREE.MathUtils.smoothstep(life.part, 0, 1)
+          x *= 1 - 0.6 * k
+          x += (Math.sign(slot.x) || (rank % 2 ? 1 : -1)) * part * (tall ? 3.2 : 4.2)
+          bright *= 1 - 0.45 * part
+          bright *= 1 - 0.4 * k
           if (life.pk > 0) {
             const k = THREE.MathUtils.smootherstep(life.pk, 0, 1)
             camera.getWorldDirection(ahead).multiplyScalar(3.4).add(camera.position)
@@ -356,7 +366,7 @@ function Flyer({ movie, rank, count, slot, run, still, tall }: { movie: Movie; r
           out.turn = turn
           out.tilt = tilt
           out.roll = a.roll
-          out.scale = a.scale * (1 + lift * 0.05)
+          out.scale = a.scale * (1 + lift * 0.05) * (1 - 0.3 * k)
           out.fade = fade
           out.bright = bright
           const flash = life.landed !== null ? Math.exp(-2.6 * (t - life.landed)) : 0

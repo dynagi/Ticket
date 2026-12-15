@@ -184,7 +184,7 @@ export const makeBeam = (color: string, strength: number) =>
   })
 
 /** A big cinema screen. Cross-fades when the picture changes, melts away at its edges, shimmers like a projection. Can play a film's video, muted, in place of the picture. */
-export function BigScreen({ url, size, bend = 0, melt = 0.06, fadeLeft = 0, level = 1, order = -5, clip, plays, dim, reflect = 0, still, ...place }: { order?: number; /** A video to play on it, and whether it may right now. */ clip?: ScreenClip | null; plays?: () => boolean; /** Asked every frame: 1 is normal, 0 dark. */ dim?: () => number; /** Strength of its reflection in the floor at y = 0. */ reflect?: number; /** How bright, up to 1. */ level?: number; url: string | null; size: [number, number]; bend?: number; melt?: number; fadeLeft?: number; still: boolean; position?: [number, number, number]; rotation?: [number, number, number] }) {
+export function BigScreen({ url, size, bend = 0, melt = 0.06, fadeLeft = 0, level = 1, order = -5, clip, plays, rank, dim, reflect = 0, still, ...place }: { order?: number; /** A video to play on it, and whether it may right now. */ clip?: ScreenClip | null; plays?: () => boolean; /** Or how much it matters that it plays, as in runClips: lower is sooner, Infinity never. */ rank?: () => number; /** Asked every frame: 1 is normal, 0 dark. */ dim?: () => number; /** Strength of its reflection in the floor at y = 0. */ reflect?: number; /** How bright, up to 1. */ level?: number; url: string | null; size: [number, number]; bend?: number; melt?: number; fadeLeft?: number; still: boolean; position?: [number, number, number]; rotation?: [number, number, number] }) {
   const { mat } = useOwn(() => ({
     mat: new THREE.ShaderMaterial({
       transparent: true,
@@ -268,7 +268,7 @@ export function BigScreen({ url, size, bend = 0, melt = 0.06, fadeLeft = 0, leve
     u.uTime.value = still ? 0 : clock.elapsedTime
     u.uLevel.value = level * (dim?.() ?? 1)
     if (glass) glass.uniforms.uLevel.value = u.uLevel.value * reflect
-    if (playing.current) playing.current.rank = (plays?.() ?? true) ? 0 : Infinity
+    if (playing.current) playing.current.rank = rank ? rank() : (plays?.() ?? true) ? 0 : Infinity
   })
 
   const playing = useRef<Clip | null>(null)

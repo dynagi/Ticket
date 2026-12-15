@@ -2,7 +2,7 @@ import gsap from 'gsap'
 import { ArrowRight, ChevronLeft, ChevronRight, FastForward, Play, Star, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Movie } from '../../data/cinema/types'
-import { useReducedMotion } from '../../hooks/useDeviceTier'
+import { useDeviceTier, useReducedMotion } from '../../hooks/useDeviceTier'
 import { auraStore, useAura } from '../../store/useAuraStore'
 import { colourOf } from '../colour'
 import { FLY, gallery, galleryPlace, GAP, useGallery, type Phase } from '../lobby/gallery'
@@ -10,6 +10,7 @@ import { mood } from '../lobby/GrandHall'
 import { hall, type Look } from '../lobby/hall'
 import { cinemaSound } from '../lobby/sound'
 import type { LobbyState } from '../lobby/useLobby'
+import { featureList, lookFor, mapScreens, ZONES, type Visit } from '../lobby/zones'
 import * as THREE from 'three'
 import { listen, useStage } from '../world/stage'
 import Trending from './Trending'
@@ -75,6 +76,11 @@ export default function Gallery({ lobby, onPick, onTrailer }: { lobby: LobbyStat
   const landed = useGallery((s) => s.landed)
   const sel = useGallery((s) => s.sel)
   const picked = useGallery((s) => s.picked)
+  const zone = useGallery((s) => s.zone)
+  const wall = useGallery((s) => s.wall)
+  const feature = useGallery((s) => s.feature)
+  const screens = useGallery((s) => s.screens)
+  const few = useDeviceTier() === 'mobile'
   const audioOn = useAura((s) => s.audioOn)
   const slow = useTooSlow(!calm && phase === 'launch')
   const explore = useRef<HTMLButtonElement>(null)
@@ -87,11 +93,32 @@ export default function Gallery({ lobby, onPick, onTrailer }: { lobby: LobbyStat
     gallery.set({ on: true, picked: null, over: null })
     Object.assign(mood, { dim: 0, tint: null })
     return () => {
-      gallery.set({ on: false, picked: null, over: null })
+      gallery.set({ on: false, picked: null, over: null, zone: null, wall: null, feature: null })
       hall.set({ over: null })
     }
   }, [])
   useEffect(() => void (slow && gallery.set({ on: false })), [slow])
+
+  // What each trailer wall shows, and the films that take turns on the main wall.
+  useEffect(() => void gallery.set({ screens: mapScreens(lobby.sections, 3) }), [lobby.sections])
+  const features = useMemo(() => featureList(lobby.sections), [lobby.sections])
+  useEffect(() => {
+    // It starts on a film other than the poster in front, which plays its own preview.
+    const front = galleryPlace.sel ?? lobby.sections.find((x) => x.id === galleryPlace.look)?.films[0]?.id
+    let i = Math.max(0, features.findIndex((m) => m.id !== front))
+    gallery.set({ feature: features[i] ?? null })
+    if (calm || features.length < 2) return
+    const t = window.setInterval(() => {
+      const g = gallery.get()
+      if (g.picked || document.hidden) return
+      i = (i + 1) % features.length
+      if (features[i].id === g.sel) i = (i + 1) % features.length
+      // The panel follows the main wall if it was showing its film.
+      gallery.set({ feature: features[i], ...(g.wall && g.wall.id === g.feature?.id && (!g.zone || g.zone === 'main') ? { wall: features[i] } : {}) })
+    }, 28000)
+    return () => window.clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [features, calm])
 
   useEffect(() => {
     cinemaSound.room(audioOn)
@@ -165,7 +192,15 @@ export default function Gallery({ lobby, onPick, onTrailer }: { lobby: LobbyStat
   useEffect(() => {
     if (phase !== 'done' || !galleryPlace.back) return
     galleryPlace.back = false
+    // Back to the wall the film was chosen from, if it was.
+    const z = galleryPlace.zone
+    const back = features.find((m) => m.id === galleryPlace.wall)
+    if (z === 'main' && back) gallery.set({ feature: back })
+    const list = z ? onWall(z) : []
+    if (z && list.length) gallery.set({ zone: z, wall: list.find((m) => m.id === galleryPlace.wall) ?? list[0] })
+    galleryPlace.zone = null
     explore.current?.focus({ preventScroll: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase])
 
   const choose = (next: Look) => {
@@ -174,9 +209,34 @@ export default function Gallery({ lobby, onPick, onTrailer }: { lobby: LobbyStat
     galleryPlace.sel = null
     setLook(next)
   }
+  /** The films on a wall that is actually showing them. */
+  const onWall = (z: Visit) => {
+    const g = gallery.get()
+    return z === 'main' ? (g.feature ? [g.feature] : []) : g.screens[z].slice(0, few ? 1 : 3)
+  }
+  const visit = (z: Visit | null) => {
+    const g = gallery.get()
+    if (g.phase !== 'done' || g.picked || z === g.zone) return
+    gallery.set({ zone: z, wall: z ? (onWall(z)[0] ?? null) : null, over: null })
+    cinemaSound.sweep()
+  }
   const move = (by: number) => {
     const g = gallery.get()
     if (g.phase !== 'done' || g.picked || !films.length) return
+    if (g.zone === 'main') {
+      // At the main screen the arrows change its film.
+      const j = features.findIndex((m) => m.id === g.feature?.id)
+      const next = features[(j + by + features.length) % features.length]
+      if (next) gallery.set({ feature: next, wall: next })
+      return void cinemaSound.tick()
+    }
+    if (g.zone) {
+      const list = onWall(g.zone)
+      const j = Math.max(0, list.findIndex((m) => m.id === g.wall?.id))
+      if (list.length) gallery.set({ wall: list[(j + by + list.length) % list.length] })
+      return void cinemaSound.tick()
+    }
+    if (g.wall) return void gallery.set({ wall: null })
     const i = Math.max(0, films.findIndex((m) => m.id === g.sel))
     gallery.set({ sel: films[(i + by + films.length) % films.length].id, over: null })
     cinemaSound.tick()
@@ -194,12 +254,27 @@ export default function Gallery({ lobby, onPick, onTrailer }: { lobby: LobbyStat
     window.setTimeout(() => onPick(m, look), 950)
   }
 
-  // What the scene asks for. A first tap on a poster on a touch screen only brings it into focus.
-  const latest = useRef({ open, choose, move, films })
-  latest.current = { open, choose, move, films }
+  // A film from a trailer wall: back to the middle of the hall first, then into the film.
+  const openWall = (m: Movie) => {
+    const g = gallery.get()
+    if (g.phase !== 'done' || g.picked) return
+    const z = ZONES.find((x) => x.id === g.zone) ?? null
+    const look = lookFor(m, z, lobby.sections)
+    Object.assign(galleryPlace, { zone: g.zone, wall: m.id, back: true })
+    gallery.set({ picked: m.id, wall: m, zone: null })
+    hall.set({ picked: m.id })
+    cinemaSound.choose()
+    if (calm) return onPick(m, look)
+    gsap.to(mood, { dim: 0.7, duration: 0.8, ease: 'sine.in' })
+    window.setTimeout(() => onPick(m, look), z ? 1500 : 950)
+  }
+
+  // What the scene asks for. A first tap on a poster or a screen on a touch screen only brings it into focus.
+  const latest = useRef({ open, openWall, visit, choose, move, films })
+  latest.current = { open, openWall, visit, choose, move, films }
   useEffect(() => {
-    let down = { type: 'mouse', sel: null as string | null, phase: 'done' as Phase }
-    const press = (e: PointerEvent) => void (down = { type: e.pointerType, sel: gallery.get().sel, phase: gallery.get().phase })
+    let down = { type: 'mouse', sel: null as string | null, wall: null as string | null, phase: 'done' as Phase }
+    const press = (e: PointerEvent) => void (down = { type: e.pointerType, sel: gallery.get().sel, wall: gallery.get().wall?.id ?? null, phase: gallery.get().phase })
     window.addEventListener('pointerdown', press, true)
     gallery.acts.open = (id) => {
       const m = latest.current.films.find((x) => x.id === id)
@@ -207,10 +282,18 @@ export default function Gallery({ lobby, onPick, onTrailer }: { lobby: LobbyStat
       if (down.type === 'touch' && down.sel !== id) return void gallery.set({ sel: id })
       latest.current.open(m)
     }
+    gallery.acts.openWall = (m) => {
+      if (down.phase !== 'done') return
+      if (down.type === 'touch' && down.wall !== m.id) return void gallery.set({ wall: m })
+      latest.current.openWall(m)
+    }
+    gallery.acts.visit = (z) => latest.current.visit(z)
     const off = listen({ turn: (by) => latest.current.move(by) })
     return () => {
       window.removeEventListener('pointerdown', press, true)
       gallery.acts.open = () => {}
+      gallery.acts.openWall = () => {}
+      gallery.acts.visit = () => {}
       off()
     }
   }, [])
@@ -235,7 +318,8 @@ export default function Gallery({ lobby, onPick, onTrailer }: { lobby: LobbyStat
       else if (e.key === 'ArrowUp') l.choose(SETS[(i + SETS.length - 1) % SETS.length].look)
       else if (e.key === 'Enter' && !el.closest?.('button, a')) {
         const m = l.films.find((x) => x.id === g.sel)
-        if (m) l.open(m)
+        if (g.wall) l.openWall(g.wall)
+        else if (m) l.open(m)
       } else return
       e.preventDefault()
     }
@@ -243,9 +327,18 @@ export default function Gallery({ lobby, onPick, onTrailer }: { lobby: LobbyStat
       if ((e.target as HTMLElement).closest?.('[data-keep]')) return
       skip()
     }
+    // Esc leaves a wall before it leaves the cinema.
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !gallery.get().zone || document.querySelector('dialog[open]')) return
+      e.preventDefault()
+      e.stopPropagation()
+      latest.current.visit(null)
+    }
+    window.addEventListener('keydown', onEsc, true)
     window.addEventListener('keydown', onKey)
     window.addEventListener('pointerdown', onDown)
     return () => {
+      window.removeEventListener('keydown', onEsc, true)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('pointerdown', onDown)
     }
@@ -258,6 +351,9 @@ export default function Gallery({ lobby, onPick, onTrailer }: { lobby: LobbyStat
   const done = phase === 'done'
   const leaving = Boolean(picked)
   const count = done ? at + 1 : landed
+  const shown = wall ?? movie
+  const wallOf = (m: Movie) => ZONES.find((z) => screens[z.id].some((x) => x.id === m.id))
+  const place = !wall ? `No. ${at + 1} in ${label}` : (!zone || zone === 'main') && wall.id === feature?.id ? 'On the main screen' : `On the ${(wallOf(wall) ?? ZONES[0]).label} wall`
   return (
     <main className="pointer-events-none absolute inset-0 flex flex-col px-3 pb-3 pt-18 text-white sm:px-8 sm:pb-5 sm:pt-21">
       <h1 className="sr-only">Welcome to the world of cinema</h1>
@@ -330,41 +426,58 @@ export default function Gallery({ lobby, onPick, onTrailer }: { lobby: LobbyStat
         </button>
       )}
 
-      {/* The film in focus, and the way in. */}
-      {done && movie && (
+      {/* The trailer walls, and the film in focus with the way in. */}
+      {done && (
+        <nav aria-label="Trailer walls" data-keep className={`pointer-events-auto mx-auto mt-auto mb-2 flex max-w-full gap-1 overflow-x-auto rounded-full border border-white/15 bg-[#120a33]/60 p-1 backdrop-blur-xl transition-opacity duration-300 [scrollbar-width:none] ${leaving ? 'opacity-0' : ''}`}>
+          <button type="button" aria-pressed={!zone} onClick={() => visit(null)} className={`min-h-9 shrink-0 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold transition sm:text-[14px] ${!zone ? 'bg-white text-navy' : 'text-white/80 hover:text-sun'}`}>
+            {zone ? 'Back to the hall' : 'Whole hall'}
+          </button>
+          {feature && (
+            <button type="button" aria-pressed={zone === 'main'} onClick={() => visit('main')} className={`inline-flex min-h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold transition sm:text-[14px] ${zone === 'main' ? 'bg-white text-navy' : 'text-white/80 hover:text-sun'}`}>
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-sun" />
+              Main screen
+            </button>
+          )}
+          {ZONES.filter((z) => screens[z.id].length).map((z) => (
+            <button key={z.id} type="button" aria-pressed={zone === z.id} onClick={() => visit(z.id)} className={`inline-flex min-h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold transition sm:text-[14px] ${zone === z.id ? 'bg-white text-navy' : 'text-white/80 hover:text-sun'}`}>
+              <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: z.frame }} />
+              {z.label}
+            </button>
+          ))}
+        </nav>
+      )}
+      {done && shown && (
         <section
           aria-label="Film in focus"
           data-keep
-          className={`pointer-events-auto mx-auto mt-auto flex w-full max-w-5xl animate-rise items-center gap-3 rounded-[28px] border border-white/15 bg-[#120a33]/72 p-3 backdrop-blur-xl transition-opacity duration-300 max-sm:items-start sm:gap-5 sm:px-5 short:items-center short:py-1.5 ${leaving ? 'opacity-0' : ''}`}
+          className={`pointer-events-auto mx-auto flex w-full max-w-5xl animate-rise items-center gap-3 rounded-[28px] border border-white/15 bg-[#120a33]/72 p-3 backdrop-blur-xl transition-opacity duration-300 max-sm:items-start sm:gap-5 sm:px-5 short:items-center short:py-1.5 ${leaving ? 'opacity-0' : ''}`}
         >
           <button type="button" onClick={() => move(-1)} aria-label="Previous film" className={round}>
             <ChevronLeft className="h-6 w-6" aria-hidden="true" />
           </button>
           <div className="flex min-w-0 flex-1 flex-col items-center gap-3 lg:flex-row lg:gap-6 short:flex-row">
-            <div key={movie.id} className="w-full min-w-0 flex-1 animate-rise max-lg:text-center short:text-left">
-              <p className="text-[13px] font-semibold text-sun">
-                No. {at + 1} in {label}
-              </p>
-              <h2 className="line-clamp-2 font-sora text-xl font-extrabold leading-tight sm:truncate sm:text-2xl short:truncate">{movie.title}</h2>
+            <div key={shown.id} className="w-full min-w-0 flex-1 animate-rise max-lg:text-center short:text-left">
+              <p className="text-[13px] font-semibold text-sun">{place}</p>
+              <h2 className="line-clamp-2 font-sora text-xl font-extrabold leading-tight sm:truncate sm:text-2xl short:truncate">{shown.title}</h2>
               <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[14px] text-white/80 max-lg:justify-center short:justify-start">
-                {movie.rating > 0 && (
+                {shown.rating > 0 && (
                   <span className="inline-flex items-center gap-1">
                     <Star className="h-3.5 w-3.5 fill-sun text-sun" aria-hidden="true" />
-                    {movie.rating.toFixed(1)}
+                    {shown.rating.toFixed(1)}
                   </span>
                 )}
-                {movie.genres.length > 0 && <span>{movie.genres.slice(0, 2).join(', ')}</span>}
-                {movie.durationMin > 0 && <span>{hours(movie.durationMin)}</span>}
+                {shown.genres.length > 0 && <span>{shown.genres.slice(0, 2).join(', ')}</span>}
+                {shown.durationMin > 0 && <span>{hours(shown.durationMin)}</span>}
               </p>
             </div>
             <div className="flex shrink-0 items-center justify-center gap-2 whitespace-nowrap sm:gap-3">
-              {movie.trailers.length > 0 && (
-                <button type="button" onClick={() => onTrailer(movie)} className="inline-flex min-h-12 items-center gap-2 rounded-full border border-white/30 px-4 font-semibold transition hover:border-sun hover:text-sun">
+              {shown.trailers.length > 0 && (
+                <button type="button" onClick={() => onTrailer(shown)} className="inline-flex min-h-12 items-center gap-2 rounded-full border border-white/30 px-4 font-semibold transition hover:border-sun hover:text-sun">
                   <Play className="h-4 w-4" aria-hidden="true" />
                   Trailer
                 </button>
               )}
-              <button ref={explore} type="button" onClick={() => open(movie)} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-sun px-5 font-bold text-navy transition hover:bg-white sm:px-6">
+              <button ref={explore} type="button" onClick={() => (wall ? openWall(wall) : movie && open(movie))} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-sun px-5 font-bold text-navy transition hover:bg-white sm:px-6">
                 Explore movie
                 <ArrowRight className="h-[18px] w-[18px]" strokeWidth={3} aria-hidden="true" />
               </button>
@@ -376,12 +489,26 @@ export default function Gallery({ lobby, onPick, onTrailer }: { lobby: LobbyStat
         </section>
       )}
 
+      {/* For screen readers: every film on the walls. */}
+      {done && (
+        <ul className="sr-only" aria-label="Films on the trailer walls">
+          {ZONES.flatMap((z) =>
+            onWall(z.id).map((m) => (
+              <li key={`${z.id}:${m.id}`}>
+                <button type="button" onFocus={() => gallery.set({ wall: m })} onClick={() => openWall(m)}>
+                  {`${z.label} wall: ${m.title}. Explore movie`}
+                </button>
+              </li>
+            )),
+          )}
+        </ul>
+      )}
       {/* For screen readers: every film, in order. */}
       {done && (
         <ul className="sr-only" aria-label={`${label} films`}>
           {films.map((m, i) => (
             <li key={m.id}>
-              <button type="button" onFocus={() => gallery.set({ sel: m.id })} onClick={() => open(m)}>
+              <button type="button" onFocus={() => gallery.set({ sel: m.id, wall: null })} onClick={() => open(m)}>
                 {`No. ${i + 1}: ${m.title}. Explore movie`}
               </button>
             </li>
