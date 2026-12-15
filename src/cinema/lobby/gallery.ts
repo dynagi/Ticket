@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Movie } from '../../data/cinema/types'
 import type { Look } from './hall'
-import type { Visit, ZoneId } from './zones'
 
 // The meeting point between the 3D poster gallery and the page over it. The page decides which
 // films are shown and when the show starts; the scene says which posters have landed and which one
@@ -30,17 +29,15 @@ export interface Gallery {
   picked: string | null
   /** How many posters have arrived. */
   landed: number
-  /** The wall being visited, or null in the middle of the hall. */
-  zone: Visit | null
-  /** What each trailer wall shows. */
-  screens: Record<ZoneId, Movie[]>
+  /** Every film in the lobby: the ones playing on the walls and floor around the visitor. */
+  pool: Movie[]
   /** The film on the main wall. */
   feature: Movie | null
-  /** A wall's film in focus (pointed at, or chosen on a visited wall); the panel shows it instead of the poster. */
+  /** A film from the walls in focus (tapped once, or chosen from the list); the panel shows it instead of the poster. */
   wall: Movie | null
 }
 
-let state: Gallery = { on: false, films: [], look: 'trending', key: '', phase: 'done', welcome: false, quick: false, sel: null, over: null, picked: null, landed: 0, zone: null, screens: { trending: [], soon: [], action: [], heart: [] }, feature: null, wall: null }
+let state: Gallery = { on: false, films: [], look: 'trending', key: '', phase: 'done', welcome: false, quick: false, sel: null, over: null, picked: null, landed: 0, pool: [], feature: null, wall: null }
 const listeners = new Set<() => void>()
 const subscribe = (l: () => void) => {
   listeners.add(l)
@@ -54,14 +51,14 @@ export const gallery = {
     listeners.forEach((l) => l())
   },
   /** What the scene asks of the page: a film to open. */
-  acts: { open: (_id: string) => {}, openWall: (_m: Movie) => {}, visit: (_z: Visit | null) => {} },
+  acts: { open: (_id: string) => {}, openWall: (_m: Movie) => {} },
 }
 export function useGallery<T>(pick: (s: Gallery) => T): T {
   return useSyncExternalStore(subscribe, () => pick(state))
 }
 
 /** Kept between visits within the session: which sets have already flown in, and where the visitor was. */
-export const galleryPlace = { look: 'trending' as Look, sel: null as string | null, flown: new Set<string>(), back: false, zone: null as Visit | null, wall: null as string | null }
+export const galleryPlace = { look: 'trending' as Look, sel: null as string | null, flown: new Set<string>(), back: false, wall: null as string | null }
 
 /** The posters fly in from the lowest rank up, so number one arrives last. */
 export const launchOrder = (i: number, n: number) => n - 1 - i

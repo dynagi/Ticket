@@ -8,7 +8,7 @@ import { BigScreen, flat, makeBeam, makeText, tone, useOwn } from '../world/part
 import { makeSolid } from '../world/solid'
 import { useGallery } from './gallery'
 import { hall, useHall, type Look } from './hall'
-import { wallPlay } from './zones'
+import { ARCHES, wallPlay } from './walls'
 
 // The hall, in metres: you stand near z = 0 and look down -z, under a long vault of glass with the
 // night sky behind it. Everything paints its own light, so it stays cheap to draw.
@@ -34,17 +34,19 @@ export const light = {
   /** 0 in the dark, 1 with the lights up. */
   uLamp: { value: 0 },
 }
+/** Over the poster gallery the floor turns to glass, with films playing beneath it: 0 a black mirror, 1 clear. */
+export const glass = { uSee: { value: 0 } }
 /** The film on show colours the hall a little, and the lights dip while one poster makes way for the next. */
 export const mood = { dim: 0, tint: null as THREE.Vector3 | null }
 
 const GOALS = Object.fromEntries(Object.entries(LOOKS).map(([k, v]) => [k, { base: tone(v.base), glow: tone(v.glow), accent: tone(v.accent), stars: v.stars }])) as Record<Look, { base: THREE.Vector3; glow: THREE.Vector3; accent: THREE.Vector3; stars: number }>
 
-const worldVertex = /* glsl */ `
+export const worldVertex = /* glsl */ `
   varying vec3 vP; varying vec2 vUv;
   void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`
 
 /** The vault's light at a point on it, in linear colour. `soft` blurs it, for the reflection in the floor. */
-const HALL_LIGHT = /* glsl */ `
+export const HALL_LIGHT = /* glsl */ `
   uniform vec3 uBase, uGlow, uAccent;
   uniform float uTime, uStars, uLamp;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -97,6 +99,7 @@ const vaultFragment = /* glsl */ `
 const floorFragment = /* glsl */ `
   varying vec3 vP;
   uniform vec3 uFront;
+  uniform float uSee;
   ${HALL_LIGHT}
   void main() {
     vec3 view = normalize(vP - cameraPosition);
@@ -122,11 +125,12 @@ const floorFragment = /* glsl */ `
     float d = length((vP - uFront).xz);
     float ring = smoothstep(0.09, 0.0, abs(d - 2.0)) + smoothstep(0.2, 0.0, abs(d - 2.0 - mod(uTime * 0.8, 3.0))) * 0.35 * (1.0 - mod(uTime * 0.8, 3.0) / 3.0);
     base += pow(uAccent, vec3(2.2)) * ring * 0.9 + pow(uGlow, vec3(2.2)) * smoothstep(2.6, 0.0, d) * 0.5;
-    gl_FragColor = vec4(c + base * uLamp, 1.0);
+    // As glass over water: clear underfoot, more of a mirror further off; the path and the rings stay lit.
+    float keep = clamp(path * 0.9 + ring + joint * 0.6, 0.0, 1.0);
+    float clear = mix(0.16, 0.7, pow(1.0 - abs(view.y), 3.0));
+    gl_FragColor = vec4(c * (1.0 - 0.5 * uSee) + base * uLamp, mix(1.0, max(clear, keep), uSee));
     #include <colorspace_fragment>
   }`
-
-const ARCHES = [10, 3, -4, -11, -18, -25, -32, -39]
 
 /** The row of arches down the hall; light passes from one to the next. */
 function Arches() {
@@ -153,7 +157,8 @@ function Arches() {
       const wave = Math.max(0, Math.sin(light.uTime.value * 1.5 - i * 0.85)) ** 6
       const k = (0.75 + wave * 2.4) * light.uLamp.value
       lamps.current?.setColorAt(i, at.c.setRGB(x ** 2.2 * k, y ** 2.2 * k, z ** 2.2 * k))
-      below.current?.setColorAt(i, at.c.multiplyScalar(0.28))
+      // Over the aquarium floor there is water below, not a mirror.
+      below.current?.setColorAt(i, at.c.multiplyScalar(0.28 * (1 - glass.uSee.value)))
     })
     for (const m of [lamps.current, below.current]) if (m?.instanceColor) m.instanceColor.needsUpdate = true
     own.stone.uniforms.uTop.value.copy(light.uGlow.value).multiplyScalar(0.42 * light.uLamp.value)
@@ -304,7 +309,7 @@ function NameInLights({ look, still }: { look: Look; still: boolean }) {
     const { x, y, z } = light.uAccent.value
     const k = on * 1.7 * light.uLamp.value
     mat.color.setRGB(x ** 2.2 * k, y ** 2.2 * k, z ** 2.2 * k)
-    under.color.copy(mat.color).multiplyScalar(0.16)
+    under.color.copy(mat.color).multiplyScalar(0.16 * (1 - glass.uSee.value))
   })
   return (
     <>
@@ -437,7 +442,7 @@ export default function GrandHall({ still, desktop }: { still: boolean; desktop:
   const films = useHall((s) => s.films)
   const scene = useThree((s) => s.scene)
   const own = useOwn(() => ({
-    floor: new THREE.ShaderMaterial({ vertexShader: worldVertex, fragmentShader: floorFragment, depthWrite: false, uniforms: { ...light, uFront: { value: new THREE.Vector3(0, 0, -5.1) } } }),
+    floor: new THREE.ShaderMaterial({ vertexShader: worldVertex, fragmentShader: floorFragment, depthWrite: false, transparent: true, uniforms: { ...light, ...glass, uFront: { value: new THREE.Vector3(0, 0, -5.1) } } }),
     vault: new THREE.ShaderMaterial({ vertexShader: worldVertex, fragmentShader: vaultFragment, side: THREE.BackSide, uniforms: light }),
   }))
   const lamp = useRef(0)
