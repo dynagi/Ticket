@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { navigateTo } from '../app/navigator'
 import { getCategory } from '../data/categories'
 import { closeCategory, useAura } from '../store/useAuraStore'
 
@@ -21,6 +22,9 @@ export default function CategoryModal() {
   }, [open])
 
   if (!category) return null
+
+  // The airport is built; the other shops are still a preview.
+  const open3D = category.id === 'flights'
 
   return (
     <aside
@@ -48,7 +52,7 @@ export default function CategoryModal() {
           </svg>
         </button>
 
-        <p className="text-sm font-semibold text-gold">Coming soon</p>
+        <p className="text-sm font-semibold text-gold">{open3D ? 'Open now' : 'Coming soon'}</p>
         <h2 id="category-title" className="mt-1 font-display text-3xl font-bold leading-tight text-ivory">
           {category.name}
         </h2>
@@ -69,14 +73,35 @@ export default function CategoryModal() {
           ))}
         </ol>
 
-        <p className="mt-6 rounded-xl bg-ivory/5 px-4 py-3 text-sm leading-relaxed text-ivory/70">
-          {category.name} booking isn’t open yet. This preview shows how it will work.
-        </p>
+        {open3D ? (
+          <p className="mt-6 rounded-xl bg-ivory/5 px-4 py-3 text-sm leading-relaxed text-ivory/70">
+            Walk the terminal counter by counter: choose the route on the lit map, weigh your bag, take
+            food off the counter, turn over a coupon, tap your card, then ride the bus out to the
+            aircraft and pick your seat on board.
+          </p>
+        ) : (
+          <p className="mt-6 rounded-xl bg-ivory/5 px-4 py-3 text-sm leading-relaxed text-ivory/70">
+            {category.name} booking isn’t open yet. This preview shows how it will work.
+          </p>
+        )}
+
+        {open3D && (
+          <button
+            type="button"
+            onClick={() => {
+              closeCategory()
+              navigateTo('/flights')
+            }}
+            className="mt-6 w-full rounded-full bg-ivory px-5 py-3 font-semibold text-umber transition hover:bg-gold-bright"
+          >
+            Walk into the terminal
+          </button>
+        )}
 
         <button
           type="button"
           onClick={closeCategory}
-          className="mt-6 w-full rounded-full border border-ivory/25 px-5 py-3 font-semibold text-ivory transition hover:border-gold hover:text-gold-bright"
+          className="mt-3 w-full rounded-full border border-ivory/25 px-5 py-3 font-semibold text-ivory transition hover:border-gold hover:text-gold-bright"
         >
           Back to the street
         </button>

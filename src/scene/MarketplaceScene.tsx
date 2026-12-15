@@ -43,6 +43,7 @@ import SkyRail from './world/SkyRail'
 import StreetLamps from './world/StreetLamps'
 
 const CinemaWorlds = lazy(() => import('../cinema/world/CinemaWorlds'))
+const AirWorlds = lazy(() => import('../air/world/AirWorlds'))
 const LobbyWorld = lazy(() => import('../cinema/lobby/LobbyWorld'))
 
 // Frame-rate panel: development builds only, with ?stats in the URL.
@@ -167,7 +168,7 @@ function City({ tier, reducedMotion, active, level }: { tier: DeviceTier; reduce
 }
 
 /** The one canvas. `view` picks what it draws; 'off' stops it while a plain page covers it. */
-export default function MarketplaceScene({ tier, reducedMotion, view, stage, cityId }: { tier: DeviceTier; reducedMotion: boolean; view: SceneView; stage: StageKind | null; cityId: string }) {
+export default function MarketplaceScene({ tier, reducedMotion, view, stage, air, cityId }: { tier: DeviceTier; reducedMotion: boolean; view: SceneView; stage: StageKind | null; air?: boolean; cityId: string }) {
   // Never sharper than the screen itself, and capped so big displays stay smooth.
   const maxDpr = Math.min(window.devicePixelRatio || 1, tier === 'desktop' ? 1.5 : 1.25)
   const [level, setLevel] = useState(START_LEVEL)
@@ -210,6 +211,11 @@ export default function MarketplaceScene({ tier, reducedMotion, view, stage, cit
         {stage && (
           <Suspense fallback={null}>
             <CinemaWorlds kind={stage} cityId={cityId} tier={tier} reducedMotion={reducedMotion} />
+          </Suspense>
+        )}
+        {air && (
+          <Suspense fallback={null}>
+            <AirWorlds still={reducedMotion} desktop={tier === 'desktop'} />
           </Suspense>
         )}
         {tier === 'desktop' && (view === 'lobby' || stage) && <LobbyEffects samples={Math.max(2, samples)} glow={view === 'lobby'} />}

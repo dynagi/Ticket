@@ -14,6 +14,7 @@ import TimeDebug from './components/TimeDebug'
 import { useDeviceTier, useReducedMotion } from './hooks/useDeviceTier'
 import { useStage } from './cinema/world/stage'
 import { stageOf } from './cinema/world/stageOf'
+import type { SceneView } from './scene/MarketplaceScene'
 import { readSaved } from './cinema/saved'
 import { auraStore, useAura } from './store/useAuraStore'
 import { startDayNight, TIME_DEBUG, useDayNight, useTheme, type DayPhase } from './store/useDayNight'
@@ -21,6 +22,7 @@ import { startDayNight, TIME_DEBUG, useDayNight, useTheme, type DayPhase } from 
 // three.js and the scene load as a separate chunk behind the loading screen.
 const MarketplaceScene = lazy(() => import('./scene/MarketplaceScene'))
 const CinemaApp = lazy(() => import('./cinema/CinemaApp'))
+const FlightsApp = lazy(() => import('./air/FlightsApp'))
 
 // Known before the first render, so the simple view never loads the 3D engine.
 auraStore.set({ simple: readSaved('simple', false) })
@@ -112,12 +114,14 @@ export default function App() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const inCinema = pathname.startsWith('/cinema')
+  // The airport journey: its own worlds in the same canvas, with its own panels over them.
+  const inAir = pathname.startsWith('/flights')
   const simple = useAura((s) => s.simple)
   const covered = useStage((s) => s.covered)
   const kind = stageOf(pathname)
   // One canvas draws the city, the lobby and the world behind each booking step.
   // It rests in the simple view, and while page content covers it.
-  const view = !inCinema ? 'city' : simple ? 'off' : pathname.replace(/\/$/, '') === '/cinema' ? 'lobby' : kind && !covered ? 'stage' : 'off'
+  const view: SceneView = inAir ? 'stage' : !inCinema ? 'city' : simple ? 'off' : pathname.replace(/\/$/, '') === '/cinema' ? 'lobby' : kind && !covered ? 'stage' : 'off'
   // Not created until a 3D screen is opened, then kept so going back is instant.
   const [needs3D, setNeeds3D] = useState(view !== 'off')
   if (view !== 'off' && !needs3D) setNeeds3D(true)
@@ -129,27 +133,31 @@ export default function App() {
 
   // Back in the city, nothing is left to cover.
   useLayoutEffect(() => {
-    auraStore.set(inCinema ? { inCity: false } : { inCity: true, curtain: false })
-  }, [inCinema])
+    auraStore.set(inCinema || inAir ? { inCity: false } : { inCity: true, curtain: false })
+  }, [inCinema, inAir])
 
   const theme = useTheme()
 
   useEffect(() => startDayNight(), [])
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
-    document.documentElement.dataset.place = inCinema ? 'cinema' : 'city'
-  }, [theme, inCinema])
+    document.documentElement.dataset.place = inCinema ? 'cinema' : inAir ? 'airport' : 'city'
+  }, [theme, inCinema, inAir])
 
   return (
     <>
       {webgl && needs3D && (
-        <div className={`fixed inset-0 ${!inCinema ? 'bg-umber' : view === 'lobby' ? 'bg-[#0b0520]' : 'bg-lav'} ${view === 'off' ? 'invisible' : ''}`}>
+        <div className={`fixed inset-0 ${inAir ? 'bg-[#0d1420]' : !inCinema ? 'bg-umber' : view === 'lobby' ? 'bg-[#0b0520]' : 'bg-lav'} ${view === 'off' ? 'invisible' : ''}`}>
           <Suspense fallback={null}>
-            <MarketplaceScene tier={tier} reducedMotion={reducedMotion} view={view} stage={inCinema && !simple ? kind : null} cityId={pathname.split('/')[2] ?? ''} />
+            <MarketplaceScene tier={tier} reducedMotion={reducedMotion} view={view} stage={inCinema && !simple ? kind : null} air={inAir} cityId={pathname.split('/')[2] ?? ''} />
           </Suspense>
         </div>
       )}
-      {inCinema ? (
+      {inAir ? (
+        <Suspense fallback={null}>
+          <FlightsApp />
+        </Suspense>
+      ) : inCinema ? (
         <Suspense fallback={<div className="min-h-dvh bg-white" />}>
           <CinemaApp />
         </Suspense>
