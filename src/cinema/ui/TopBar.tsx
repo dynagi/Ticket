@@ -39,14 +39,14 @@ export default function TopBar({ overlay = false }: { overlay?: boolean }) {
 
   return (
     <header className={`${overlay ? 'absolute inset-x-0 top-0 *:*:pointer-events-auto' : 'pointer-events-auto sticky top-0 border-b border-lav-2 bg-paper/90 backdrop-blur-md'} z-30 transition-opacity duration-300 ${watching ? 'opacity-0' : ''}`}>
-      <div className="mx-auto flex max-w-[84rem] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
+      <div className="mx-auto flex max-w-[84rem] items-center gap-2 px-3 py-3 min-[400px]:gap-3 min-[400px]:px-4 sm:gap-5 sm:px-8">
         <button
           type="button"
           onClick={back}
-          className="flex h-11 shrink-0 items-center gap-2 rounded-full border border-lav-2 bg-paper pl-3.5 pr-5 text-[15px] font-semibold text-navy shadow-soft transition hover:border-grape hover:text-link"
+          className="flex h-11 shrink-0 items-center gap-2 rounded-full border border-lav-2 bg-paper pl-3.5 pr-5 text-[15px] font-semibold text-navy shadow-soft transition hover:border-grape hover:text-link max-[400px]:pr-3.5"
         >
           <ArrowLeft className="h-[18px] w-[18px]" aria-hidden="true" />
-          Back
+          <span className="max-[400px]:sr-only">Back</span>
         </button>
         {/* The way back to the city, on every screen and at every size: Back only steps up one. */}
         <Link to="/" onClick={leaveForOverview} aria-label="Back to the city" title="Back to the city" className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-paper/90 px-3 text-navy">
@@ -81,7 +81,7 @@ export default function TopBar({ overlay = false }: { overlay?: boolean }) {
         )}
 
         <nav aria-label="Booking progress" className="ml-auto">
-          <p className="whitespace-nowrap rounded-full bg-sun px-3 py-2 text-sm font-semibold text-night sm:px-4 lg:hidden">
+          <p className="whitespace-nowrap rounded-full bg-sun px-2.5 py-2 min-[400px]:px-3 text-sm font-semibold text-night sm:px-4 lg:hidden">
             <span className="max-sm:sr-only">Step </span>{at + 1} of {STEPS.length}<span className="max-sm:sr-only">: {STEPS[at]}</span>
           </p>
           <ol className="hidden items-center gap-1.5 lg:flex">

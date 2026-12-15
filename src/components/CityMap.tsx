@@ -33,14 +33,17 @@ function Contents() {
     walkToPoint(p.x, p.y)
   }
   return (
-    <div className="grid min-h-0 gap-4 overflow-y-auto px-3 pb-4 sm:px-7 sm:pb-7 lg:grid-cols-[1fr_17rem]">
-      {/* Pointer shortcut; the list beside it does the same for everyone. */}
+    <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-3 pb-4 sm:px-7 sm:pb-7 lg:grid lg:grid-cols-[1fr_17rem]">
+      {/* Pointer shortcut; the list beside it does the same for everyone. Below lg the two stack in a
+          column, so the map keeps its full height and the list scrolls under it. */}
       <svg
         ref={svg}
         viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`}
         onClick={onClick}
         aria-hidden="true"
-        className="max-h-[74dvh] w-full cursor-pointer rounded-2xl bg-[var(--map-ground)]"
+        // Sized by its own shape, so on a short screen the list below never slides up over it.
+        style={{ aspectRatio: `${VIEW.w} / ${VIEW.h}` }}
+        className="h-auto max-h-[74dvh] w-full shrink-0 cursor-pointer rounded-2xl bg-[var(--map-ground)]"
       >
         <CityPlan full />
         {CATEGORIES.map((c) => (

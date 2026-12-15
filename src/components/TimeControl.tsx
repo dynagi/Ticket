@@ -50,7 +50,7 @@ export default function TimeControl({ showLabels = false }: { showLabels?: boole
           title={o.hint}
           aria-pressed={mode === o.mode}
           onClick={() => setMode(o.mode)}
-          className="flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm text-ivory/80 transition hover:text-ivory aria-pressed:bg-ivory/15 aria-pressed:text-ivory"
+          className="flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm max-sm:gap-1 max-sm:px-2 max-sm:text-[13px] text-ivory/80 transition hover:text-ivory aria-pressed:bg-ivory/15 aria-pressed:text-ivory"
         >
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             {o.icon}

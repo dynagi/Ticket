@@ -36,7 +36,7 @@ export const Credit = ({ real }: { real: boolean }) => (
     {real ? (
       <>
         Film data and images from{' '}
-        <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2">
+        <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="-mx-1 -my-2 inline-block px-1 py-2 font-semibold underline underline-offset-2">
           TMDB
         </a>
         . This product uses the TMDB API but is not endorsed or certified by TMDB.

@@ -2,6 +2,8 @@
 
 /* A phone on its side: hardly any height to spare. */
 @custom-variant short (@media (max-height: 540px));
+/* An upright phone with a short screen (older and smaller handsets): less text, so the city still shows. */
+@custom-variant squat (@media (max-width: 47.99rem) and (max-height: 720px));
 
 @theme {
   --font-display: 'Sora', system-ui, sans-serif;

@@ -44,11 +44,11 @@ export default function CategoryNav({ bar = false }: { bar?: boolean }) {
             type="button"
             {...pointOut(c)}
             aria-pressed={selected === c.id}
-            className="group relative flex h-full w-full flex-col items-start gap-2 p-3 text-left transition-colors hover:bg-ivory/8 focus-visible:-outline-offset-4 sm:flex-row sm:items-center sm:gap-3 sm:px-4 sm:py-4"
+            className="group relative flex h-full w-full flex-col items-start gap-2 p-3 text-left squat:gap-1.5 squat:py-2.5 transition-colors hover:bg-ivory/8 focus-visible:-outline-offset-4 sm:flex-row sm:items-center sm:gap-3 sm:px-4 sm:py-4"
             style={{ '--glow': c.glow } as React.CSSProperties}
           >
             <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] origin-left scale-x-0 bg-[var(--glow)] transition-transform duration-300 group-hover:scale-x-100 group-focus-visible:scale-x-100" />
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--glow)] text-[#0b1226] sm:h-10 sm:w-10">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--glow)] text-[#0b1226] squat:h-8 squat:w-8 sm:h-10 sm:w-10">
               <CategoryIcon id={c.id} className="h-[22px] w-[22px]" />
             </span>
             <span className="min-w-0">
