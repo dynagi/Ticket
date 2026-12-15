@@ -81,6 +81,28 @@ export function standable(x: number, z: number, boxes = obstacles()) {
   return !boxes.some((b) => inside(b, x, z))
 }
 
+/** The stretch other travellers walk: the length of the concourse, short of the gate itself. */
+export const CROWD_RUN = { from: HALL.front - 4, to: HALL.back + 12 }
+
+/**
+ * The nearest lane to `x` that runs the length of the walk without meeting anything. Other
+ * travellers walk these, so nobody is seen strolling through a planter or out the far side of a
+ * check-in desk. Returns null if the hall has no clear lane at all, which it always does.
+ */
+export function clearLane(x: number, boxes = obstacles(), from = CROWD_RUN.from, to = CROWD_RUN.to): number | null {
+  const runs = (lane: number) => {
+    if (Math.abs(lane) > HALL.half - 0.8) return false
+    // A pace at a time along the walk: a gap narrower than a stride is not a lane.
+    for (let z = Math.min(from, to); z <= Math.max(from, to); z += 0.5) if (!standable(lane, z, boxes)) return false
+    return true
+  }
+  if (runs(x)) return x
+  for (let step = 0.2; step <= HALL.half; step += 0.2) {
+    for (const lane of [x - step, x + step]) if (runs(lane)) return lane
+  }
+  return null
+}
+
 /**
  * Move by (dx, dz), sliding along whatever is in the way rather than stopping dead, so walking
  * into a desk at an angle carries you along its front.

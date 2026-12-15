@@ -17,7 +17,7 @@ import { useAirMats, type AirMats } from './mats'
 import { B, C, Downlight, Ready, span, Words } from './parts'
 import { DuskSky, Skyline, SkyLight } from './sky'
 import { APRON_TO } from './airfield'
-import { DESKS, HALL, obstacles } from './terminal'
+import { clearLane, CROWD_RUN, DESKS, HALL, obstacles } from './terminal'
 import Walker from './Walker'
 
 /** The shell: floor, side walls, the glazed front and back, and the ribbed roof over it all. */
@@ -202,22 +202,26 @@ function Board({ mats }: { mats: AirMats }) {
 function Crowd({ mats, still }: { mats: AirMats; still: boolean }) {
   const group = useRef<THREE.Group>(null)
   const { crowd } = useBudget()
-  const folk = useMemo(
-    () =>
-      Array.from({ length: crowd }, (_, i) => ({
-        lane: (i % 2 ? 1 : -1) * (2.4 + ((i * 37) % 9) * 0.3),
-        from: HALL.front - 4 - ((i * 53) % 90),
+  const folk = useMemo(() => {
+    // Each traveller is given a lane that runs clear from end to end, so nobody walks through a
+    // planter or out of the back of a desk.
+    const boxes = obstacles()
+    return Array.from({ length: crowd }, (_, i) => {
+      const want = (i % 2 ? 1 : -1) * (2.4 + ((i * 37) % 9) * 0.3)
+      return {
+        lane: clearLane(want, boxes) ?? 0,
+        from: CROWD_RUN.from - ((i * 53) % 90),
         speed: 1.1 + ((i * 29) % 7) * 0.12,
         tint: ['#4b5a74', '#6a4b52', '#3f5a4b', '#5b4b6a', '#7a6a4b'][i % 5],
-      })),
-    [crowd],
-  )
+      }
+    })
+  }, [crowd])
   useFrame(({ clock: c }) => {
     if (!group.current || still) return
     group.current.children.forEach((person, i) => {
       const f = folk[i]
-      const run = HALL.front - HALL.back - 8
-      const z = HALL.front - 4 - (((HALL.front - 4 - f.from) + c.elapsedTime * f.speed) % run)
+      const run = CROWD_RUN.from - CROWD_RUN.to
+      const z = CROWD_RUN.from - (((CROWD_RUN.from - f.from) + c.elapsedTime * f.speed) % run)
       person.position.z = z
       // A walk, rather than a slide: the body rocks a little with each pace.
       person.rotation.z = Math.sin(c.elapsedTime * f.speed * 3.4 + i) * 0.035

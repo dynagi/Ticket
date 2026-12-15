@@ -5,9 +5,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { navigateTo } from '../app/navigator'
 import { bestSeats, cabinPlan, type CabinClass } from './data/cabin'
-import { clock, dayKey, span } from './data/flights'
+import { AIRPORTS } from './data/airports'
+import { clock, dayKey, flightsOn, span } from './data/flights'
 import { BAG_ALLOWANCE, bill, blocking, overweight, reachable, STEPS, STEP_NAMES } from './journey'
-import { air, takeSeat, useAir } from './store'
+import { air, takeFlight, takeSeat, useAir } from './store'
 import { liveSource } from './data/live'
 import { freeIn, fromPrice } from './world/cabinView'
 import { walkTo } from './world/Walker'
@@ -90,6 +91,143 @@ function Pass() {
 }
 
 /** What the counter in front of you wants, and the way on from it. */
+
+
+/** What a first visitor is asked to do here, in one line. */
+const WHAT_TO_DO: Record<string, string> = {
+  ticket: 'Pick two cities, then a departure.',
+  baggage: 'Say what the bag weighs, then walk on.',
+  food: 'Take something from the hot counter if you want it, or walk on.',
+  coupons: 'Try a code if you have one, or walk on.',
+  payment: 'Pay, and the gate opens.',
+  gate: 'Board the bus waiting at the door.',
+  bus: 'Riding out to the aircraft.',
+  cabin: 'Pick a seat, or walk the aisle and look first.',
+}
+
+/**
+ * The welcome, shown once. A visitor who has never been here does not know they are standing in a
+ * terminal they can walk, or that everything can be done from the panels instead; one card says
+ * both, and never comes back.
+ */
+function Welcome() {
+  const step = useAir((s) => s.step)
+  const [shown, setShown] = useState(() => {
+    try {
+      return window.localStorage.getItem('aura.air.welcomed') !== 'yes'
+    } catch {
+      return true
+    }
+  })
+  const close = () => {
+    setShown(false)
+    try {
+      window.localStorage.setItem('aura.air.welcomed', 'yes')
+    } catch {
+      // A browser that refuses to remember simply shows this again next time.
+    }
+  }
+  if (!shown) return null
+  return (
+    <div className="pointer-events-auto fixed inset-0 z-30 grid place-items-center bg-umber/70 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-sm rounded-2xl bg-umber p-5 text-ivory ring-1 ring-white/20">
+        <h2 className="font-display text-2xl">You are in the terminal</h2>
+        <p className="mt-2 text-sm text-ivory/80">
+          Eight counters, from the ticket desk to your seat on the aircraft. You can walk between
+          them — <b>W A S D</b>, the arrow keys, or drag the floor — but you never have to:
+          every choice is also in the panel at the right, and the counters along the top take you
+          straight there.
+        </p>
+        <p className="mt-2 text-sm text-ivory/80">Right now: {WHAT_TO_DO[step] ?? 'Follow the panel on the right.'}</p>
+        <button
+          type="button"
+          onClick={close}
+          className="mt-4 w-full rounded-full bg-ivory px-4 py-2 text-sm font-semibold text-umber transition hover:bg-gold-bright"
+        >
+          Start at the ticket desk
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The desk, in words. Everything here can also be done by walking up to the lit map and the slips
+ * on the counter, but nobody should have to find them: a first visitor picks two cities and a
+ * departure from this panel and is on their way.
+ */
+function Desk() {
+  const from = useAir((s) => s.from)
+  const to = useAir((s) => s.to)
+  const day = useAir((s) => s.day)
+  const chosen = useAir((s) => s.flight)
+  const departures = useMemo(() => (from && to && day ? flightsOn(from, to, day) : []), [from, to, day])
+  const pick = (which: 'from' | 'to') => (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const code = e.target.value || null
+    // Changing either end means the flight that was chosen no longer applies.
+    air.set({ [which]: code, flight: null, seat: null, paid: false } as never)
+  }
+  const field = 'mt-1 w-full rounded-lg bg-black/35 px-2 py-1.5 text-sm text-ivory ring-1 ring-white/15 focus:outline-none focus:ring-aqua/70'
+  return (
+    <div className="mt-3">
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block text-[11px] uppercase tracking-wider text-ivory/55">
+          From
+          <select value={from ?? ''} onChange={pick('from')} className={field}>
+            <option value="">Choose a city</option>
+            {AIRPORTS.map((a) => (
+              <option key={a.code} value={a.code} disabled={a.code === to}>
+                {a.city} ({a.code})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-[11px] uppercase tracking-wider text-ivory/55">
+          To
+          <select value={to ?? ''} onChange={pick('to')} className={field}>
+            <option value="">Choose a city</option>
+            {AIRPORTS.map((a) => (
+              <option key={a.code} value={a.code} disabled={a.code === from}>
+                {a.city} ({a.code})
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {from && to && (
+        <div className="mt-3">
+          <p className="text-[11px] uppercase tracking-wider text-ivory/55">
+            {departures.length} departures today
+          </p>
+          <ul className="mt-1 max-h-44 space-y-1 overflow-y-auto pr-1">
+            {departures.map((f) => {
+              const mine = chosen?.id === f.id
+              return (
+                <li key={f.id}>
+                  <button
+                    type="button"
+                    onClick={() => takeFlight(f)}
+                    className={`flex w-full items-baseline justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition ${
+                      mine ? 'bg-aqua/20 ring-1 ring-aqua/60' : 'bg-white/5 hover:bg-white/15'
+                    }`}
+                  >
+                    <span className="tabular-nums">{clock(f.departs)}</span>
+                    <span className="min-w-0 flex-1 truncate text-ivory/70">
+                      {f.airline.code} {f.number} · {span(f.minutes)}
+                    </span>
+                    <span className="tabular-nums font-semibold">{money(f.fare)}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function Counter() {
   const c = useAir((s) => s)
   const step = c.step
@@ -100,16 +238,18 @@ function Counter() {
   return (
     <section className="pointer-events-auto w-80 rounded-2xl bg-umber/85 p-4 text-ivory ring-1 ring-white/15 backdrop-blur">
       <h2 className="font-display text-xl">{STEP_NAMES[step]}</h2>
+      <p className="text-[11px] uppercase tracking-wider text-aqua/80">{WHAT_TO_DO[step] ?? ''}</p>
       {step === 'ticket' && (
-        <p className="mt-1 text-sm text-ivory/75">
-          {!c.from
-            ? 'Tap a city on the lit map to say where you are flying from.'
-            : !c.to
-              ? `Flying from ${c.from}. Tap where you are going.`
+        <>
+          <p className="mt-1 text-sm text-ivory/75">
+            {!c.from || !c.to
+              ? 'The lit map on the desk in front of you does the same thing.'
               : c.flight
-                ? 'Pick another slip to change your flight, or walk on.'
-                : 'Take a slip off the desk to choose a departure.'}
-        </p>
+                ? `${c.flight.airline.code} ${c.flight.number} at ${clock(c.flight.departs)}. Pick another, or walk on.`
+                : 'Pick a departure below, or take a slip off the desk.'}
+          </p>
+          <Desk />
+        </>
       )}
       {step === 'baggage' && (
         <>
@@ -518,6 +658,7 @@ export default function FlightsApp() {
   }, [day])
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 font-body text-ivory md:p-5">
+      <Welcome />
       <header className="flex flex-wrap items-start justify-between gap-3">
         <Rail />
         <BackToCity />

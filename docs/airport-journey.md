@@ -221,3 +221,20 @@ cannot keep up is treated as a tablet, and one that still cannot as a phone.
 
 Turning on the simple view now also turns the airport's canvas off, as it already did for the city
 and the cinema: the journey still works, counter by counter, with no 3D at all.
+
+## Finding your way
+
+A first visitor does not know they are standing in a terminal they can walk, and should not have
+to find a lit map on a counter to say where they are flying. So:
+
+- A welcome card, shown once and remembered in `localStorage`, says what the place is, that you
+  can walk it, and that you never have to.
+- Every counter's panel carries one line of what it wants from you, in `WHAT_TO_DO`.
+- The ticket desk has the whole choice in words: two city pickers and the day's departures with
+  time, carrier, flight number and fare. The lit map and the slips on the counter still work and
+  set the same state — they are the scenic way to do it, not the only way.
+
+Other travellers now walk lanes that run clear from end to end. `clearLane` in `terminal.ts` takes
+the lane a walker was given and moves it aside until nothing on the way is in it, over the stretch
+the crowd actually walks — short of the gate, which sits across the middle of the hall. Nobody
+strolls through a planter any more.
