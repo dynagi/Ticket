@@ -203,7 +203,7 @@ export default function MarketplaceScene({ tier, reducedMotion, view, stage, air
             <DevStats />
           </Suspense>
         )}
-        {cityBuilt && <City tier={tier} reducedMotion={reducedMotion} active={inCity} level={level} />}
+        {cityBuilt && !(air && tier === 'mobile') && <City tier={tier} reducedMotion={reducedMotion} active={inCity} level={level} />}
         {tier === 'desktop' && inCity && <Effects samples={samples} />}
         {view === 'lobby' && (
           <Suspense fallback={null}>
@@ -218,7 +218,7 @@ export default function MarketplaceScene({ tier, reducedMotion, view, stage, air
         )}
         {air && (
           <Suspense fallback={null}>
-            <AirWorlds still={reducedMotion} desktop={tier === 'desktop'} />
+            <AirWorlds still={reducedMotion} tier={tier} />
           </Suspense>
         )}
         {tier === 'desktop' && (view === 'lobby' || stage) && <LobbyEffects samples={Math.max(2, samples)} glow={view === 'lobby'} />}

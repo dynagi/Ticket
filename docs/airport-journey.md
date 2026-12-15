@@ -168,14 +168,25 @@ aisle.
 
 ## Real flights
 
-`npm run sync:flights` fetches the real timetable for the terminal's 24 busiest Indian routes, both
+`npm run sync:flights` fetches real flights on the terminal's 24 busiest Indian routes, both
 ways, and writes it to `src/data/air/generated/schedules.json`. That file is git-ignored: schedules
 and fares go stale within days, and they are not ours to redistribute. Without it the terminal
 invents flights exactly as before, and the ticket desk says so.
 
-- **Amadeus** is asked first — its self-service test environment is free and its Flight Offers
-  Search gives times, aircraft types and fares together. Put `AMADEUS_KEY` and `AMADEUS_SECRET` in
-  `.env.local` from developers.amadeus.com.
+- **No key at all** is the default, and it still gets real flights. `api.adsb.lol` says which
+  airliners are in the sky over Delhi, Mumbai, Bengaluru, Kolkata, Hyderabad and Kochi this
+  minute; `api.adsbdb.com` says what route each callsign flies. Neither needs a sign-up, so the
+  carriers, flight numbers and city pairs on the board are those really flying today. Neither
+  knows a timetable, so each flight takes a fixed slot through the day from its own number and its
+  time in the air is reckoned from the distance between the two airports.
+- **`--source opensky`** is free too and has real times with it: the OpenSky Network records what
+  every transponder reported, so a flight's own departure and arrival come back. Anonymously it
+  serves only the last few hours and a small allowance of calls a day, and answers `429` once that
+  allowance is spent — so it is the richer source when it answers and the script says plainly when
+  it does not.
+- **Amadeus** is used when it has a key — its self-service test environment is free and its Flight
+  Offers Search gives times, aircraft types and fares together. Put `AMADEUS_KEY` and
+  `AMADEUS_SECRET` in `.env.local` from developers.amadeus.com.
 - **aviationstack** is the alternative with `AVIATIONSTACK_KEY`: times but no fares, so fares are
   charged by the kilometre as the invented flights are.
 
@@ -184,3 +195,15 @@ takes, so nothing downstream knows which it has: real carriers keep their liveri
 India, Vistara, SpiceJet, Akasa, Air India Express, Go First) and an unknown one borrows a house
 livery; the IATA type code decides narrow or wide body; and gate, stand and seats left are hashed
 from the flight's id, so a flight always parks in the same place.
+
+## On a slow machine
+
+`world/budget.ts` holds what each kind of device can afford, and `AirWorlds` hands it down to every
+part of the airport. A desktop gets all of it. A tablet halves the textures, thins the crowd, parks
+four aircraft instead of six, hangs three chandeliers instead of five and leaves the floor matt. A
+phone goes further still: quarter-size textures, no shadow map, no reflected environment, one deck
+of cloud, and the city is unmounted while the airport is open so the two are never on the graphics
+card at once. The visitor's own aircraft is always built, whatever the budget.
+
+Turning on the simple view now also turns the airport's canvas off, as it already did for the city
+and the cinema: the journey still works, counter by counter, with no 3D at all.

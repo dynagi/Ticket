@@ -10,6 +10,7 @@ import { useAir } from '../store'
 import { AirBridge, Airfield, Airliner, STANDS, STAND_Z } from './airfield'
 import { BaggageCounter, CouponsCounter, FoodCounter, PaymentCounter, TicketCounter } from './counters'
 import { GateEnd } from './gate'
+import { useBudget } from './budget'
 import { useAirMats, type AirMats } from './mats'
 import { B, C, Downlight, Ready, span, Words } from './parts'
 import { DuskSky, Skyline, SkyLight } from './sky'
@@ -107,9 +108,10 @@ function Shell({ mats, polished }: { mats: AirMats; polished: boolean }) {
 
 /** Brass rings of light hung down the middle of the hall, over the walkway. */
 function Rings({ mats }: { mats: AirMats }) {
+  const { rings, lite } = useBudget()
   return (
     <group>
-      {span(5, HALL.back + 16, HALL.front - 12).map((z) => (
+      {span(rings, HALL.back + 16, HALL.front - 12).map((z) => (
         <group key={z} position={[0, 0, z]}>
           <C p={[0, HALL.roof - 1.4, 0]} r={0.035} h={2.8} m={mats.brass} />
           <mesh position={[0, HALL.roof - 2.9, 0]} rotation-x={Math.PI / 2} material={mats.brass}>
@@ -124,7 +126,7 @@ function Rings({ mats }: { mats: AirMats }) {
           <mesh position={[0, HALL.roof - 3.6, 0]} rotation-x={Math.PI / 2} material={mats.glow}>
             <torusGeometry args={[1.5, 0.04, 8, 36]} />
           </mesh>
-          <pointLight position={[0, HALL.roof - 3.4, 0]} color="#ffd79a" intensity={26} distance={22} decay={2} />
+          {!lite && <pointLight position={[0, HALL.roof - 3.4, 0]} color="#ffd79a" intensity={26} distance={22} decay={2} />}
         </group>
       ))}
     </group>
@@ -192,15 +194,16 @@ function Board({ mats }: { mats: AirMats }) {
 /** Other travellers, crossing the hall with their bags. */
 function Crowd({ mats, still }: { mats: AirMats; still: boolean }) {
   const group = useRef<THREE.Group>(null)
+  const { crowd } = useBudget()
   const folk = useMemo(
     () =>
-      Array.from({ length: 14 }, (_, i) => ({
+      Array.from({ length: crowd }, (_, i) => ({
         lane: (i % 2 ? 1 : -1) * (2.4 + ((i * 37) % 9) * 0.3),
         from: HALL.front - 4 - ((i * 53) % 90),
         speed: 1.1 + ((i * 29) % 7) * 0.12,
         tint: ['#4b5a74', '#6a4b52', '#3f5a4b', '#5b4b6a', '#7a6a4b'][i % 5],
       })),
-    [],
+    [crowd],
   )
   useFrame(({ clock: c }) => {
     if (!group.current || still) return
@@ -237,6 +240,7 @@ function Crowd({ mats, still }: { mats: AirMats; still: boolean }) {
 /** Aircraft parked along the pier, one of them the visitor's. */
 function Stands({ mats }: { mats: AirMats }) {
   const flight = useAir((s) => s.flight)
+  const { stands } = useBudget()
   const liveries = [
     { paint: '#1b6f8c', trim: '#3EE6D2' },
     { paint: '#2f3a63', trim: '#9B7BFF' },
@@ -249,6 +253,8 @@ function Stands({ mats }: { mats: AirMats }) {
     <group>
       {STANDS.map((x, i) => {
         const mine = flight?.stand === i + 1
+        // On a thrifty machine only the nearest few stands are built, and always the visitor's.
+        if (!mine && i >= stands) return null
         const livery = mine ? { paint: flight.airline.paint, trim: flight.airline.trim } : liveries[i]
         return (
           <group key={x}>
@@ -265,11 +271,12 @@ function Stands({ mats }: { mats: AirMats }) {
 /** The whole terminal, as one world. */
 export default function TerminalWorld({ still, desktop }: { still: boolean; desktop: boolean }) {
   const mats = useAirMats()
+  const { shadow, env, polish } = useBudget()
   const counters = { ticket: TicketCounter, baggage: BaggageCounter, food: FoodCounter, coupons: CouponsCounter, payment: PaymentCounter }
   return (
     <group>
       <Ready />
-      <SkyLight />
+      {env && <SkyLight />}
       <DuskSky />
       <Skyline z={APRON_TO - 300} mats={mats} />
       <hemisphereLight args={['#bfd4f2', '#5a4a38', 0.5]} />
@@ -278,8 +285,8 @@ export default function TerminalWorld({ still, desktop }: { still: boolean; desk
         position={[-120, 44, -190]}
         intensity={2.6}
         color="#ffcf92"
-        castShadow={desktop}
-        shadow-mapSize={[2048, 2048]}
+        castShadow={desktop && shadow > 0}
+        shadow-mapSize={[shadow || 512, shadow || 512]}
         shadow-bias={-0.0006}
         shadow-camera-left={-70}
         shadow-camera-right={70}
@@ -290,7 +297,7 @@ export default function TerminalWorld({ still, desktop }: { still: boolean; desk
       {/* Fill from the entrance end, so the near half of the hall is not a silhouette. */}
       <directionalLight position={[40, 36, 120]} intensity={0.6} color="#cfe0ff" />
       <Rings mats={mats} />
-      <Shell mats={mats} polished={desktop && !still} />
+      <Shell mats={mats} polished={polish && desktop && !still} />
       <Planters mats={mats} />
       <Board mats={mats} />
       <Crowd mats={mats} still={still} />

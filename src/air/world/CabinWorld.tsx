@@ -12,6 +12,7 @@ import { cabinPlan, seatBy, type CabinPlan } from '../data/cabin'
 import type { Flight } from '../data/flights'
 import { air, takeSeat, useAir } from '../store'
 import { freeIn, fromPrice, roofGlass, shotFor, zoneOf, type CabinView } from './cabinView'
+import { useBudget } from './budget'
 import { useAirMats, type AirMats } from './mats'
 import { B, C, Ready, span, Words } from './parts'
 
@@ -24,6 +25,8 @@ const LIT = new THREE.Color('#cfe4ff')
 
 /** Sky and cloud deck: what the aircraft is flying above, and what the window looks out on. */
 function Sky() {
+  const { clouds, lite } = useBudget()
+  const puffCount = lite ? 18 : 46
   const dome = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -52,13 +55,13 @@ function Sky() {
   useEffect(() => () => { dome.dispose(); cloud.dispose(); sun.dispose(); glare.dispose() }, [dome, cloud, sun, glare])
   const puffs = useMemo(
     () =>
-      Array.from({ length: 46 }, (_, i) => ({
+      Array.from({ length: puffCount }, (_, i) => ({
         x: Math.sin(i * 2.4) * 160 + ((i * 53) % 90) - 45,
         y: -34 - ((i * 17) % 16),
         z: ((i * 71) % 420) - 150,
         r: 14 + ((i * 29) % 18),
       })),
-    [],
+    [puffCount],
   )
   // The cloudscape slides aft, which is what makes the aircraft look as though it is flying.
   const drift = useRef<THREE.Group>(null)
@@ -86,9 +89,11 @@ function Sky() {
               <sphereGeometry args={[p.r, 10, 8]} />
             </mesh>
             {/* A second deck of cloud, further down and further out, for depth. */}
-            <mesh position={[p.x * 1.7, p.y - 46, p.z + 210]} material={cloud} scale={[1.4, 0.3, 1.4]}>
-              <sphereGeometry args={[p.r, 8, 6]} />
-            </mesh>
+            {clouds > 1 && (
+              <mesh position={[p.x * 1.7, p.y - 46, p.z + 210]} material={cloud} scale={[1.4, 0.3, 1.4]}>
+                <sphereGeometry args={[p.r, 8, 6]} />
+              </mesh>
+            )}
           </group>
         ))}
       </group>

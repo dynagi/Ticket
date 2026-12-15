@@ -121,7 +121,7 @@ export default function App() {
   const kind = stageOf(pathname)
   // One canvas draws the city, the lobby and the world behind each booking step.
   // It rests in the simple view, and while page content covers it.
-  const view: SceneView = inAir ? 'stage' : !inCinema ? 'city' : simple ? 'off' : pathname.replace(/\/$/, '') === '/cinema' ? 'lobby' : kind && !covered ? 'stage' : 'off'
+  const view: SceneView = inAir ? (simple ? 'off' : 'stage') : !inCinema ? 'city' : simple ? 'off' : pathname.replace(/\/$/, '') === '/cinema' ? 'lobby' : kind && !covered ? 'stage' : 'off'
   // Not created until a 3D screen is opened, then kept so going back is instant.
   const [needs3D, setNeeds3D] = useState(view !== 'off')
   if (view !== 'off' && !needs3D) setNeeds3D(true)
@@ -149,7 +149,7 @@ export default function App() {
       {webgl && needs3D && (
         <div className={`fixed inset-0 ${inAir ? 'bg-[#0d1420]' : !inCinema ? 'bg-umber' : view === 'lobby' ? 'bg-[#0b0520]' : 'bg-lav'} ${view === 'off' ? 'invisible' : ''}`}>
           <Suspense fallback={null}>
-            <MarketplaceScene tier={tier} reducedMotion={reducedMotion} view={view} stage={inCinema && !simple ? kind : null} air={inAir} cityId={pathname.split('/')[2] ?? ''} />
+            <MarketplaceScene tier={tier} reducedMotion={reducedMotion} view={view} stage={inCinema && !simple ? kind : null} air={inAir && !simple} cityId={pathname.split('/')[2] ?? ''} />
           </Suspense>
         </div>
       )}

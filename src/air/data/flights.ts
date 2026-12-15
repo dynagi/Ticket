@@ -77,9 +77,11 @@ export function flightsOn(fromCode: string, toCode: string, day: string): Flight
   const from = airportBy(fromCode)
   const to = airportBy(toCode)
   if (!from || !to || from.code === to.code) return []
-  // Real schedules when `npm run sync:flights` has fetched them; invented ones otherwise.
-  const real = liveFlightsOn(from.code, to.code, day)
-  if (real) return real
+  // Real schedules when `npm run sync:flights` has fetched them; invented ones otherwise. A live
+  // source that knows only a handful of flights on this route is topped up with invented ones, so
+  // the board is never down to a single departure, and the real flights still lead it.
+  const real = liveFlightsOn(from.code, to.code, day) ?? []
+  if (real.length >= 4) return real
   const km = kmBetween(from, to)
   // 820 km/h in the cruise, plus taxi and climb at each end.
   const block = Math.round((km / 820) * 60 + 35)
@@ -116,7 +118,10 @@ export function flightsOn(fromCode: string, toCode: string, day: string): Flight
       stand: 1 + Math.floor(r() * 6),
     })
   }
-  return out.sort((a, b) => a.departs - b.departs)
+  // Invented flights never take the time or number of a real one.
+  const taken = new Set(real.map((f) => `${f.airline.code}${f.number}`))
+  const filled = [...real, ...out.filter((f) => !taken.has(`${f.airline.code}${f.number}`))]
+  return filled.sort((a, b) => a.departs - b.departs)
 }
 
 export const flightBy = (id: string, from: string, to: string, day: string) =>

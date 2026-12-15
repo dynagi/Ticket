@@ -1,10 +1,11 @@
 // Which world is behind the journey at each step: the concourse for every counter, the apron for
 // the ride out, and the aircraft once you are on board. Only one of them exists at a time.
 
-import { lazy, Suspense, useRef, useState } from 'react'
+import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { air, useAir } from '../store'
+import { budgetFor, BudgetProvider } from './budget'
 import { Airfield, Airliner, STANDS, STAND_Z } from './airfield'
 import { Bus } from './gate'
 import { useAirMats } from './mats'
@@ -72,18 +73,22 @@ function RideWorld({ still, desktop }: { still: boolean; desktop: boolean }) {
   )
 }
 
-export default function AirWorlds({ still, desktop }: { still: boolean; desktop: boolean }) {
+export default function AirWorlds({ still, tier }: { still: boolean; tier: 'desktop' | 'tablet' | 'mobile' }) {
   const step = useAir((s) => s.step)
   const flight = useAir((s) => s.flight)
+  const budget = useMemo(() => budgetFor(tier), [tier])
+  const desktop = tier === 'desktop'
   return (
-    <Suspense fallback={null}>
-      {step === 'cabin' ? (
-        <CabinWorld flight={flight} still={still} />
-      ) : step === 'bus' ? (
-        <RideWorld still={still} desktop={desktop} />
-      ) : (
-        <TerminalWorld still={still} desktop={desktop} />
-      )}
-    </Suspense>
+    <BudgetProvider value={budget}>
+      <Suspense fallback={null}>
+        {step === 'cabin' ? (
+          <CabinWorld flight={flight} still={still} />
+        ) : step === 'bus' ? (
+          <RideWorld still={still} desktop={desktop} />
+        ) : (
+          <TerminalWorld still={still} desktop={desktop} />
+        )}
+      </Suspense>
+    </BudgetProvider>
   )
 }

@@ -5,6 +5,7 @@ import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 
 import { artImage, cover } from '../../scene/generatedArt'
+import { useBudget } from './budget'
 
 export type AirMats = ReturnType<typeof makeMats>
 
@@ -32,8 +33,8 @@ function painted(size: number, draw: (c: CanvasRenderingContext2D, n: number) =>
 }
 
 /** The polished stone floor: warm cream slabs, a dark inlay band and a hairline of brass. */
-function floorTexture() {
-  const tex = painted(1024, (c, n) => {
+function floorTexture(scale: number) {
+  const tex = painted(Math.max(128, Math.round(1024 * scale)), (c, n) => {
     c.fillStyle = '#e8e0d2'
     c.fillRect(0, 0, n, n)
     const tile = n / 4
@@ -74,8 +75,8 @@ function floorTexture() {
 }
 
 /** Carpet for the gate lounge: deep indigo with a woven art-deco fan in gold. */
-function carpetTexture() {
-  const tex = painted(256, (c, n) => {
+function carpetTexture(scale: number) {
+  const tex = painted(Math.max(64, Math.round(256 * scale)), (c, n) => {
     c.fillStyle = '#16263d'
     c.fillRect(0, 0, n, n)
     for (let i = 0; i < 2600; i++) {
@@ -98,9 +99,9 @@ function carpetTexture() {
   return tex
 }
 
-export function makeMats() {
-  const floor = floorTexture()
-  const carpet = carpetTexture()
+export function makeMats(scale = 1) {
+  const floor = floorTexture(scale)
+  const carpet = carpetTexture(scale)
   const m = {
     floor: new THREE.MeshStandardMaterial({ map: floor, roughness: 0.12, metalness: 0.25, envMapIntensity: 1.3 }),
     carpet: new THREE.MeshStandardMaterial({ map: carpet, roughness: 0.95 }),
@@ -142,7 +143,8 @@ export function makeMats() {
 }
 
 export function useAirMats() {
-  const mats = useMemo(makeMats, [])
+  const { texture } = useBudget()
+  const mats = useMemo(() => makeMats(texture), [texture])
   useEffect(() => () => mats.dispose(), [mats])
   return mats
 }
