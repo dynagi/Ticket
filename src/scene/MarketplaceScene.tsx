@@ -177,6 +177,9 @@ export default function MarketplaceScene({ tier, reducedMotion, view, stage, air
   // One camera object for the life of the scene. A fresh object here would be applied to the camera
   // on every render, snapping it back to this position and undoing whatever world is driving it.
   const startCamera = useMemo(() => ({ fov: 50, near: 0.2, far: 1500, position: [120, 190, 360] as [number, number, number] }), [])
+  // A machine that is not a roomy desktop keeps one world at a time: the city is let go while the
+  // airport is open, rather than sitting on the graphics card behind it.
+  const sparing = !!air && (tier !== 'desktop' || level > 1)
   const [cityBuilt, setCityBuilt] = useState(inCity)
   if (inCity && !cityBuilt) setCityBuilt(true)
 
@@ -195,7 +198,11 @@ export default function MarketplaceScene({ tier, reducedMotion, view, stage, air
         camera={startCamera}
         onPointerMissed={() => setHovered(null)}
         // Only the picture is hidden from screen readers; buttons floating in the scene are not.
-        onCreated={({ gl }) => gl.domElement.setAttribute('aria-hidden', 'true')}
+        onCreated={({ gl, scene }) => {
+          gl.domElement.setAttribute('aria-hidden', 'true')
+          // A handle for measuring what a page actually costs, while developing only.
+          if (import.meta.env.DEV) Object.assign(window as unknown as Record<string, unknown>, { __gl: gl, __scene: scene })
+        }}
       >
         <QualityGuard level={level} onChange={setLevel} active={view !== 'off'} />
         {DevStats && (
@@ -203,7 +210,7 @@ export default function MarketplaceScene({ tier, reducedMotion, view, stage, air
             <DevStats />
           </Suspense>
         )}
-        {cityBuilt && !(air && tier === 'mobile') && <City tier={tier} reducedMotion={reducedMotion} active={inCity} level={level} />}
+        {cityBuilt && !sparing && <City tier={tier} reducedMotion={reducedMotion} active={inCity} level={level} />}
         {tier === 'desktop' && inCity && <Effects samples={samples} />}
         {view === 'lobby' && (
           <Suspense fallback={null}>
@@ -218,7 +225,7 @@ export default function MarketplaceScene({ tier, reducedMotion, view, stage, air
         )}
         {air && (
           <Suspense fallback={null}>
-            <AirWorlds still={reducedMotion} tier={tier} />
+            <AirWorlds still={reducedMotion} tier={tier} level={level} />
           </Suspense>
         )}
         {tier === 'desktop' && (view === 'lobby' || stage) && <LobbyEffects samples={Math.max(2, samples)} glow={view === 'lobby'} />}

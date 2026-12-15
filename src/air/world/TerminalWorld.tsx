@@ -11,6 +11,7 @@ import { AirBridge, Airfield, Airliner, STANDS, STAND_Z } from './airfield'
 import { BaggageCounter, CouponsCounter, FoodCounter, PaymentCounter, TicketCounter } from './counters'
 import { GateEnd } from './gate'
 import { useBudget } from './budget'
+import { useWaves } from './staged'
 import { useAirMats, type AirMats } from './mats'
 import { B, C, Downlight, Ready, span, Words } from './parts'
 import { DuskSky, Skyline, SkyLight } from './sky'
@@ -32,8 +33,10 @@ function Shell({ mats, polished }: { mats: AirMats; polished: boolean }) {
           <MeshReflectorMaterial
             map={mats.floor.map}
             mirror={0.34}
-            blur={[320, 90]}
-            resolution={1024}
+            // A reflection costs a second pass over the hall every frame, so it is kept small and
+            // softened cheaply: at this scale nobody can tell it from the wide blur it replaces.
+            blur={[128, 40]}
+            resolution={512}
             mixBlur={1.1}
             mixStrength={2.2}
             depthScale={0.9}
@@ -135,6 +138,9 @@ function Rings({ mats }: { mats: AirMats }) {
 
 /** The planters either side of the walkway: something green, and something to walk around. */
 function Planters({ mats }: { mats: AirMats }) {
+  const { lite } = useBudget()
+  // Eight fronds a palm reads as a palm; four still does, at half the cost, and there are a dozen.
+  const fronds = lite ? 4 : 8
   const boxes = useMemo(() => obstacles().filter((b) => Math.abs(b.halfX - 1.4) < 0.01), [])
   return (
     <group>
@@ -147,7 +153,7 @@ function Planters({ mats }: { mats: AirMats }) {
             <torusGeometry args={[1.42, 0.05, 8, 24]} />
           </mesh>
           <C p={[0, 1.9, 0]} r={0.12} h={2.6} r2={0.16} m={mats.wood} />
-          {span(9, 0, Math.PI * 2).slice(0, 8).map((a, k) => (
+          {span(fronds + 1, 0, Math.PI * 2).slice(0, fronds).map((a, k) => (
             <group key={a} rotation-y={a} position={[0, 3.1, 0]}>
               <mesh position={[0.95, k % 2 ? 0.2 : -0.05, 0]} rotation-z={k % 2 ? -0.5 : -0.95} material={mats.leaf} castShadow>
                 <boxGeometry args={[2.1, 0.05, 0.52]} />
@@ -240,7 +246,7 @@ function Crowd({ mats, still }: { mats: AirMats; still: boolean }) {
 /** Aircraft parked along the pier, one of them the visitor's. */
 function Stands({ mats }: { mats: AirMats }) {
   const flight = useAir((s) => s.flight)
-  const { stands } = useBudget()
+  const { stands, lite } = useBudget()
   const liveries = [
     { paint: '#1b6f8c', trim: '#3EE6D2' },
     { paint: '#2f3a63', trim: '#9B7BFF' },
@@ -258,8 +264,10 @@ function Stands({ mats }: { mats: AirMats }) {
         const livery = mine ? { paint: flight.airline.paint, trim: flight.airline.trim } : liveries[i]
         return (
           <group key={x}>
-            <Airliner p={[x, 0, STAND_Z]} paint={livery.paint} trim={livery.trim} mats={mats} wide={mine ? flight.cabin === 'wide' : i % 3 === 0} />
-            <AirBridge p={[x, 0, STAND_Z + 18]} mats={mats} />
+            {/* Only the visitor's own aircraft is built in full; the rest are shapes on the apron. */}
+            <Airliner p={[x, 0, STAND_Z]} paint={livery.paint} trim={livery.trim} mats={mats} wide={mine ? flight.cabin === 'wide' : i % 3 === 0} far={!mine} />
+            {/* A bridge at the visitor's stand and its neighbours; past that the pier is only shapes. */}
+            {(mine || (!lite && i < 2)) && <AirBridge p={[x, 0, STAND_Z + 18]} mats={mats} />}
             <Words text={`${i + 1}`} p={[x, 6.5, STAND_Z + 24]} height={1.4} color={mine ? '#3EE6D2' : '#ffd27a'} glow={1.4} />
           </group>
         )
@@ -272,6 +280,8 @@ function Stands({ mats }: { mats: AirMats }) {
 export default function TerminalWorld({ still, desktop }: { still: boolean; desktop: boolean }) {
   const mats = useAirMats()
   const { shadow, env, polish } = useBudget()
+  // The hall arrives first and the rest follows, a wave a frame, so the tab never stops answering.
+  const built = useWaves(4, still)
   const counters = { ticket: TicketCounter, baggage: BaggageCounter, food: FoodCounter, coupons: CouponsCounter, payment: PaymentCounter }
   return (
     <group>
@@ -296,19 +306,35 @@ export default function TerminalWorld({ still, desktop }: { still: boolean; desk
       />
       {/* Fill from the entrance end, so the near half of the hall is not a silhouette. */}
       <directionalLight position={[40, 36, 120]} intensity={0.6} color="#cfe0ff" />
-      <Rings mats={mats} />
+      {/* Wave 1: the hall itself, and the visitor in it. */}
       <Shell mats={mats} polished={polish && desktop && !still} />
-      <Planters mats={mats} />
-      <Board mats={mats} />
-      <Crowd mats={mats} still={still} />
-      {DESKS.map((desk) => {
-        const Counter = counters[desk.step as keyof typeof counters]
-        return Counter ? <Counter key={desk.step} desk={desk} mats={mats} /> : null
-      })}
-      <GateEnd mats={mats} />
-      <Airfield mats={mats} />
-      <Stands mats={mats} />
       <Walker still={still} mats={mats} />
+      {/* Wave 2: the counters you came for, and the board above them. */}
+      {built > 1 && (
+        <>
+          <Board mats={mats} />
+          {DESKS.map((desk) => {
+            const Counter = counters[desk.step as keyof typeof counters]
+            return Counter ? <Counter key={desk.step} desk={desk} mats={mats} /> : null
+          })}
+          <GateEnd mats={mats} />
+        </>
+      )}
+      {/* Wave 3: the apron through the glass, which is only ever scenery. */}
+      {built > 2 && (
+        <>
+          <Airfield mats={mats} />
+          <Stands mats={mats} />
+        </>
+      )}
+      {/* Wave 4: the furnishing. Nothing here is in anybody's way. */}
+      {built > 3 && (
+        <>
+          <Rings mats={mats} />
+          <Planters mats={mats} />
+          <Crowd mats={mats} still={still} />
+        </>
+      )}
     </group>
   )
 }

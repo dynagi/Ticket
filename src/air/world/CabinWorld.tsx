@@ -13,6 +13,7 @@ import type { Flight } from '../data/flights'
 import { air, takeSeat, useAir } from '../store'
 import { freeIn, fromPrice, roofGlass, shotFor, zoneOf, type CabinView } from './cabinView'
 import { useBudget } from './budget'
+import { useWaves } from './staged'
 import { useAirMats, type AirMats } from './mats'
 import { B, C, Ready, span, Words } from './parts'
 
@@ -577,6 +578,7 @@ export default function CabinWorld({ flight, still }: { flight: Flight | null; s
   const plan = useMemo(() => (flight ? cabinPlan(flight) : null), [flight])
   const view = useAir((s) => s.cabinView)
   const [mounted] = useState(() => true)
+  const built = useWaves(3, still)
   useEffect(() => () => air.set({ over: null, overClass: null }), [flight])
   return (
     <group>
@@ -584,14 +586,20 @@ export default function CabinWorld({ flight, still }: { flight: Flight | null; s
       <Sky />
       {plan && mounted ? (
         <>
+          {/* The aircraft and its seats first: that is what the visitor came to look at. */}
           <Hull plan={plan} view={view} mats={mats} />
           <Tube plan={plan} mats={mats} />
-          <Suites plan={plan} mats={mats} />
           <Seats plan={plan} />
-          <Sitter plan={plan} />
-          <CabinWalker plan={plan} mats={mats} still={still} />
-          <Zones plan={plan} />
           <Look plan={plan} still={still} />
+          {/* Then the fittings and the people, a wave a frame, so the tab keeps answering. */}
+          {built > 1 && <Zones plan={plan} />}
+          {built > 2 && (
+            <>
+              <Suites plan={plan} mats={mats} />
+              <Sitter plan={plan} />
+              <CabinWalker plan={plan} mats={mats} still={still} />
+            </>
+          )}
         </>
       ) : (
         <>

@@ -60,6 +60,7 @@ function RideWorld({ still, desktop }: { still: boolean; desktop: boolean }) {
           trim={i + 1 === stand && flight ? flight.airline.trim : ['#3EE6D2', '#9B7BFF', '#FFB547', '#ff9ec4', '#3EE6D2', '#9B7BFF'][i]}
           mats={mats}
           wide={i + 1 === stand ? flight?.cabin === 'wide' : i % 3 === 0}
+          far={i + 1 !== stand}
         />
       ))}
       <Bus pose={pose} open={t >= 1} mats={mats} />
@@ -73,10 +74,10 @@ function RideWorld({ still, desktop }: { still: boolean; desktop: boolean }) {
   )
 }
 
-export default function AirWorlds({ still, tier }: { still: boolean; tier: 'desktop' | 'tablet' | 'mobile' }) {
+export default function AirWorlds({ still, tier, level = 0 }: { still: boolean; tier: 'desktop' | 'tablet' | 'mobile'; level?: number }) {
   const step = useAir((s) => s.step)
   const flight = useAir((s) => s.flight)
-  const budget = useMemo(() => budgetFor(tier), [tier])
+  const budget = useMemo(() => budgetFor(tier, level), [tier, level])
   const desktop = tier === 'desktop'
   return (
     <BudgetProvider value={budget}>

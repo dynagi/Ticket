@@ -205,5 +205,13 @@ phone goes further still: quarter-size textures, no shadow map, no reflected env
 of cloud, and the city is unmounted while the airport is open so the two are never on the graphics
 card at once. The visitor's own aircraft is always built, whatever the budget.
 
+Three more things keep the tab answering. The world is built in waves, a frame apart — the hall
+and the visitor first, then the counters, then the apron, then the furnishing — so no single frame
+has to build everything and the browser never offers to kill the page. Only the visitor's own
+aircraft is built in full: the others parked along the pier are `far`, a shape with wings and
+engines and no windows, doors, gear or lights, which took that row of the scene from 578 meshes to
+40. And `QualityGuard` now feeds the measured frame rate back into the budget, so a desktop that
+cannot keep up is treated as a tablet, and one that still cannot as a phone.
+
 Turning on the simple view now also turns the airport's canvas off, as it already did for the city
 and the cinema: the journey still works, counter by counter, with no 3D at all.

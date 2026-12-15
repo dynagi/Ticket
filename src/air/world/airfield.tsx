@@ -19,7 +19,12 @@ export const STAND_Z = APRON_FROM - 26
 export const standAt = (n: number): Vec3 => [STANDS[Math.max(0, Math.min(5, n - 1))], 0, STAND_Z]
 
 /** An airliner, nose pointing at the terminal, in an airline's colours. */
-export function Airliner({ p, paint, trim, mats, r = 0, wide = false }: { p: Vec3; paint: string; trim: string; mats: AirMats; r?: number; wide?: boolean }) {
+/**
+ * An airliner. `far` builds only its shape — body, wings, engines, tail — for the ones parked
+ * down the pier, which are scenery behind glass a hundred metres off: all the rivets of a close
+ * one cost a hundred draw calls each and not a pixel of difference at that range.
+ */
+export function Airliner({ p, paint, trim, mats, r = 0, wide = false, far = false }: { p: Vec3; paint: string; trim: string; mats: AirMats; r?: number; wide?: boolean; far?: boolean }) {
   const body = useMemo(() => new THREE.MeshStandardMaterial({ color: '#f3f5f8', roughness: 0.22, metalness: 0.45 }), [])
   const belly = useMemo(() => new THREE.MeshStandardMaterial({ color: '#c8ccd4', roughness: 0.35, metalness: 0.35 }), [])
   const tail = useMemo(() => new THREE.MeshStandardMaterial({ color: paint, roughness: 0.3, metalness: 0.25 }), [paint])
@@ -56,7 +61,7 @@ export function Airliner({ p, paint, trim, mats, r = 0, wide = false }: { p: Vec
     <group position={p} rotation-y={r}>
       {/* Fuselage: a lathed shell, nose at +z, with the tail cone lifted the way an airliner's is. */}
       <group position={[0, FLOOR, 0]}>
-        <mesh geometry={shell} material={body} castShadow />
+        <mesh geometry={shell} material={body} castShadow={!far} />
         {/* The belly, a shade darker, so the body is not one flat white. */}
         <mesh geometry={shell} scale={[0.995, 0.995, 0.995]} material={belly} />
         <mesh rotation-x={Math.PI / 2} position={[0, -R * 0.52, 0]} material={belly}>
@@ -70,7 +75,7 @@ export function Airliner({ p, paint, trim, mats, r = 0, wide = false }: { p: Vec
           <cylinderGeometry args={[R + 0.012, R + 0.012, L * 0.6, 26, 1, true, Math.PI * 0.2, Math.PI * 0.6]} />
         </mesh>
         {/* Cabin windows down both sides, and the flight deck at the nose. */}
-        {panes.map((w, i) => (
+        {!far && panes.map((w, i) => (
           <group key={i}>
             {[-1, 1].map((side) => (
               <mesh key={side} position={[w.x * side, w.y, w.z]} rotation-y={(side * Math.PI) / 2} material={pane}>
@@ -79,13 +84,13 @@ export function Airliner({ p, paint, trim, mats, r = 0, wide = false }: { p: Vec
             ))}
           </group>
         ))}
-        {[-1, 1].map((side) => (
+        {!far && [-1, 1].map((side) => (
           <mesh key={side} position={[side * R * 0.62, R * 0.46, L * 0.4]} rotation-y={side * 0.9} material={mats.dark}>
             <planeGeometry args={[1.1, 0.42]} />
           </mesh>
         ))}
         {/* Doors, as outlines. */}
-        {[L * 0.33, -L * 0.3].map((z) => [-1, 1].map((side) => (
+        {!far && [L * 0.33, -L * 0.3].map((z) => [-1, 1].map((side) => (
           <mesh key={`${z}${side}`} position={[side * (R + 0.02), R * 0.12, z]} rotation-y={(side * Math.PI) / 2} material={belly}>
             <planeGeometry args={[0.78, 1.5]} />
           </mesh>
@@ -101,23 +106,25 @@ export function Airliner({ p, paint, trim, mats, r = 0, wide = false }: { p: Vec
         <cylinderGeometry args={[R * 1.2, R * 1.2, L * 0.3, 20]} />
       </mesh>
 
-      {/* The radome at the nose and the APU exhaust at the very tail. */}
-      <mesh position={[0, FLOOR, L * 0.5]} rotation-x={Math.PI / 2} material={belly}>
-        <sphereGeometry args={[R * 0.17, 12, 10]} />
-      </mesh>
-      <mesh position={[0, FLOOR + R * 0.25, -L * 0.52]} rotation-x={-Math.PI / 2} material={mats.dark}>
-        <coneGeometry args={[R * 0.17, R * 0.5, 12, 1, true]} />
-      </mesh>
-
-      {/* The fillet where the fin grows out of the body. */}
-      <mesh position={[0, FLOOR + R * 0.8, -L * 0.3]} material={tail}>
-        <boxGeometry args={[0.24, R * 0.5, L * 0.18]} />
-      </mesh>
+      {/* The radome at the nose, the APU exhaust at the tail, and the fillet under the fin. */}
+      {!far && (
+        <>
+          <mesh position={[0, FLOOR, L * 0.5]} rotation-x={Math.PI / 2} material={belly}>
+            <sphereGeometry args={[R * 0.17, 12, 10]} />
+          </mesh>
+          <mesh position={[0, FLOOR + R * 0.25, -L * 0.52]} rotation-x={-Math.PI / 2} material={mats.dark}>
+            <coneGeometry args={[R * 0.17, R * 0.5, 12, 1, true]} />
+          </mesh>
+          <mesh position={[0, FLOOR + R * 0.8, -L * 0.3]} material={tail}>
+            <boxGeometry args={[0.24, R * 0.5, L * 0.18]} />
+          </mesh>
+        </>
+      )}
 
       {/* Wings: swept, with a little dihedral, and a winglet turned up at each tip. */}
       {[-1, 1].map((side) => (
         <group key={side} position={[0, FLOOR - R * 0.55, -L * 0.02]} rotation-z={side * 0.055} scale={[side, 1, 1]}>
-          <mesh geometry={wing} material={body} castShadow />
+          <mesh geometry={wing} material={body} castShadow={!far} />
           <group position={[HALF - 0.12, 0.08, -R * 2.3]} rotation-z={-1.22} rotation-x={0}>
             <mesh geometry={winglet} material={tail} />
           </group>
@@ -129,21 +136,25 @@ export function Airliner({ p, paint, trim, mats, r = 0, wide = false }: { p: Vec
             <mesh rotation-x={Math.PI / 2} material={tail}>
               <cylinderGeometry args={[R * 0.62, R * 0.56, R * 2.3, 22, 1, true]} />
             </mesh>
-            <mesh position={[0, 0, R * 1.16]} rotation-x={Math.PI / 2} material={stripe}>
-              <torusGeometry args={[R * 0.6, R * 0.07, 10, 24]} />
-            </mesh>
-            <mesh position={[0, 0, R * 1.02]} rotation-x={-Math.PI / 2} material={mats.dark}>
-              <cylinderGeometry args={[R * 0.56, R * 0.5, 0.1, 22]} />
-            </mesh>
-            <mesh position={[0, 0, R * 0.96]} material={mats.steel}>
-              <coneGeometry args={[R * 0.16, R * 0.5, 14]} />
-            </mesh>
-            <mesh position={[0, 0, -R * 1.2]} rotation-x={Math.PI / 2} material={mats.dark}>
-              <cylinderGeometry args={[R * 0.4, R * 0.34, R * 0.5, 18, 1, true]} />
-            </mesh>
+            {!far && (
+              <>
+                <mesh position={[0, 0, R * 1.16]} rotation-x={Math.PI / 2} material={stripe}>
+                  <torusGeometry args={[R * 0.6, R * 0.07, 10, 24]} />
+                </mesh>
+                <mesh position={[0, 0, R * 1.02]} rotation-x={-Math.PI / 2} material={mats.dark}>
+                  <cylinderGeometry args={[R * 0.56, R * 0.5, 0.1, 22]} />
+                </mesh>
+                <mesh position={[0, 0, R * 0.96]} material={mats.steel}>
+                  <coneGeometry args={[R * 0.16, R * 0.5, 14]} />
+                </mesh>
+                <mesh position={[0, 0, -R * 1.2]} rotation-x={Math.PI / 2} material={mats.dark}>
+                  <cylinderGeometry args={[R * 0.4, R * 0.34, R * 0.5, 18, 1, true]} />
+                </mesh>
+              </>
+            )}
           </group>
           {/* Navigation light: red to port, green to starboard. */}
-          <pointLight position={[HALF, 0.3, -R * 2.6]} color={side < 0 ? '#ff3b30' : '#35d06a'} intensity={3} distance={9} decay={2} />
+          {!far && <pointLight position={[HALF, 0.3, -R * 2.6]} color={side < 0 ? '#ff3b30' : '#35d06a'} intensity={3} distance={9} decay={2} />}
         </group>
       ))}
 
@@ -154,13 +165,14 @@ export function Airliner({ p, paint, trim, mats, r = 0, wide = false }: { p: Vec
         </group>
       ))}
       <group position={[0, FLOOR + R * 0.75, -L * 0.4]} rotation-z={Math.PI / 2}>
-        <mesh geometry={finPlan} material={tail} castShadow />
+        <mesh geometry={finPlan} material={tail} castShadow={!far} />
       </group>
       <mesh position={[0, FLOOR + R * 2.6, -L * 0.42]} material={stripe}>
         <boxGeometry args={[0.28, R * 1.4, R * 0.9]} />
       </mesh>
 
       {/* Gear: a nose leg, and a bogie under each wing root. */}
+      {!far && (
       <group>
         <C p={[0, FLOOR / 2 - 0.2, L * 0.33]} r={0.13} h={FLOOR - 1} m={mats.steel} />
         {[-1, 1].map((side) => (
@@ -179,13 +191,16 @@ export function Airliner({ p, paint, trim, mats, r = 0, wide = false }: { p: Vec
           </group>
         ))}
       </group>
+      )}
 
-      <pointLight ref={beacon} position={[0, FLOOR + R + 0.3, 0]} color="#ff4a3d" distance={24} decay={2} />
-      <group ref={strobe}>
-        {[-1, 1].map((side) => (
-          <pointLight key={side} position={[side * HALF, FLOOR - R * 0.4, -L * 0.04]} color="#ffffff" intensity={14} distance={16} decay={2} />
-        ))}
-      </group>
+      {!far && <pointLight ref={beacon} position={[0, FLOOR + R + 0.3, 0]} color="#ff4a3d" distance={24} decay={2} />}
+      {!far && (
+        <group ref={strobe}>
+          {[-1, 1].map((side) => (
+            <pointLight key={side} position={[side * HALF, FLOOR - R * 0.4, -L * 0.04]} color="#ffffff" intensity={14} distance={16} decay={2} />
+          ))}
+        </group>
+      )}
     </group>
   )
 }

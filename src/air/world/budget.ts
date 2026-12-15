@@ -35,8 +35,16 @@ const MOBILE: AirBudget = {
   lite: true, texture: 0.25, crowd: 4, stands: 2, rings: 2, shadow: 0, env: false, polish: false, clouds: 1,
 }
 
-export const budgetFor = (tier: 'desktop' | 'tablet' | 'mobile'): AirBudget =>
-  tier === 'desktop' ? FULL : tier === 'tablet' ? TABLET : MOBILE
+/**
+ * What to build, given the kind of device and how the frame rate has actually turned out. A
+ * desktop that cannot keep up is treated as a tablet, and one that still cannot as a phone: the
+ * machine's own behaviour has the last word, not what it calls itself.
+ */
+export function budgetFor(tier: 'desktop' | 'tablet' | 'mobile', level = 0): AirBudget {
+  const ladder = [FULL, TABLET, MOBILE]
+  const start = tier === 'desktop' ? 0 : tier === 'tablet' ? 1 : 2
+  return ladder[Math.min(ladder.length - 1, start + (level > 2 ? 2 : level > 0 ? 1 : 0))]
+}
 
 const Budget = createContext<AirBudget>(FULL)
 export const BudgetProvider = Budget.Provider
