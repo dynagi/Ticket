@@ -7,7 +7,9 @@ import { runClips } from '../clips'
 import { Motes, Ready, useCleanScene } from '../world/parts'
 import { acts, stage } from '../world/stage'
 import GrandHall from './GrandHall'
+import { useGallery } from './gallery'
 import { hall, useHall } from './hall'
+import Launch from './Launch'
 import Posters from './Posters'
 
 const EYE = 1.9
@@ -171,6 +173,7 @@ function LobbyCamera({ reducedMotion, tier }: { reducedMotion: boolean; tier: De
 /** The cinema's lobby: a glass-vaulted hall where the films' posters fly. */
 export default function LobbyWorld({ tier, reducedMotion }: { tier: DeviceTier; reducedMotion: boolean }) {
   const any = useHall((s) => s.films.length > 0)
+  const showing = useGallery((s) => s.on)
   useCleanScene('#0b0520')
   const desktop = tier === 'desktop'
   return (
@@ -179,6 +182,7 @@ export default function LobbyWorld({ tier, reducedMotion }: { tier: DeviceTier; 
       <GrandHall still={reducedMotion} desktop={desktop} />
       <Motes count={desktop ? 190 : 60} spread={[20, 9, 34]} color="#ffe9b8" size={0.8} still={reducedMotion} />
       <Posters still={reducedMotion} />
+      {showing && <Launch still={reducedMotion} tier={tier} />}
       {any && <Ready />}
     </>
   )

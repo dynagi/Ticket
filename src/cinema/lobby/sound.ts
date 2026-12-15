@@ -151,6 +151,15 @@ export const cinemaSound = {
   sweep: () => on()?.rush(300, 1500, 1.1, 0.1),
   /** The next poster comes to the front. */
   tick: () => on()?.tick(),
+  /** A poster shoots out of the screen. */
+  launch: () => on()?.rush(260, 2600, 0.75, 0.11),
+  /** It lands in its place: a soft thud, deeper and fuller for number one. */
+  land(first = false) {
+    const s = on()
+    s?.note(first ? 55 : 68, first ? 0.16 : 0.1, first ? 0.9 : 0.45)
+    s?.rush(1800, 380, 0.3, 0.04)
+    if (first) [293.66, 369.99, 440, 587.33].forEach((f, i) => s?.note(f, 0.045, 2.4, 0.08 + i * 0.09))
+  },
   /** A film is chosen. */
   choose() {
     const s = on()
