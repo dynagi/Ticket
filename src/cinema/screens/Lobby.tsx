@@ -1,6 +1,6 @@
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, LayoutGrid } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { LOBBY } from '../../config/lobby'
 import type { Movie } from '../../data/cinema/types'
 import { useReducedMotion } from '../../hooks/useDeviceTier'
@@ -10,11 +10,12 @@ import LobbyMenu from '../lobby/LobbyMenu'
 import LobbyPlain from '../lobby/LobbyPlain'
 import { cinemaSound } from '../lobby/sound'
 import { useLobby, type LobbyState } from '../lobby/useLobby'
-import { use3D, useTravel } from '../nav'
+import { use3D, useBack, useTravel } from '../nav'
 import { useSaved } from '../saved'
 import { btn } from '../ui/kit'
 import TrailerDialog from '../ui/TrailerDialog'
 import { listen, useStage, wish } from '../world/stage'
+import Trending, { trendingPlace } from './Trending'
 
 /** Says what a button does, and its key, while it is pointed at or focused. */
 const Tip = ({ children }: { children: string }) => (
@@ -27,7 +28,7 @@ const round =
 const two = (n: number) => String(n).padStart(2, '0')
 
 /** "Welcome to Raj Mahal Talkies", then what is inside, while the visitor glides in. Any key or click moves on. */
-function Welcome({ onDone }: { onDone: () => void }) {
+function Welcome({ count, onDone }: { count: number; onDone: () => void }) {
   const [line, setLine] = useState(0)
   const ready = useStage((s) => s.ready)
   const done = useRef(onDone)
@@ -58,7 +59,7 @@ function Welcome({ onDone }: { onDone: () => void }) {
       {line === 1 && <p className="max-w-4xl animate-rise font-sora text-4xl font-extrabold leading-tight [text-shadow:0_4px_40px_rgba(10,4,32,0.9)] sm:text-7xl">Welcome to Raj Mahal Talkies</p>}
       {line === 2 && (
         <p className="max-w-3xl animate-rise font-sora text-3xl font-bold leading-tight [text-shadow:0_4px_40px_rgba(10,4,32,0.9)] sm:text-6xl">
-          Six films.
+          {count} films trending.
           <br />
           Every seat in 3D.
         </p>
@@ -68,8 +69,11 @@ function Welcome({ onDone }: { onDone: () => void }) {
 }
 
 /** What floats over the 3D hall. */
-function Over3D({ lobby, onOpen, onTrailers }: { lobby: LobbyState; onOpen: (m: Movie) => void; onTrailers: (m: Movie) => void }) {
+function Over3D({ lobby, film, onOpen, onTrailers }: { lobby: LobbyState; film: string | null; onOpen: (m: Movie) => void; onTrailers: (m: Movie) => void }) {
   const calm = useReducedMotion()
+  const back = useBack()
+  // The film chosen on the trending screen, or named in the address, comes in first.
+  const start = useRef(film)
   const travel = useTravel()
   const navigate = useNavigate()
   const leave = () => void navigate('/')
@@ -99,7 +103,9 @@ function Over3D({ lobby, onOpen, onTrailers }: { lobby: LobbyState; onOpen: (m: 
     }
     const s = hall.get()
     const same = s.key === key
-    hall.set({ key, films: shown, look: searching ? 'featured' : look, at: same ? Math.min(s.at, shown.length - 1) : 0, over: null, picked: null })
+    const wanted = start.current ? shown.findIndex((m) => m.id === start.current) : -1
+    if (wanted >= 0) start.current = null
+    hall.set({ key, films: shown, look: searching ? 'featured' : look, at: wanted >= 0 ? wanted : same ? Math.min(s.at, shown.length - 1) : 0, over: null, picked: null })
     if (before.current && before.current !== key) cinemaSound.sweep()
     before.current = key
     // `key` stands for the films and the look.
@@ -205,9 +211,15 @@ function Over3D({ lobby, onOpen, onTrailers }: { lobby: LobbyState; onOpen: (m: 
     <main className="pointer-events-none absolute inset-0 flex flex-col justify-between px-3 pb-3 pt-18 sm:px-8 sm:pb-5 sm:pt-21">
       <h1 className="sr-only">Welcome to Raj Mahal Talkies</h1>
       {welcome ? (
-        <Welcome onDone={() => setWelcome(false)} />
+        <Welcome count={shown.length} onDone={() => setWelcome(false)} />
       ) : (
         <>
+          <div className={`pointer-events-auto self-start animate-rise transition-opacity duration-300 ${leaving ? 'opacity-0' : ''}`}>
+            <button type="button" onClick={back} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/25 bg-[#120a33]/70 px-4 text-[15px] font-semibold text-white backdrop-blur-xl transition hover:border-sun hover:text-sun">
+              <LayoutGrid className="h-[18px] w-[18px]" aria-hidden="true" />
+              All trending films
+            </button>
+          </div>
           <section
             aria-label="Film in front"
             data-film-bar
@@ -288,8 +300,49 @@ function Over3D({ lobby, onOpen, onTrailers }: { lobby: LobbyState; onOpen: (m: 
 export default function Lobby() {
   const threeD = use3D()
   const travel = useTravel()
+  const navigate = useNavigate()
   const lobby = useLobby()
+  const calm = useReducedMotion()
   const [trailers, setTrailers] = useState<Movie[] | null>(null)
+  // Without a film in the address the hall shows its trending films first; with one, its one-poster view.
+  const film = useSearchParams()[0].get('film')
+  const trending = lobby.sections.find((s) => s.id === 'trending')?.films ?? []
+  const [welcome, setWelcome] = useState(() => !hall.introDone && !calm)
+
+  // Behind the trending screen the hall stays lit but empty: its posters wait for a choice.
+  const browsing = threeD && !film
+  const trendKey = trending.length ? `trending:${trending.map((m) => m.id).join()}` : ''
+  useEffect(() => {
+    if (!browsing || !trendKey) return
+    const at = Math.max(0, trending.findIndex((m) => m.id === trendingPlace.picked))
+    hall.set({ key: trendKey, films: trending, look: 'trending', at, over: null, picked: null, open: false, menu: false })
+    // `trendKey` stands for the films.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [browsing, trendKey])
+
+  // A film named in the address opens on a group it belongs to: the one already showing if it is
+  // there (switching then would lose it), otherwise trending, otherwise any.
+  const placed = useRef(false)
+  useEffect(() => {
+    if (!film || placed.current || !lobby.films.length) return
+    placed.current = true
+    const has = (id: string) => lobby.sections.find((s) => s.id === id && s.films.some((m) => m.id === film))
+    const home = has(lobby.look) ?? has('trending') ?? lobby.sections.find((s) => s.films.some((m) => m.id === film))
+    if (home && home.id !== lobby.look) {
+      lobby.clear()
+      lobby.setLook(home.id)
+    }
+  }, [film, lobby])
+
+  // From a trending card into the hall, on that film and among the same films.
+  const enterHall = (m: Movie) => {
+    lobby.clear()
+    lobby.setLook('trending')
+    hall.set({ at: Math.max(0, trending.findIndex((x) => x.id === m.id)) })
+    cinemaSound.choose()
+    placed.current = true
+    void navigate(`/cinema?film=${encodeURIComponent(m.id)}`, { state: { from: '/cinema' } })
+  }
 
   useEffect(() => void (wish.open = false), [])
 
@@ -308,7 +361,24 @@ export default function Lobby() {
   const films = lobby.shown.some((m) => m.trailers.length) ? lobby.shown : lobby.films
   return (
     <>
-      {threeD ? <Over3D lobby={lobby} onOpen={open} onTrailers={(m) => setTrailers([m])} /> : <LobbyPlain lobby={lobby} onOpen={open} onTrailers={() => setTrailers(films)} />}
+      {!threeD ? (
+        <LobbyPlain lobby={lobby} onOpen={open} onTrailers={() => setTrailers(films)} />
+      ) : film ? (
+        <Over3D key={film} lobby={lobby} film={film} onOpen={open} onTrailers={(m) => setTrailers([m])} />
+      ) : welcome ? (
+        <main className="pointer-events-none absolute inset-0">
+          <h1 className="sr-only">Welcome to Raj Mahal Talkies</h1>
+          <Welcome
+            count={trending.length}
+            onDone={() => {
+              hall.introDone = true
+              setWelcome(false)
+            }}
+          />
+        </main>
+      ) : (
+        <Trending films={trending} onPick={enterHall} onTrailer={(m) => setTrailers([m])} />
+      )}
       {trailers && <TrailerDialog movies={trailers} onClose={() => setTrailers(null)} />}
     </>
   )

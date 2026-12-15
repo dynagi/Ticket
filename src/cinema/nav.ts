@@ -62,8 +62,14 @@ export function useTravel() {
 /** One step up. Steps back through history when that leads to the same place, so date and filters survive. */
 export function useBack() {
   const navigate = useNavigate()
-  const { pathname, state } = useLocation()
+  const { pathname, state, search } = useLocation()
   return useCallback(() => {
+    // In the lobby's one-poster view, Back leads to the trending films in the same hall: no camera move.
+    if (pathname.replace(/\/$/, '') === '/cinema' && new URLSearchParams(search).has('film')) {
+      if ((state as { from?: string } | null)?.from === '/cinema') void navigate(-1)
+      else void navigate('/cinema', { replace: true })
+      return
+    }
     const parent = parentOf(pathname)
     const move = () => {
       if ((state as { from?: string } | null)?.from === parent) void navigate(-1)
@@ -79,5 +85,5 @@ export function useBack() {
     auraStore.set({ curtainDark: isDark(pathname) || isDark(parent) })
     dropCurtain()
     window.setTimeout(move, 300)
-  }, [navigate, pathname, state])
+  }, [navigate, pathname, state, search])
 }

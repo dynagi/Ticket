@@ -43,6 +43,8 @@
   --animate-float: float 5s ease-in-out infinite;
   --animate-ring: ring 1.6s ease-out infinite;
   --animate-rise: rise 0.5s ease-out both;
+  /* A card dealt onto the table: up from below, leaning back, out of focus. */
+  --animate-deal: deal 0.8s cubic-bezier(0.2, 0.9, 0.2, 1) both;
   --animate-letter: letter 0.7s cubic-bezier(0.2, 0.9, 0.2, 1) both;
 
   --animate-hall: hall 7s ease-in-out infinite;
@@ -173,6 +175,13 @@
     from {
       opacity: 0;
       transform: translateY(24px);
+    }
+  }
+  @keyframes deal {
+    from {
+      opacity: 0;
+      transform: perspective(900px) translateY(40px) rotateX(18deg) scale(0.94);
+      filter: blur(8px);
     }
   }
 }
