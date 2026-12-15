@@ -8,6 +8,7 @@ import { bestSeats, cabinPlan, type CabinClass } from './data/cabin'
 import { clock, dayKey, span } from './data/flights'
 import { BAG_ALLOWANCE, bill, blocking, overweight, reachable, STEPS, STEP_NAMES } from './journey'
 import { air, takeSeat, useAir } from './store'
+import { liveSource } from './data/live'
 import { freeIn, fromPrice } from './world/cabinView'
 import { walkTo } from './world/Walker'
 
@@ -142,6 +143,7 @@ function Counter() {
           </button>
         </>
       )}
+      {step === 'ticket' && <Source />}
       {step === 'food' && (
         <p className="mt-1 text-sm text-ivory/75">
           {c.meals.length ? `${c.meals.length} on the tray. Take more, or walk on.` : 'Take what you want off the hot counter. Nothing is required.'}
@@ -464,6 +466,26 @@ function Booked() {
         )}
       </div>
     </div>
+  )
+}
+
+/** Where the flights on the board came from: a real timetable, or the terminal's own invention. */
+function Source() {
+  if (!liveSource) {
+    return (
+      <p className="mt-2 text-[11px] leading-snug text-ivory/45">
+        These flights are invented — steady for a route and a date, but not real. Run
+        <code className="mx-1 rounded bg-white/10 px-1">npm run sync:flights</code>
+        for the real timetable.
+      </p>
+    )
+  }
+  const when = new Date(liveSource.fetched)
+  return (
+    <p className="mt-2 text-[11px] leading-snug text-ivory/45">
+      Real schedules from {liveSource.source}, for {liveSource.on}, read{' '}
+      {when.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}.
+    </p>
   )
 }
 

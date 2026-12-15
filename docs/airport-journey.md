@@ -165,3 +165,22 @@ its hands off the camera.
 
 The traveller figure now lives in `traveller.tsx`, so the same person walks the concourse and the
 aisle.
+
+## Real flights
+
+`npm run sync:flights` fetches the real timetable for the terminal's 24 busiest Indian routes, both
+ways, and writes it to `src/data/air/generated/schedules.json`. That file is git-ignored: schedules
+and fares go stale within days, and they are not ours to redistribute. Without it the terminal
+invents flights exactly as before, and the ticket desk says so.
+
+- **Amadeus** is asked first — its self-service test environment is free and its Flight Offers
+  Search gives times, aircraft types and fares together. Put `AMADEUS_KEY` and `AMADEUS_SECRET` in
+  `.env.local` from developers.amadeus.com.
+- **aviationstack** is the alternative with `AVIATIONSTACK_KEY`: times but no fares, so fares are
+  charged by the kilometre as the invented flights are.
+
+`data/live.ts` maps a stored schedule onto the same `Flight` the rest of the terminal already
+takes, so nothing downstream knows which it has: real carriers keep their liveries (IndiGo, Air
+India, Vistara, SpiceJet, Akasa, Air India Express, Go First) and an unknown one borrows a house
+livery; the IATA type code decides narrow or wide body; and gate, stand and seats left are hashed
+from the flight's id, so a flight always parks in the same place.

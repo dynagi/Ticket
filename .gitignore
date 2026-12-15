@@ -2,6 +2,8 @@ node_modules
 dist
 *.local
 src/data/cinema/generated/
+# Airline schedules and fares: they go stale in days, and they are not ours to redistribute.
+src/data/air/generated/
 public/cinema/tmdb/
 # Preview videos stay on this computer: they are large, and their rights belong to the studios.
 public/assets/movies/previews/*.mp4

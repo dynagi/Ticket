@@ -2,6 +2,7 @@
 // date, so a flight you looked at this morning is still there this afternoon, with the same fare.
 
 import { AIRPORTS, airportBy, kmBetween, type Airport } from './airports'
+import { liveFlightsOn } from './live'
 
 export type CabinKind = 'narrow' | 'wide'
 
@@ -76,6 +77,9 @@ export function flightsOn(fromCode: string, toCode: string, day: string): Flight
   const from = airportBy(fromCode)
   const to = airportBy(toCode)
   if (!from || !to || from.code === to.code) return []
+  // Real schedules when `npm run sync:flights` has fetched them; invented ones otherwise.
+  const real = liveFlightsOn(from.code, to.code, day)
+  if (real) return real
   const km = kmBetween(from, to)
   // 820 km/h in the cruise, plus taxi and climb at each end.
   const block = Math.round((km / 820) * 60 + 35)
