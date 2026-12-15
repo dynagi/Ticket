@@ -1,17 +1,18 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { SVGLoader } from 'three/addons/loaders/SVGLoader.js'
 import { seeded } from '../../data/cinema/random'
-import type { CitySummary, Landmark } from '../../data/cinema/types'
-import { SHAPES, WINDOWS } from '../landmarks'
+import type { CitySummary } from '../../data/cinema/types'
+import { Fireworks, fx, Lanterns, Searchlights } from './city/fx'
+import Monument, { makeStone } from './city/Monument'
 import { flat, Floor, makeBeam, makeText, Motes, Ready, Sky, StageCamera, useCleanScene, useDragTurn, useOwn, useWide } from './parts'
 import { makeSolid } from './solid'
 import { acts, stage, useStage } from './stage'
 
 const RING = 9.2
-/** Landmark drawings are 120 units wide. */
-const SCALE = 3.9 / 120
+/** Seconds a monument takes to assemble itself. */
+const BUILD = 1.9
+const SHOW_COLOURS = ['#ff5fa2', '#ffc83d', '#7c5cff', '#3ee6d2', '#ff8a3d']
 
 /** Each city has its own evening: overhead colour, horizon colour and the light in between. */
 const SKIES: Record<string, [string, string, string]> = {
@@ -28,39 +29,18 @@ const SKIES: Record<string, [string, string, string]> = {
 }
 const PLAIN: [string, string, string] = ['#8b7bff', '#eee7ff', '#ffffff']
 
-const loader = new SVGLoader()
-function extrude(path: string, depth: number) {
-  const data = loader.parse(`<svg xmlns="http://www.w3.org/2000/svg"><path d="${path}" fill-rule="evenodd"/></svg>`)
-  const shapes = data.paths.flatMap((p) => p.toShapes())
-  const g = new THREE.ExtrudeGeometry(shapes, { depth, bevelEnabled: true, bevelSize: 0.7, bevelThickness: 1.2, bevelSegments: 2, curveSegments: 10 })
-  // The drawings have y pointing down and the ground at y = 80.
-  g.translate(-60, -80, -depth / 2)
-  return g
-}
-
-/** The city's landmark as a solid model, with a lower, lighter copy of its windows set into the front. */
-function Monument({ kind, material, inner }: { kind: Landmark; material: THREE.Material; inner: THREE.Material }) {
-  const [body, windows] = useMemo(() => [extrude(SHAPES[kind], kind === 'bridge' || kind === 'nets' ? 10 : 20), WINDOWS[kind] ? extrude(WINDOWS[kind], 21.5) : null], [kind])
-  useEffect(
-    () => () => {
-      body.dispose()
-      windows?.dispose()
-    },
-    [body, windows],
-  )
-  return (
-    <group scale={[SCALE, -SCALE, SCALE]}>
-      <mesh geometry={body} material={material} />
-      {windows && <mesh geometry={windows} material={inner} />}
-    </group>
-  )
-}
-
 function Island({ city, index, total, own }: { city: CitySummary; index: number; total: number; own: ReturnType<typeof useKit> }) {
   const group = useRef<THREE.Group>(null)
   const towers = useRef<THREE.InstancedMesh>(null)
   const lift = useRef(0)
   const over = useRef(false)
+  const stone = useMemo(() => makeStone(), [])
+  useEffect(() => () => stone.dispose(), [stone])
+  // On arrival every monument assembles itself, one after another round the ring; later, whichever comes to the front builds again.
+  const build = useRef(own.still ? 1 : -0.35 - index * 0.12)
+  const wasFront = useRef(false)
+  const sparked = useRef(true)
+  const spot = useMemo(() => new THREE.Vector3(), [])
   const angle = (index / total) * Math.PI * 2
   const label = useMemo(
     () =>
@@ -79,10 +59,11 @@ function Island({ city, index, total, own }: { city: CitySummary; index: number;
 
   const matrices = useMemo(() => {
     const rand = seeded(`island:${city.id}`)
-    return Array.from({ length: 22 }, (_, i) => {
-      const a = Math.PI * (1.02 + (i / 21) * 0.96)
-      const r = 1.55 + rand() * 0.75
-      const h = 0.5 + rand() * rand() * 2.6
+    // A low city behind the monument, so the monument stands out.
+    return Array.from({ length: 14 }, (_, i) => {
+      const a = Math.PI * (1.04 + (i / 13) * 0.92)
+      const r = 1.8 + rand() * 0.5
+      const h = 0.35 + rand() * rand() * 1.5
       const w = 0.26 + rand() * 0.26
       return new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a) * r, h / 2, Math.sin(a) * r * 0.75 - 0.35), new THREE.Quaternion(), new THREE.Vector3(w, h, w))
     })
@@ -103,6 +84,25 @@ function Island({ city, index, total, own }: { city: CitySummary; index: number;
     const l = lift.current
     g.position.y = 0.35 + l * 0.35 + (own.still ? 0 : Math.sin(clock.elapsedTime * 0.8 + index * 1.9) * 0.07)
     g.scale.setScalar(0.82 + l * 0.36)
+    if (front && !wasFront.current && !own.still) {
+      build.current = Math.min(build.current, 0)
+      sparked.current = false
+    }
+    wasFront.current = front
+    build.current = own.still ? 1 : Math.min(1, build.current + dt / BUILD)
+    const u = stone.uniforms
+    u.uBuild.value = Math.max(0, build.current)
+    u.uTime.value = own.still ? 0 : clock.elapsedTime
+    // The light show plays over the monument in front once it stands complete.
+    u.uShow.value += ((front && build.current >= 1 && !own.still ? 1 : 0) - u.uShow.value) * Math.min(1, dt * 1.5)
+    u.uHover.value += ((over.current ? 1 : 0) - u.uHover.value) * Math.min(1, dt * 6)
+    // Sparks as the last pieces lock into place.
+    if (!sparked.current && build.current > 0.86) {
+      sparked.current = true
+      g.getWorldPosition(spot)
+      spot.y += 1.6
+      fx.burst(spot, '#ffd36b', 1.3)
+    }
   })
 
   return (
@@ -131,8 +131,8 @@ function Island({ city, index, total, own }: { city: CitySummary; index: number;
         <mesh position-y={0.01} rotation-x={Math.PI / 2} material={own.gold}>
           <torusGeometry args={[2.44, 0.035, 8, 72]} />
         </mesh>
-        <group position={[0, 0, 0.55]}>
-          <Monument kind={city.landmark} material={own.stone} inner={own.pale} />
+        <group position={[0, 0, 0.25]}>
+          <Monument kind={city.landmark} material={stone} still={own.still} />
         </group>
         <instancedMesh ref={towers} args={[undefined, undefined, matrices.length]} material={own.tower} frustumCulled={false}>
           <boxGeometry />
@@ -152,8 +152,6 @@ function Island({ city, index, total, own }: { city: CitySummary; index: number;
 function useKit(still: boolean) {
   const own = useOwn(() => ({
     plate: makeSolid('#cdbcff', '#ffffff', { tall: 0.9 }),
-    stone: makeSolid('#4b22d6', '#8d63ff', { tall: 3.4 }),
-    pale: makeSolid('#ffc83d', '#ffe08a', { tall: 3 }),
     tower: makeSolid('#c7b6ff', '#f5f1ff', { tall: 3, windows: 0.4 }),
     gold: flat('#ffc83d'),
     shade: flat('#4b22d6', 0.12),
@@ -204,6 +202,27 @@ export default function CityWorld({ still, desktop }: { still: boolean; desktop:
   const [top, low, glow] = SKIES[city?.id ?? ''] ?? PLAIN
   useCleanScene('#eee7ff')
 
+  // A new city in front: fireworks over it once its monument stands.
+  const shownAt = useRef<number | null>(null)
+  const timers = useRef<number[]>([])
+  useEffect(() => {
+    if (still || !all.length) return
+    const first = shownAt.current === null
+    shownAt.current = at
+    const r = seeded(`show:${at}:${Date.now()}`)
+    const shots = first ? 5 : 3
+    timers.current.push(
+      ...Array.from({ length: shots }, (_, i) =>
+        window.setTimeout(
+          // Out to either side of the heading, over the islands beside the one in front.
+          () => fx.burst(new THREE.Vector3((i % 2 ? 1 : -1) * (3.6 + r() * 3.2), 4.6 + r() * 1.8, RING - 4 - r() * 3), SHOW_COLOURS[Math.floor(r() * SHOW_COLOURS.length)], 2.0 + r() * 0.8),
+          (first ? 2600 : BUILD * 1000) + i * 380,
+        ),
+      ),
+    )
+  }, [at, all.length, still])
+  useEffect(() => () => timers.current.forEach(window.clearTimeout), [])
+
   useFrame((_, dt) => {
     const g = ring.current
     if (!g || !all.length) return
@@ -223,7 +242,7 @@ export default function CityWorld({ still, desktop }: { still: boolean; desktop:
         speed={leaving ? 4 : 2.2}
         shot={() =>
           stage.get().leaving
-            ? { pos: [0, 2.4, 15.2], look: [0, 1.8, 9], fov: 44 }
+            ? { pos: [0, 2.1, 13.2], look: [0, 1.7, 7.5], fov: 48 }
             : wide
               ? { pos: [0, 4.2, 20.5], look: [0, 1.5, 4], fov: 42, shift: [0, 0.04] }
               : { pos: [0, 4.8, 25], look: [0, 1.4, 4], fov: 52, shift: [0, 0.07] }
@@ -232,7 +251,10 @@ export default function CityWorld({ still, desktop }: { still: boolean; desktop:
       <Sky top={top} low={low} glow={glow} still={still} />
       <Floor far={low} near="#ece4ff" rings still={still} />
       <Motes count={desktop ? 150 : 60} spread={[34, 11, 30]} color="#ffffff" size={1.3} still={still} />
+      <Searchlights still={still} few={!desktop} />
+      <Lanterns count={desktop ? 34 : 14} still={still} />
       <Heart own={own} />
+      <Fireworks still={still} few={!desktop} />
       <group ref={ring}>
         {all.map((c, i) => (
           <Island key={c.id} city={c} index={i} total={all.length} own={own} />

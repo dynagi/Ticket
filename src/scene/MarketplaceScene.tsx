@@ -228,7 +228,7 @@ export default function MarketplaceScene({ tier, reducedMotion, view, stage, air
             <AirWorlds still={reducedMotion} tier={tier} level={level} />
           </Suspense>
         )}
-        {tier === 'desktop' && (view === 'lobby' || stage) && <LobbyEffects samples={Math.max(2, samples)} glow={view === 'lobby'} />}
+        {tier === 'desktop' && (view === 'lobby' || stage) && <LobbyEffects samples={Math.max(2, samples)} glow={view === 'lobby'} lamps={stage === 'city'} />}
       </Canvas>
     </>
   )
