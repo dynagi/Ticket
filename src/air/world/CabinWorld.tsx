@@ -402,9 +402,9 @@ function Seats({ plan }: { plan: CabinPlan }) {
     () => ({
       base: new RoundedBoxGeometry(1, 0.15, 0.5, 2, 0.05),
       back: new RoundedBoxGeometry(1, 0.66, 0.11, 2, 0.045),
-      head: new RoundedBoxGeometry(1, 0.22, 0.13, 2, 0.05),
-      shell: new RoundedBoxGeometry(1, 0.78, 0.05, 2, 0.02),
-      tray: new THREE.BoxGeometry(1, 0.27, 0.012),
+      head: new RoundedBoxGeometry(1, 0.2, 0.04, 2, 0.015),
+      shell: new RoundedBoxGeometry(1, 0.75, 0.07, 2, 0.025),
+      tray: new THREE.BoxGeometry(1, 0.27, 0.01),
       arm: new RoundedBoxGeometry(0.06, 0.06, 0.46, 2, 0.025),
       leg: new THREE.BoxGeometry(1, 0.05, 0.05),
     }),
@@ -413,31 +413,42 @@ function Seats({ plan }: { plan: CabinPlan }) {
   useEffect(() => () => Object.values(shapes).forEach((g) => g.dispose()), [shapes])
 
   useLayoutEffect(() => {
-    const m = new THREE.Matrix4()
-    const lean = new THREE.Matrix4()
-    const put = (mesh: THREE.InstancedMesh | null, i: number, x: number, y: number, z: number, w: number, tilt = 0) => {
+    // Each seat back is one hinged assembly: cushion, the shell behind it, the tray on the shell
+    // and the cover on the headrest are all placed in the back's own frame — y up the back, z out
+    // of its face — and then the whole lot is leaned about the hinge together. Placed one by one
+    // with separate tilts, the parts passed through each other and the cream cover poked out of
+    // every shell as a white fleck.
+    const seatAt = new THREE.Matrix4()
+    const hinge = new THREE.Matrix4()
+    const local = new THREE.Matrix4()
+    const out = new THREE.Matrix4()
+    const put = (mesh: THREE.InstancedMesh | null, i: number, frame: THREE.Matrix4, x: number, y: number, z: number, w: number) => {
       if (!mesh) return
-      m.makeScale(w, 1, 1)
-      if (tilt) m.premultiply(lean.makeRotationX(tilt))
-      m.setPosition(x, y, z)
-      mesh.setMatrixAt(i, m)
+      local.makeScale(w, 1, 1).setPosition(x, y, z)
+      mesh.setMatrixAt(i, out.multiplyMatrices(frame, local))
     }
+    const LEAN = -0.14
     plan.seats.forEach((seat, i) => {
       const klass = plan.classes.find((k) => k.id === seat.klass)
       const w = (klass?.wide ?? 0.45) - 0.05
-      const { x, z } = seat
-      put(bases.current, i, x, 0.46, z, w)
-      // The back leans, the way a seat back does, and everything on it leans with it.
-      put(backs.current, i, x, 0.82, z - 0.22, w, -0.14)
-      put(heads.current, i, x, 1.2, z - 0.28, w * 0.84, -0.14)
-      put(shells.current, i, x, 0.86, z - 0.29, w + 0.02, -0.14)
-      put(trays.current, i, x, 0.86, z - 0.32, w * 0.72, -0.14)
-      put(arms.current, i, x - w / 2 - 0.01, 0.64, z - 0.03, 1)
-      put(legs.current, i, x, 0.2, z - 0.05, w * 0.86)
+      seatAt.makeTranslation(seat.x, 0, seat.z)
+      put(bases.current, i, seatAt, 0, 0.46, 0, w)
+      put(arms.current, i, seatAt, -w / 2 - 0.01, 0.64, -0.03, 1)
+      put(legs.current, i, seatAt, 0, 0.2, -0.05, w * 0.86)
+      // The hinge is at the back of the seat pan; the back's face looks towards +z.
+      hinge.makeRotationX(LEAN).setPosition(0, 0.5, -0.22)
+      hinge.premultiply(seatAt)
+      put(backs.current, i, hinge, 0, 0.33, 0, w)
+      // The shell wraps the cushion from behind and stands a little proud of its top, so from
+      // behind or above it is all you see.
+      put(shells.current, i, hinge, 0, 0.365, -0.075, w + 0.03)
+      put(trays.current, i, hinge, 0, 0.4, -0.115, w * 0.7)
+      // The cover lies on the face of the cushion at head height, inside the shell's outline.
+      put(heads.current, i, hinge, 0, 0.54, 0.06, w * 0.84)
     })
     for (const mesh of [bases, backs, heads, shells, trays, arms, legs]) if (mesh.current) mesh.current.instanceMatrix.needsUpdate = true
     // Some planes report the bounds of the first instance only; a seat map spans the whole cabin.
-    for (const mesh of [bases, backs]) mesh.current?.computeBoundingSphere()
+    for (const mesh of [bases, backs, shells]) mesh.current?.computeBoundingSphere()
   }, [plan])
 
   const shade = useMemo(() => new THREE.Color(), [])
@@ -483,7 +494,8 @@ function Seats({ plan }: { plan: CabinPlan }) {
         <meshStandardMaterial roughness={0.45} metalness={0.15} />
       </instancedMesh>
       <instancedMesh ref={trays} args={[shapes.tray, undefined, n]}>
-        <meshStandardMaterial color="#4a4d55" roughness={0.4} />
+        {/* Pulled towards the camera in depth, so it never flickers against the shell it lies on. */}
+        <meshStandardMaterial color="#4a4d55" roughness={0.4} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
       </instancedMesh>
       <instancedMesh ref={arms} args={[shapes.arm, undefined, n]}>
         <meshStandardMaterial color="#2a2c33" roughness={0.5} metalness={0.3} />
