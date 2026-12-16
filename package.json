@@ -11,10 +11,12 @@
     "sync:tmdb": "node scripts/sync-tmdb.mjs",
     "sync:trailers": "node scripts/trailers.mjs",
     "sync:theatres": "node scripts/sync-theatres.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.1",
+    "@fontsource/outfit": "^5.3.1",
     "@fontsource/sora": "^5.3.1",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
@@ -36,6 +38,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
-    "vite": "^8.4.2"
+    "vite": "^8.4.2",
+    "vitest": "^3.2.7"
   }
 }

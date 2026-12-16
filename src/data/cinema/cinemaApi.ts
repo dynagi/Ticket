@@ -2,6 +2,7 @@
 // nothing else has to change.
 
 import { CITIES, distanceKm } from './cities'
+import { soldSeats } from './hallSeats'
 import { INVENTED_FILMS } from './films'
 import { withPreview } from './previews'
 import { isoDate, parseShowId, showsFor } from './shows'
@@ -82,5 +83,11 @@ export const cinemaApi = {
     if (!parsed || !movie || !theatre) return null
     const show = showsFor(movie, theatre, parsed.date).find((s) => s.id === showId)
     return show ? { movie, theatre, show } : null
+  },
+
+  /** Seat ids already sold for a show. */
+  async bookedSeats(cityId: string, movieId: string, showId: string): Promise<string[]> {
+    const found = await cinemaApi.show(cityId, movieId, showId)
+    return found ? soldSeats(found.show) : []
   },
 }

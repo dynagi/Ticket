@@ -12,3 +12,5 @@ export const useShows = (cityId: string, movieId: string, date: string) =>
   useQuery({ queryKey: ['shows', cityId, movieId, date], queryFn: () => cinemaApi.shows(cityId, movieId, date), staleTime: 60_000 })
 export const useShow = (cityId: string, movieId: string, showId: string) =>
   useQuery({ queryKey: ['show', cityId, movieId, showId], queryFn: () => cinemaApi.show(cityId, movieId, showId), ...still })
+export const useBookedSeats = (cityId: string, movieId: string, showId: string) =>
+  useQuery({ queryKey: ['booked', cityId, movieId, showId], queryFn: () => cinemaApi.bookedSeats(cityId, movieId, showId), staleTime: 30_000 })
