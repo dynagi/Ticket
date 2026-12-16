@@ -1,12 +1,13 @@
-// The plain seat map: the same hall, rows and sold seats as the 3D theatre, drawn flat. Shown
+// The plain seat map: the same hall, rows and sold seats as the 3D theatre (in the show's own
+// format: 2D, 3D, IMAX, 4DX or Dolby Atmos), drawn flat. Shown
 // in the simple view, where WebGL isn't available, and when you choose "Skip 3D".
 
 import { Armchair, Box } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { auditoriumOf, hallPrices, saveChosenSeat } from '../../data/cinema/hallSeats'
-import { theatreLayout } from '../../features/theatre3d/config/theatreLayout'
-import { buildHall, type Seat } from '../../features/theatre3d/lib/buildSeats'
+import { formatConfig, formatKeyOf } from '../../features/theatre3d/config/formats'
+import { buildHall, type Seat } from '../../features/theatre3d/lib/buildLayout'
 import { seatMetrics, verdict } from '../../features/theatre3d/lib/seatMetrics'
 import { use3D, useBack } from '../nav'
 import { useBookedSeats, useShow } from '../queries'
@@ -21,7 +22,8 @@ export default function Seats() {
   const can3D = use3D()
   const [pick, setPick] = useState<number>(-1)
   const [held, setHeld] = useState<string | null>(null)
-  const hall = useMemo(() => (booked.data ? buildHall(theatreLayout, new Set(booked.data)) : null), [booked.data])
+  const format = formatKeyOf(data?.show.format)
+  const hall = useMemo(() => (booked.data ? buildHall(formatConfig(format), new Set(booked.data)) : null), [booked.data, format])
 
   if (isPending || booked.isPending)
     return (
@@ -41,9 +43,10 @@ export default function Seats() {
     )
 
   const { movie, theatre, show } = data
-  const prices = hallPrices(show.price)
+  const prices = hallPrices(show.price, format)
   const seat: Seat | undefined = hall.seats[pick]
-  const L = theatreLayout
+  const L = hall.cfg
+  const tiers = hall.tiers
   const choose = (s: Seat) => {
     if (s.booked) return
     setPick(s.index)
@@ -91,7 +94,7 @@ export default function Seats() {
                     {r.letter}
                   </span>
                   {hall.seats.slice(r.first, r.last + 1).map((s, k, list) => {
-                    const t = L.tiers[s.tier]
+                    const t = tiers[s.tier]
                     const on = s.index === pick
                     return (
                       <span key={s.id} className={`flex ${k > 0 && list[k - 1].block !== s.block ? 'ml-4' : ''}`}>
@@ -102,7 +105,7 @@ export default function Seats() {
                           aria-label={`Seat ${s.id}, ${t.name}, ₹${prices[s.tier]}${s.booked ? ', booked' : ''}`}
                           onClick={() => choose(s)}
                           style={s.booked || on ? undefined : { background: t.colour }}
-                          className={`h-6 rounded-[6px] text-[9px] font-bold transition ${s.tier === 'recliner' ? 'w-10' : 'w-6'} ${
+                          className={`h-6 rounded-[6px] text-[9px] font-bold transition ${t.recliner ? 'w-10' : 'w-6'} ${
                             s.booked ? 'cursor-not-allowed bg-navy/20 text-transparent' : on ? 'bg-sun text-navy ring-2 ring-navy' : 'text-white/85 hover:ring-2 hover:ring-navy'
                           }`}
                         >
@@ -118,10 +121,10 @@ export default function Seats() {
               ))}
             </div>
             <div className="mt-5 flex flex-wrap justify-center gap-4 text-sm text-muted">
-              {L.tierOrder.map((k) => (
-                <span key={k} className="flex items-center gap-1.5">
-                  <i className="inline-block h-3 w-3 rounded" style={{ background: L.tiers[k].colour }} />
-                  {L.tiers[k].name} ₹{prices[k]}
+              {L.tiers.map((t) => (
+                <span key={t.key} className="flex items-center gap-1.5">
+                  <i className="inline-block h-3 w-3 rounded" style={{ background: t.colour }} />
+                  {t.name} ₹{prices[t.key]}
                 </span>
               ))}
               <span className="flex items-center gap-1.5">
@@ -141,9 +144,9 @@ export default function Seats() {
                 <p className="text-muted">Your seat</p>
                 <p className="font-sora text-3xl font-extrabold">{seat.id}</p>
                 <p className="mt-1 font-semibold">
-                  {L.tiers[seat.tier].name} · ₹{prices[seat.tier]}
+                  {tiers[seat.tier].name} · ₹{prices[seat.tier]}
                 </p>
-                <p className="mt-2 text-sm text-grape-dark">{verdict(seatMetrics(L, hall, seat).score)}</p>
+                <p className="mt-2 text-sm text-grape-dark">{verdict(seatMetrics(hall, seat).score)}</p>
                 {held === seat.id ? (
                   <p className="mt-4 rounded-2xl bg-lav p-3 text-sm font-semibold text-grape-dark" role="status">
                     {seat.id} is saved for this booking. Payment isn’t connected yet, so nothing has been charged.
@@ -158,7 +161,7 @@ export default function Seats() {
               <div className="text-center">
                 <Armchair className="mx-auto h-10 w-10 text-grape" aria-hidden="true" />
                 <p className="mt-2 font-semibold">Pick a free seat on the map</p>
-                <p className="mt-1 text-sm text-muted">Rows climb away from the screen; the recliners are at the back.</p>
+                <p className="mt-1 text-sm text-muted">{L.label} hall. Rows climb away from the screen{L.tiers.some((t) => t.recliner) ? '; the recliners are at the back' : ''}.</p>
               </div>
             )}
           </aside>
