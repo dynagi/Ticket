@@ -7,6 +7,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useRuntime } from '../context'
 import { canvasTexture } from '../lib/textures'
+import { boothTexture } from '../textures/proceduralTextures'
 
 const WHITE = new THREE.Color(1, 1, 1)
 
@@ -19,7 +20,8 @@ export default function Projector() {
     const W0 = new THREE.Vector3(0, booth.y, booth.z)
     const S0 = new THREE.Vector3(0, SCR.centreY, SCR.z)
     const group = new THREE.Group()
-    const windowMat = new THREE.MeshBasicMaterial({ color: '#fff6e0', fog: false })
+    // The booth seen through its window: the projector and its lamp.
+    const windowMat = new THREE.MeshBasicMaterial({ map: boothTexture(), fog: false })
     const windowGeo = new THREE.BoxGeometry(booth.xs.length > 1 ? 1.0 : 1.4, 0.7, 0.05)
     for (const x of booth.xs) {
       const w = new THREE.Mesh(windowGeo, windowMat)
@@ -49,7 +51,7 @@ export default function Projector() {
       return beam
     })
 
-    const count = quality === 'high' ? 700 : 220
+    const count = quality === 'high' ? 700 : 250
     const pos = new Float32Array(count * 3)
     const seeds = Array.from({ length: count }, () => [Math.random(), Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 6])
     const dustGeo = new THREE.BufferGeometry()
@@ -75,6 +77,7 @@ export default function Projector() {
       built.dustGeo.dispose()
       built.dustMat.dispose()
       built.dot.dispose()
+      built.windowMat.map?.dispose()
       built.windowMat.dispose()
       built.windowGeo.dispose()
     },

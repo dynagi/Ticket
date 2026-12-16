@@ -35,7 +35,12 @@ export interface TrailerInfo {
   certificate: string | null
   /** Picture height at 1024 wide: 427 for 2.4:1, 539 for IMAX's 1.90:1. */
   height?: number
+  /** Drawn at this many times 1024 wide: 1.5 in high quality, 1 in low. */
+  scale?: number
 }
+
+/** Side-wall picture height at 1024 wide, for a wall `length` long and `height` high. */
+export const sideHeight = (length: number, height: number) => Math.round((1024 * height) / length)
 
 export class ProceduralTrailer {
   readonly canvas: HTMLCanvasElement
@@ -43,6 +48,12 @@ export class ProceduralTrailer {
   private g: CanvasRenderingContext2D
   private seed = 11
   private city: { x: number; w: number; h: number; win: [number, number][] }[] = []
+  /** A paler skyline further off, behind the city. */
+  private far: { x: number; w: number; h: number }[] = []
+  /** How many canvas pixels to a picture pixel. */
+  private k: number
+  private vignette: HTMLCanvasElement
+  private grain: CanvasPattern | null
   private drops: { x: number; y: number; s: number }[]
   private bokeh: { x: number; y: number; r: number; c: string }[]
   private info: TrailerInfo
@@ -55,8 +66,9 @@ export class ProceduralTrailer {
     this.canvas = document.createElement('canvas')
     this.h = info.height ?? H
     this.oy = (this.h - H) / 2
-    this.canvas.width = W
-    this.canvas.height = this.h
+    this.k = info.scale ?? 1
+    this.canvas.width = Math.round(W * this.k)
+    this.canvas.height = Math.round(this.h * this.k)
     const g = this.canvas.getContext('2d')
     if (!g) throw new Error('No 2D canvas')
     this.g = g
@@ -72,6 +84,54 @@ export class ProceduralTrailer {
     this.drops = Array.from({ length: 260 }, () => ({ x: this.rnd() * 1100, y: this.rnd() * 600, s: 9 + this.rnd() * 12 }))
     const colours = ['#ff4fa3', '#ffc83d', '#6fd3ff', '#7a5cff']
     this.bokeh = Array.from({ length: 40 }, () => ({ x: this.rnd() * 1024, y: this.rnd() * 427, r: 10 + this.rnd() * 40, c: colours[Math.floor(this.rnd() * 4)] }))
+    x = 0
+    while (x < 1300) {
+      const w = 40 + this.rnd() * 80
+      this.far.push({ x, w, h: 60 + this.rnd() * 150 })
+      x += w + 2
+    }
+    // Film grain and a vignette, laid over every frame.
+    const grain = document.createElement('canvas')
+    grain.width = grain.height = 256
+    const gg = grain.getContext('2d')
+    if (gg) {
+      const id = gg.createImageData(256, 256)
+      for (let i = 0; i < id.data.length; i += 4) {
+        const v = Math.random() * 255
+        id.data[i] = id.data[i + 1] = id.data[i + 2] = v
+        id.data[i + 3] = 255
+      }
+      gg.putImageData(id, 0, 0)
+    }
+    this.grain = g.createPattern(grain, 'repeat')
+    this.vignette = document.createElement('canvas')
+    this.vignette.width = this.canvas.width
+    this.vignette.height = this.canvas.height
+    const vg = this.vignette.getContext('2d')
+    if (vg) {
+      const VW = this.vignette.width
+      const VH = this.vignette.height
+      const gr = vg.createRadialGradient(VW / 2, VH / 2, VH * 0.35, VW / 2, VH / 2, VW * 0.62)
+      gr.addColorStop(0, 'rgba(0,0,0,0)')
+      gr.addColorStop(1, 'rgba(0,0,0,.5)')
+      vg.fillStyle = gr
+      vg.fillRect(0, 0, VW, VH)
+    }
+  }
+
+  private post() {
+    const g = this.g
+    g.drawImage(this.vignette, 0, 0)
+    if (!this.grain) return
+    g.globalCompositeOperation = 'overlay'
+    g.globalAlpha = 0.09
+    g.save()
+    g.translate(-Math.random() * 256, -Math.random() * 256)
+    g.fillStyle = this.grain
+    g.fillRect(0, 0, this.canvas.width + 256, this.canvas.height + 256)
+    g.restore()
+    g.globalAlpha = 1
+    g.globalCompositeOperation = 'source-over'
   }
 
   private rnd() {
@@ -79,15 +139,30 @@ export class ProceduralTrailer {
     return (this.seed - 1) / 2147483646
   }
 
-  private cityDraw(off: number, light: number) {
-    const g = this.g
+  /** The city at dusk or night: a far skyline, haze, the near blocks with lit windows, the glow of the street. `below` is how far the canvas runs on under the picture. */
+  private cityDraw(off: number, light: number, g = this.g, below = this.oy) {
+    for (const b of this.far) {
+      const x = (((b.x + off * 0.45) % 1300) + 1300) % 1300 - 120
+      g.fillStyle = light > 0.6 ? 'rgba(92,58,140,.9)' : 'rgba(30,32,70,.9)'
+      g.fillRect(x, H - b.h - 70, b.w, b.h + 70 + below)
+    }
+    const hz = g.createLinearGradient(0, H - 260, 0, H)
+    hz.addColorStop(0, 'rgba(255,150,130,0)')
+    hz.addColorStop(1, `rgba(255,150,130,${0.22 * light})`)
+    g.fillStyle = hz
+    g.fillRect(0, H - 260, W, 260 + below)
     for (const b of this.city) {
       const x = (((b.x + off) % 1300) + 1300) % 1300 - 120
       g.fillStyle = '#0b0a24'
-      g.fillRect(x, H - b.h, b.w, b.h + this.oy)
+      g.fillRect(x, H - b.h, b.w, b.h + below)
       g.fillStyle = `rgba(255,205,100,${0.85 * light})`
       for (const [wx, wy] of b.win) g.fillRect(x + wx, H - b.h + wy, 5, 8)
     }
+    const st = g.createLinearGradient(0, H - 40, 0, H)
+    st.addColorStop(0, 'rgba(255,190,110,0)')
+    st.addColorStop(1, `rgba(255,190,110,${0.35 * light + 0.08})`)
+    g.fillStyle = st
+    g.fillRect(0, H - 40, W, 40 + below)
   }
 
   private rain(k: number, a: number, slant: number) {
@@ -123,7 +198,7 @@ export class ProceduralTrailer {
   draw(t: number): number {
     const g = this.g
     let flash = 0
-    g.setTransform(1, 0, 0, 1, 0, this.oy)
+    g.setTransform(this.k, 0, 0, this.k, 0, this.oy * this.k)
     g.shadowBlur = 0
     g.globalAlpha = 1
     g.textAlign = 'center'
@@ -156,6 +231,16 @@ export class ProceduralTrailer {
       sky.addColorStop(1, '#ff8a5b')
       g.fillStyle = sky
       g.fillRect(0, -this.oy, W, this.h)
+      // Soft clouds drifting across the evening sky.
+      for (let i = 0; i < 5; i++) {
+        const cx = ((i * 260 + k * 12) % 1300) - 140
+        const cy = 60 + (i % 3) * 35
+        const cl = g.createRadialGradient(cx, cy, 0, cx, cy, 120)
+        cl.addColorStop(0, 'rgba(255,190,210,.18)')
+        cl.addColorStop(1, 'rgba(255,190,210,0)')
+        g.fillStyle = cl
+        g.fillRect(cx - 130, cy - 60, 260, 120)
+      }
       g.fillStyle = '#ffc83d'
       g.beginPath()
       g.arc(760 - k * 8, 140, 40, 0, 7)
@@ -289,6 +374,96 @@ export class ProceduralTrailer {
       }
     }
     g.setTransform(1, 0, 0, 1, 0, 0)
+    this.post()
     return flash
+  }
+
+  /** Rain on a side-wall picture `sh` high. */
+  private sideRain(g: CanvasRenderingContext2D, k: number, a: number, slant: number, oy: number, sh: number) {
+    g.strokeStyle = `rgba(220,225,255,${a})`
+    g.lineWidth = 1.3
+    g.beginPath()
+    for (const d of this.drops) {
+      const y = ((d.y * 1.2 + k * 700) % (sh + 40)) - 20 - oy
+      const x = (d.x - k * 80 * slant) % 1100
+      g.moveTo(x, y)
+      g.lineTo(x - 3 * slant, y + d.s)
+    }
+    g.stroke()
+  }
+
+  /**
+   * The side-wall picture for 4DX Screen at `t`, on a canvas 1024 wide and `sh` high, for the
+   * left (-1) or right (1) wall: the same scenes as the front, carried on round the sides. Returns
+   * how strongly the side walls should show it, 0 to 1: they join in for the big scenes only.
+   */
+  drawSide(g: CanvasRenderingContext2D, t: number, dir: -1 | 1, sh: number): number {
+    const oy = sh - H
+    g.setTransform(1, 0, 0, 1, 0, oy)
+    g.shadowBlur = 0
+    g.globalAlpha = 1
+    let show = 0
+    const fill = (c: string | CanvasGradient) => {
+      g.fillStyle = c
+      g.fillRect(0, -oy, W, sh)
+    }
+    const shift = dir * 640
+    if (t >= 4 && t < 10) {
+      const k = t - 4
+      const sky = g.createLinearGradient(0, -oy, 0, H)
+      sky.addColorStop(0, '#120a33')
+      sky.addColorStop(0.6, '#5e2766')
+      sky.addColorStop(1, '#e07a55')
+      fill(sky)
+      this.cityDraw(-k * 16 + shift, 0.9, g, oy)
+      this.sideRain(g, k + dir, 0.4, 1, oy, sh)
+      show = Math.max(0, Math.min(1, (k - 0.7) / 0.8, (9.7 - t) / 0.4))
+    } else if (t >= 10 && t < 15) {
+      const k = t - 10
+      let fl = 0
+      for (const tf of [1.2, 2.6, 4.1]) if (k > tf) fl = Math.max(fl, Math.exp(-(k - tf) * 5) * this.flashScale)
+      fill('#05081c')
+      this.cityDraw(-90 - k * 6 + shift, 0.3, g, oy)
+      this.sideRain(g, k + dir * 2, 0.6, 1.6, oy, sh)
+      fill(`rgba(215,222,255,${fl * 0.7})`)
+      show = 1
+    } else if (t >= 15 && t < 20) {
+      const k = t - 15
+      const cut = Math.floor(k / 0.62) % 4
+      if (cut === 1) {
+        fill('#04050e')
+        g.lineWidth = 4
+        for (let i = 0; i < 16; i++) {
+          const red = i % 2
+          g.strokeStyle = red ? 'rgba(255,60,60,.9)' : 'rgba(255,245,220,.9)'
+          g.shadowColor = g.strokeStyle
+          g.shadowBlur = 14
+          const x = ((((k * (red ? -900 : 1100) + i * 173 + shift) % 1500) + 1500) % 1500) - 300
+          g.beginPath()
+          g.moveTo(x, 230 + i * 9)
+          g.lineTo(x + 320, 230 + i * 9)
+          g.stroke()
+        }
+        g.shadowBlur = 0
+        show = 1
+      } else if (cut === 2) {
+        fill('#12173a')
+        for (const b of this.bokeh) {
+          g.globalAlpha = 0.45
+          g.fillStyle = b.c
+          g.beginPath()
+          g.arc((b.x + shift + 2048) % 1024, b.y + k * 10, b.r, 0, 7)
+          g.fill()
+        }
+        g.globalAlpha = 1
+        show = 1
+      } else fill('#000')
+    } else if (t >= 20 && t < 25) {
+      fill('#000')
+      this.sideRain(g, t - 20, 0.22, 1, oy, sh)
+      show = 0.55
+    } else fill('#000')
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    return show
   }
 }

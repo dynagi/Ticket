@@ -8,8 +8,9 @@ import { useEffect, useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useRuntime } from '../context'
-import type { Hall } from '../lib/buildLayout'
+import { type Hall, onSideScreen } from '../lib/buildLayout'
 import { canvasTexture, disposeTree } from '../lib/textures'
+import { slatTexture, woodTexture } from '../textures/proceduralTextures'
 
 /*
  * Light levels for three.js's physically based lights, retuned from the reference's old units so
@@ -21,6 +22,8 @@ const HOUSE = 16
 const AMBIENT = 0.16
 const CORRIDOR = 2.4
 const EXIT_GLOW = 0.45
+/** The ceiling spotlight that casts the seats' and people's shadows (high quality only). */
+const SPOT = 18
 
 const col = (hex: string) => new THREE.Color(hex)
 
@@ -33,6 +36,7 @@ export interface BuiltRoom {
   sconces: { lamp: THREE.MeshBasicMaterial; wash: THREE.MeshBasicMaterial }[]
   plaques: THREE.MeshBasicMaterial[]
   doors: { pivot: THREE.Group; dir: number }[]
+  spot: THREE.SpotLight | null
 }
 
 /** Makes boxes for a group: one shared unit cube, scaled and placed for each box. */
@@ -48,7 +52,7 @@ export function boxMaker(root: THREE.Object3D) {
   return box
 }
 
-function build(hall: Hall, anisotropy: number): BuiltRoom {
+function build(hall: Hall, anisotropy: number, shadows: boolean): BuiltRoom {
   const S = new THREE.Group()
   const cfg = hall.cfg
   const { roomX: RX, roomHeight: RH, backZ: ZB, screen: SCR } = cfg
@@ -80,7 +84,7 @@ function build(hall: Hall, anisotropy: number): BuiltRoom {
     t.needsUpdate = true
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.repeat.set(rx, ry)
-    return new THREE.MeshStandardMaterial({ map: t, roughness: 1 })
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 1, bumpMap: t, bumpScale: 0.012 })
   }
   const fabric = tex(
     128,
@@ -108,16 +112,18 @@ function build(hall: Hall, anisotropy: number): BuiltRoom {
     g.fillRect(0, 0, w, h)
   })
 
+  const slat = slatTexture(anisotropy)
   const M = {
     wall: new THREE.MeshStandardMaterial({ color: col(cfg.wall), roughness: 0.95 }),
-    panel: new THREE.MeshStandardMaterial({ map: fabric, color: col(cfg.panels[0]), roughness: 0.95 }),
-    panel2: new THREE.MeshStandardMaterial({ map: fabric, color: col(cfg.panels[1]), roughness: 0.95 }),
+    panel: new THREE.MeshStandardMaterial({ map: fabric, bumpMap: fabric, bumpScale: 0.015, color: col(cfg.panels[0]), roughness: 0.95 }),
+    panel2: new THREE.MeshStandardMaterial({ map: slat, bumpMap: slat, bumpScale: 0.03, color: col(cfg.panels[1]), roughness: 0.8 }),
+    cloud: new THREE.MeshStandardMaterial({ color: col('#2a2633'), roughness: 0.95 }),
     ceil: new THREE.MeshStandardMaterial({ color: col('#121019'), roughness: 1 }),
     black: new THREE.MeshStandardMaterial({ color: col('#040406'), roughness: 0.95 }),
     curtain: new THREE.MeshStandardMaterial({ color: col('#8a1226'), roughness: 0.82, side: THREE.DoubleSide }),
     arm: new THREE.MeshStandardMaterial({ color: col('#1a1722'), roughness: 0.5, metalness: 0.15 }),
     steel: new THREE.MeshStandardMaterial({ color: col('#3a3c44'), roughness: 0.35, metalness: 0.7 }),
-    wood: new THREE.MeshStandardMaterial({ color: col('#4a2c1c'), roughness: 0.55 }),
+    wood: new THREE.MeshStandardMaterial({ map: woodTexture(anisotropy), roughness: 0.5 }),
     led: new THREE.MeshBasicMaterial({ color: col('#ffcf8a') }),
     ledB: new THREE.MeshBasicMaterial({ color: col('#8fb3ff') }),
   }
@@ -134,6 +140,16 @@ function build(hall: Hall, anisotropy: number): BuiltRoom {
     if (i > 0 && r.y > rows[i - 1].y + 0.01) {
       for (const x of [...r.aisles, r.x0 - 1.3, r.x1 + 1.3]) box(1.0, 0.035, 0.03, M.led, x, r.y - 0.06, z0 - 0.012)
       box(2 * RX, 0.04, 0.05, M.arm, 0, r.y - 0.02, z0 + 0.01)
+      // A tall rise gets a half-step in each aisle, with its own LED nosing.
+      const rise = r.y - rows[i - 1].y
+      if (rise > 0.3) {
+        const pz = rows[i - 1].pitch / 2
+        const hh = rise / 2 + 0.5
+        for (const x of [...r.aisles, r.x0 - 1.3, r.x1 + 1.3]) {
+          box(0.95, hh, pz, carpet(1, 1), x, rows[i - 1].y + rise / 2 - hh / 2, z0 - pz / 2)
+          box(0.9, 0.03, 0.03, M.led, x, rows[i - 1].y + rise / 2 - 0.05, z0 - pz - 0.012)
+        }
+      }
       if (r.y - rows[i - 1].y > 0.4) for (const x of [r.x0 - 0.25, r.x1 + 0.25]) box(0.05, 0.9, 0.05, M.steel, x, r.y + 0.45, z0 + 0.08)
     }
     for (const x of [r.x0 - 1.3, r.x1 + 1.3]) box(0.12, 0.02, 0.12, M.ledB, x, r.y + 0.012, r.z)
@@ -163,7 +179,8 @@ function build(hall: Hall, anisotropy: number): BuiltRoom {
   for (const sx of [-1, 1]) {
     let k = 0
     for (let z = ZF + 2; z <= ZB - 1.2; z += 1.75) {
-      if (sx < 0 && z > dz0 - 1 && z < dz1 + 0.5) {
+      // No panels by the door, or where the wall is a screen.
+      if ((sx < 0 && z > dz0 - 1 && z < dz1 + 0.5) || onSideScreen(hall.sides, z)) {
         k++
         continue
       }
@@ -181,6 +198,9 @@ function build(hall: Hall, anisotropy: number): BuiltRoom {
       k++
     }
   }
+
+  // Acoustic clouds hanging under the ceiling.
+  for (let z = ZF + 5; z < ZB - 2; z += 4) for (const sx of [-1, 1]) box(RX * 0.62, 0.1, 2.0, M.cloud, sx * RX * 0.42, RH - 1.05, z)
 
   const discs = new THREE.MeshBasicMaterial({ color: col('#ffe2b8') })
   const discGeo = new THREE.CircleGeometry(0.16, 20)
@@ -263,8 +283,10 @@ function build(hall: Hall, anisotropy: number): BuiltRoom {
     l.position.set(x + Math.sign(-x) * 0.4, y, z)
     S.add(l)
   }
-  exitSign(-RX + 0.02, 3.4, SCR.z + 1.6, Math.PI / 2)
-  exitSign(RX - 0.02, 3.4, SCR.z + 1.6, -Math.PI / 2)
+  // By the screen, or just behind the side screens where the walls are screens.
+  const exitZ = hall.sides ? hall.sides.z1 + 0.7 : SCR.z + 1.6
+  exitSign(-RX + 0.02, 3.4, exitZ, Math.PI / 2)
+  exitSign(RX - 0.02, 3.4, exitZ, -Math.PI / 2)
   exitSign(-RX + 0.02, top + 2.85, (dz0 + dz1) / 2, Math.PI / 2)
 
   // The lit corridor outside the entry, and the two doors.
@@ -317,13 +339,33 @@ function build(hall: Hall, anisotropy: number): BuiltRoom {
     }
   }
   carpetImg.dispose()
-  return { group: S, hemi, house, corridor, discs, sconces, plaques, doors }
+  // One soft-shadowed spotlight from the ceiling; floors and walls catch the shadows of the seats
+  // and people.
+  let spot: THREE.SpotLight | null = null
+  if (shadows) {
+    spot = new THREE.SpotLight(col('#ffe0b8'), 0, RH * 4, 1.05, 0.7, 1.1)
+    spot.position.set(0, RH - 0.4, (ZF + ZB) / 2 + 2)
+    spot.target.position.set(0, 0, (ZF + ZB) / 2 - 1)
+    spot.castShadow = true
+    spot.shadow.mapSize.set(1024, 1024)
+    spot.shadow.bias = -0.0006
+    spot.shadow.radius = 4
+    spot.shadow.camera.near = 1
+    spot.shadow.camera.far = RH * 4
+    S.add(spot, spot.target)
+  }
+  if (shadows)
+    S.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (m.isMesh && !(m.material instanceof THREE.MeshBasicMaterial)) m.receiveShadow = true
+    })
+  return { group: S, hemi, house, corridor, discs, sconces, plaques, doors, spot }
 }
 
 export default function Room() {
   const { director, quality } = useRuntime()
   const gl = useThree((s) => s.gl)
-  const built = useMemo(() => build(director.hall, quality === 'high' ? Math.min(8, gl.capabilities.getMaxAnisotropy()) : 2), [director, quality, gl])
+  const built = useMemo(() => build(director.hall, quality === 'high' ? Math.min(8, gl.capabilities.getMaxAnisotropy()) : 2, quality === 'high'), [director, quality, gl])
   useEffect(() => () => disposeTree(built.group), [built])
   const lamp = useMemo(() => ({ sconce: new THREE.Color('#ffcf9a'), down: new THREE.Color('#ffe2b8') }), [])
   const tall = director.cfg.roomHeight > 12 ? 1.4 : 1
@@ -331,7 +373,9 @@ export default function Room() {
   useFrame(() => {
     const k = director.H
     built.hemi.intensity = HEMI_DARK + HEMI * k
-    for (const l of built.house) l.intensity = HOUSE * k * tall
+    // With the shadow light on, the house lights give up a little of their share.
+    for (const l of built.house) l.intensity = HOUSE * (built.spot ? 0.8 : 1) * k * tall
+    if (built.spot) built.spot.intensity = SPOT * k * (tall > 1 ? 1.5 : 1)
     built.discs.color.copy(lamp.down).multiplyScalar(0.05 + 0.95 * k)
     for (const s of built.sconces) {
       s.lamp.color.copy(lamp.sconce).multiplyScalar(0.12 + 0.88 * k)
