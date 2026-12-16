@@ -49,6 +49,8 @@ function halls(seed: string, i: number) {
   if (i % 3 === 0) formats.push('IMAX 3D')
   if (i % 3 === 1) formats.push('Dolby Atmos')
   if (i % 4 === 2) formats.push('4DX')
+  // Some 4DX cinemas have a 4DX Screen hall too.
+  if (i % 8 === 6) formats.push('4DX Screen')
   const amenities = AMENITIES.filter(() => rand() > 0.45).slice(0, 4)
   return {
     formats,

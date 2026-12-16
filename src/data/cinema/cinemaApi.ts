@@ -7,7 +7,7 @@ import { INVENTED_FILMS } from './films'
 import { withPreview } from './previews'
 import { isoDate, parseShowId, showsFor } from './shows'
 import { theatresIn } from './theatres'
-import type { City, CitySummary, Movie, Show, Theatre, TheatreShows } from './types'
+import { type City, type CitySummary, type Movie, type Show, type Theatre, type TheatreShows, withScreenX } from './types'
 
 // Real films, when `npm run sync:tmdb` has downloaded them. The file is git-ignored, so this may match nothing.
 const synced = import.meta.glob<{ default: Movie[] }>('./generated/tmdb.json')
@@ -27,7 +27,7 @@ function allMovies(): Promise<Movie[]> {
     // `status` is worked out again, since films come out after the last download.
     const today = isoDate(new Date())
     const all: Movie[] = real.length ? real.map((m) => ({ ...m, trailers: official(m.id), status: m.releaseDate > today ? 'upcoming' : 'now' })) : INVENTED_FILMS
-    return all.map(withPreview)
+    return all.map((m) => withPreview({ ...m, formats: withScreenX(m.formats) }))
   })()
   return films
 }

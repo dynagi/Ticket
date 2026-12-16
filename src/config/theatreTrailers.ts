@@ -7,6 +7,7 @@
 
 import type { FormatKey } from '../features/theatre3d/config/formats'
 import type { FourDXTrack } from '../features/theatre3d/effects/fourdxTimeline'
+import type { SideScreenCue } from '../features/theatre3d/lib/sideScreens'
 
 export interface TheatreTrailer {
   /** The film's id in AURA, such as "avengers-doomsday-1003596". */
@@ -15,8 +16,12 @@ export interface TheatreTrailer {
   formats: FormatKey[]
   /** An MP4 in public/assets/movies/previews/. */
   video: string
-  /** 4DX only: the room's programme along this video. */
+  /** 4DX and 4DX Screen: the room's programme along this video. */
   fx4?: FourDXTrack
+  /** 4DX Screen: when the picture spreads onto the side walls, in seconds of this video. */
+  sides?: SideScreenCue[]
+  /** 4DX Screen: videos made for the left and right walls, if there are any. */
+  sideVideos?: [string, string]
 }
 
 /**
@@ -80,6 +85,15 @@ const DOOMSDAY_4DX: FourDXTrack = {
   ],
 }
 
+/** Doomsday's big scenes, when 4DX Screen spreads the picture onto the side walls. */
+const DOOMSDAY_SIDES: SideScreenCue[] = [
+  { from: 96, to: 101.5 }, // the lightning storm
+  { from: 103.5, to: 111 }, // the shield flies through the city
+  { from: 114, to: 118, level: 0.8 }, // Falcon and the red blast
+  { from: 136, to: 164 }, // the battlefield and the optic blast
+  { from: 164, to: 170, level: 0.55 }, // the title
+]
+
 export const THEATRE_TRAILERS: TheatreTrailer[] = [
-  { movieId: 'avengers-doomsday-1003596', formats: ['2d', '3d', 'imax', '4dx', 'atmos'], video: '/assets/movies/previews/avengers-doomsday-4dx.mp4', fx4: DOOMSDAY_4DX },
+  { movieId: 'avengers-doomsday-1003596', formats: ['2d', '3d', 'imax', '4dx', 'screenx4', 'atmos'], video: '/assets/movies/previews/avengers-doomsday-4dx.mp4', fx4: DOOMSDAY_4DX, sides: DOOMSDAY_SIDES },
 ]

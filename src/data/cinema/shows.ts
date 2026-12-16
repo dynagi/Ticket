@@ -6,8 +6,8 @@ import type { Availability, Format, Movie, Show, Theatre } from './types'
 
 export const DAYS_AHEAD = 7
 
-const CODES: Record<Format, string> = { '2D': '2d', '3D': '3d', 'IMAX 3D': 'imax', '4DX': '4dx', 'Dolby Atmos': 'atmos' }
-const EXTRA: Record<Format, number> = { '2D': 0, '3D': 60, 'IMAX 3D': 220, '4DX': 260, 'Dolby Atmos': 110 }
+const CODES: Record<Format, string> = { '2D': '2d', '3D': '3d', 'IMAX 3D': 'imax', '4DX': '4dx', '4DX Screen': 'screenx4', 'Dolby Atmos': 'atmos' }
+const EXTRA: Record<Format, number> = { '2D': 0, '3D': 60, 'IMAX 3D': 220, '4DX': 260, '4DX Screen': 460, 'Dolby Atmos': 110 }
 const SLOTS = [9.25, 10.5, 12.25, 13.75, 15.5, 16.75, 18.25, 19.5, 21, 22.25]
 
 const two = (n: number) => String(n).padStart(2, '0')

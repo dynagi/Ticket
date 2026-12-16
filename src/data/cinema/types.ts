@@ -1,7 +1,9 @@
 // What the cinema screens work with. Any backend only has to produce these shapes.
 
-export type Format = '2D' | '3D' | 'IMAX 3D' | '4DX' | 'Dolby Atmos'
-export const FORMATS: Format[] = ['2D', '3D', 'IMAX 3D', '4DX', 'Dolby Atmos']
+export type Format = '2D' | '3D' | 'IMAX 3D' | '4DX' | '4DX Screen' | 'Dolby Atmos'
+export const FORMATS: Format[] = ['2D', '3D', 'IMAX 3D', '4DX', '4DX Screen', 'Dolby Atmos']
+/** A film released in 4DX also plays in 4DX Screen halls (4DX with side-wall screens). */
+export const withScreenX = (formats: Format[]): Format[] => (formats.includes('4DX') && !formats.includes('4DX Screen') ? [...formats, '4DX Screen'] : formats)
 
 /** soldout shows are listed but can't be picked. */
 export type Availability = 'available' | 'fast' | 'almost' | 'soldout'
