@@ -6,7 +6,7 @@ export const TRAILER_LENGTH = 26
 const W = 1024
 const H = 427
 
-export type Sfx = 'hit' | 'tick' | 'thunder' | 'big'
+export type Sfx = 'hit' | 'tick' | 'thunder' | 'big' | 'air'
 /** A moment in the trailer: a sound to play, and/or a change of music mood (0 to 4). */
 export interface TrailerEvent {
   at: number
@@ -33,6 +33,8 @@ export interface TrailerInfo {
   title: string
   format: string
   certificate: string | null
+  /** Picture height at 1024 wide: 427 for 2.4:1, 539 for IMAX's 1.90:1. */
+  height?: number
 }
 
 export class ProceduralTrailer {
@@ -44,12 +46,17 @@ export class ProceduralTrailer {
   private drops: { x: number; y: number; s: number }[]
   private bokeh: { x: number; y: number; r: number; c: string }[]
   private info: TrailerInfo
+  /** Canvas height, and how far the 427-high picture is moved down to centre in it. */
+  private h: number
+  private oy: number
 
   constructor(info: TrailerInfo) {
     this.info = info
     this.canvas = document.createElement('canvas')
+    this.h = info.height ?? H
+    this.oy = (this.h - H) / 2
     this.canvas.width = W
-    this.canvas.height = H
+    this.canvas.height = this.h
     const g = this.canvas.getContext('2d')
     if (!g) throw new Error('No 2D canvas')
     this.g = g
@@ -62,7 +69,7 @@ export class ProceduralTrailer {
       this.city.push({ x, w, h, win })
       x += w + 3
     }
-    this.drops = Array.from({ length: 240 }, () => ({ x: this.rnd() * 1100, y: this.rnd() * 427, s: 9 + this.rnd() * 12 }))
+    this.drops = Array.from({ length: 260 }, () => ({ x: this.rnd() * 1100, y: this.rnd() * 600, s: 9 + this.rnd() * 12 }))
     const colours = ['#ff4fa3', '#ffc83d', '#6fd3ff', '#7a5cff']
     this.bokeh = Array.from({ length: 40 }, () => ({ x: this.rnd() * 1024, y: this.rnd() * 427, r: 10 + this.rnd() * 40, c: colours[Math.floor(this.rnd() * 4)] }))
   }
@@ -77,7 +84,7 @@ export class ProceduralTrailer {
     for (const b of this.city) {
       const x = (((b.x + off) % 1300) + 1300) % 1300 - 120
       g.fillStyle = '#0b0a24'
-      g.fillRect(x, H - b.h, b.w, b.h)
+      g.fillRect(x, H - b.h, b.w, b.h + this.oy)
       g.fillStyle = `rgba(255,205,100,${0.85 * light})`
       for (const [wx, wy] of b.win) g.fillRect(x + wx, H - b.h + wy, 5, 8)
     }
@@ -89,7 +96,7 @@ export class ProceduralTrailer {
     g.lineWidth = 1.3
     g.beginPath()
     for (const d of this.drops) {
-      const y = ((d.y + k * 700) % 460) - 20
+      const y = ((d.y + k * 700) % (this.h + 40)) - 20 - this.oy
       const x = (d.x - k * 80 * slant) % 1100
       g.moveTo(x, y)
       g.lineTo(x - 3 * slant, y + d.s)
@@ -109,10 +116,14 @@ export class ProceduralTrailer {
     g.globalAlpha = 1
   }
 
+  /** How bright the lightning flashes are drawn: 1 normally, low when flashes are turned off. */
+  flashScale = 1
+
   /** Draws the frame at `t` seconds. Returns the lightning flash, 0 to 1, for the room's glow. */
   draw(t: number): number {
     const g = this.g
     let flash = 0
+    g.setTransform(1, 0, 0, 1, 0, this.oy)
     g.shadowBlur = 0
     g.globalAlpha = 1
     g.textAlign = 'center'
@@ -120,7 +131,7 @@ export class ProceduralTrailer {
     const title = this.info.title.toUpperCase()
     if (t < 4) {
       g.fillStyle = '#000'
-      g.fillRect(0, 0, W, H)
+      g.fillRect(0, -this.oy, W, this.h)
       g.globalAlpha = Math.max(0, Math.min(1, t / 1.1, (4 - t) / 0.8))
       g.fillStyle = '#EFEAFF'
       g.font = '600 58px Sora, Arial, sans-serif'
@@ -139,12 +150,12 @@ export class ProceduralTrailer {
       g.globalAlpha = 1
     } else if (t < 10) {
       const k = t - 4
-      const sky = g.createLinearGradient(0, 0, 0, H)
+      const sky = g.createLinearGradient(0, -this.oy, 0, H + this.oy)
       sky.addColorStop(0, '#1a0e44')
       sky.addColorStop(0.62, '#7b2e78')
       sky.addColorStop(1, '#ff8a5b')
       g.fillStyle = sky
-      g.fillRect(0, 0, W, H)
+      g.fillRect(0, -this.oy, W, this.h)
       g.fillStyle = '#ffc83d'
       g.beginPath()
       g.arc(760 - k * 8, 140, 40, 0, 7)
@@ -154,16 +165,16 @@ export class ProceduralTrailer {
       this.caption('This monsoon,', k, 0.8, 5.6)
       if (k < 0.4) {
         g.fillStyle = `rgba(0,0,0,${1 - k / 0.4})`
-        g.fillRect(0, 0, W, H)
+        g.fillRect(0, -this.oy, W, this.h)
       }
     } else if (t < 15) {
       const k = t - 10
-      for (const tf of [1.2, 2.6, 4.1]) if (k > tf) flash = Math.max(flash, Math.exp(-(k - tf) * 5))
+      for (const tf of [1.2, 2.6, 4.1]) if (k > tf) flash = Math.max(flash, Math.exp(-(k - tf) * 5) * this.flashScale)
       g.fillStyle = '#070a22'
-      g.fillRect(0, 0, W, H)
+      g.fillRect(0, -this.oy, W, this.h)
       this.cityDraw(-90 - k * 6, 0.35)
       g.fillStyle = '#000'
-      g.fillRect(380, 300, 260, 127)
+      g.fillRect(380, 300, 260, 127 + this.oy)
       g.beginPath()
       g.arc(512, 236, 15, 0, 7)
       g.fill()
@@ -179,7 +190,7 @@ export class ProceduralTrailer {
         g.lineWidth = 3
         g.beginPath()
         let x = 200 + ((Math.floor(k * 3) * 137) % 600)
-        let y = 0
+        let y = -this.oy
         g.moveTo(x, y)
         while (y < 260) {
           x += ((x * 7 + y * 3) % 60) - 30
@@ -189,14 +200,14 @@ export class ProceduralTrailer {
         g.stroke()
       }
       g.fillStyle = `rgba(215,222,255,${flash * 0.75})`
-      g.fillRect(0, 0, W, H)
+      g.fillRect(0, -this.oy, W, this.h)
       this.caption('One city. One night.', k, 1.6, 4.8)
     } else if (t < 20) {
       const k = t - 15
       const cut = Math.floor(k / 0.62) % 4
       if (cut === 0) {
         g.fillStyle = '#0a0614'
-        g.fillRect(0, 0, W, H)
+        g.fillRect(0, -this.oy, W, this.h)
         g.shadowColor = '#ff4fa3'
         g.shadowBlur = 30
         g.strokeStyle = '#ff7cc0'
@@ -208,7 +219,7 @@ export class ProceduralTrailer {
         g.shadowBlur = 0
       } else if (cut === 1) {
         g.fillStyle = '#04050e'
-        g.fillRect(0, 0, W, H)
+        g.fillRect(0, -this.oy, W, this.h)
         g.lineWidth = 4
         for (let i = 0; i < 16; i++) {
           const red = i % 2
@@ -224,7 +235,7 @@ export class ProceduralTrailer {
         g.shadowBlur = 0
       } else if (cut === 2) {
         g.fillStyle = '#12173a'
-        g.fillRect(0, 0, W, H)
+        g.fillRect(0, -this.oy, W, this.h)
         for (const b of this.bokeh) {
           g.globalAlpha = 0.45
           g.fillStyle = b.c
@@ -236,7 +247,7 @@ export class ProceduralTrailer {
         this.rain(k, 0.5, 0.3)
       } else {
         g.fillStyle = '#000'
-        g.fillRect(0, 0, W, H)
+        g.fillRect(0, -this.oy, W, this.h)
         g.fillStyle = '#fff'
         g.font = '700 64px Sora, Arial, sans-serif'
         g.fillText('NO ONE IS SAFE', 512, 213)
@@ -244,7 +255,7 @@ export class ProceduralTrailer {
     } else {
       const k = t - 20
       g.fillStyle = '#000'
-      g.fillRect(0, 0, W, H)
+      g.fillRect(0, -this.oy, W, this.h)
       this.rain(k, 0.25, 1)
       const s = 1 + Math.max(0, 0.15 - k * 0.1)
       g.save()
@@ -274,9 +285,10 @@ export class ProceduralTrailer {
       }
       if (k > 5.4) {
         g.fillStyle = `rgba(0,0,0,${Math.min(1, (k - 5.4) / 0.6)})`
-        g.fillRect(0, 0, W, H)
+        g.fillRect(0, -this.oy, W, this.h)
       }
     }
+    g.setTransform(1, 0, 0, 1, 0, 0)
     return flash
   }
 }

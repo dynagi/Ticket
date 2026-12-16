@@ -4,8 +4,8 @@
 // the store only hears about real changes of step, so React never re-renders per frame.
 
 import * as THREE from 'three'
-import type { Prices, TheatreLayout, TierKey } from '../config/theatreLayout'
-import type { Hall, Seat } from '../lib/buildSeats'
+import { tierPrice, type FormatConfig, type Prices } from '../config/formats'
+import type { Hall, Seat } from '../lib/buildLayout'
 import { bestSeat, eyeOf } from '../lib/seatMetrics'
 import type { TheatreAudio } from '../audio/theatreAudio'
 import type { TheatreStore } from '../store/theatreStore'
@@ -15,9 +15,11 @@ export interface ChosenSeat {
   id: string
   row: string
   number: number
-  tier: TierKey
+  tier: string
   tierName: string
   price: number
+  /** The format of the hall the seat is in. */
+  format: string
 }
 
 interface Orbit {
@@ -29,12 +31,17 @@ interface Orbit {
   tz: number
 }
 
-/** Where the camera goes to show a tier, or the whole hall. */
-const FOCUS: Record<TierKey | 'all', Orbit> = {
-  classic: { tx: 0, ty: 0.4, tz: -3.6, r: 8.5, p: 0.62, yaw: 0 },
-  prime: { tx: 0, ty: 1.7, tz: 1.2, r: 9.5, p: 0.55, yaw: 0 },
-  recliner: { tx: 0, ty: 4, tz: 6.3, r: 4.6, p: 0.62, yaw: 0 },
-  all: { tx: 0, ty: 1.0, tz: -2.8, r: 11.8, p: 0.6, yaw: 0 },
+/** Where the camera goes to show each tier, or the whole hall (IMAX looks up at its screen). */
+function focusPoints(hall: Hall): Record<string, Orbit> {
+  const out: Record<string, Orbit> = {}
+  for (const t of hall.cfg.tiers) {
+    const rs = hall.rows.filter((r) => r.tier === t.key)
+    const m = rs[Math.floor(rs.length / 2)]
+    out[t.key] = { tx: 0, ty: m.y + 0.4, tz: m.z, r: Math.min(9.5, 4 + rs.length * 1.1 + t.blocks[Math.floor(t.blocks.length / 2)] * t.width * 0.25), p: 0.6, yaw: 0 }
+  }
+  const m = hall.rows[Math.floor(hall.rows.length * 0.4)]
+  out.all = hall.cfg.curve ? { tx: 0, ty: 5.5, tz: -2, r: 11, p: 0.25, yaw: 0 } : { tx: 0, ty: Math.max(1, m.y - 0.6), tz: m.z - 2.4, r: Math.min(11.8, hall.cfg.backZ - m.z + 6), p: 0.6, yaw: 0 }
+  return out
 }
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
@@ -54,7 +61,6 @@ interface Fly {
 }
 
 export interface DirectorOptions {
-  layout: TheatreLayout
   hall: Hall
   prices: Prices
   store: TheatreStore
@@ -64,7 +70,7 @@ export interface DirectorOptions {
 }
 
 export class Director {
-  readonly layout: TheatreLayout
+  readonly cfg: FormatConfig
   readonly hall: Hall
   readonly prices: Prices
   readonly store: TheatreStore
@@ -84,6 +90,21 @@ export class Director {
   doorOpen = 0
   /** Seats painted as real velvet and leather, once you sit down. */
   real = false
+  /** Seconds into the trailer loop, and its lightning flash: set by the screen each frame. */
+  trailerTime = 0
+  flash = 0
+  /** A real video is on screen, so the made-up score and room effects stay quiet. */
+  videoPlaying = false
+  /** 4DX seat motion this frame, set by the effects: metres up, and radians of roll and pitch. */
+  readonly motion = { heave: 0, roll: 0, pitch: 0 }
+  /** Atmos: where the moving sound is this frame, when it is shown; set by the sound object. */
+  soundObject: [number, number, number] | null = null
+  /** 4DX: extra fog density from the fog machines this frame. */
+  fogExtra = 0
+  /** 4DX: the effects HUD, lit up by the effects directly (no React updates per frame). */
+  fxHud: HTMLElement | null = null
+  /** 4DX: sprays water drops over the view; set by the water overlay. */
+  onSpray: (() => void) | null = null
   /** Counts changes to seat colours, so the seats repaint only when needed. */
   paintVersion = 0
   hovered = -1
@@ -97,6 +118,7 @@ export class Director {
   private mode: 'lobby' | 'walk' | 'fly' | 'overview' | 'seated' = 'lobby'
   private orb: Orbit = { yaw: 0, p: 0.42, r: 12, tx: 0, ty: 2, tz: -1 }
   private orbT: Orbit = { ...this.orb }
+  private readonly FOCUS: Record<string, Orbit>
   private fly: Fly | null = null
   private look = { yaw: 0, p: 0, y0: 0, p0: 0, home: false }
   private spin = 0
@@ -118,8 +140,9 @@ export class Director {
   private up = new THREE.Vector3()
 
   constructor(o: DirectorOptions) {
-    this.layout = o.layout
     this.hall = o.hall
+    this.cfg = o.hall.cfg
+    this.FOCUS = focusPoints(o.hall)
     this.prices = o.prices
     this.store = o.store
     this.audio = o.audio
@@ -156,10 +179,10 @@ export class Director {
 
   private orbitPos(o: Orbit, out = new THREE.Vector3()) {
     out.set(o.tx + o.r * Math.cos(o.p) * Math.sin(o.yaw), o.ty + o.r * Math.sin(o.p), o.tz + o.r * Math.cos(o.p) * Math.cos(o.yaw))
-    const lim = this.layout.roomX - 0.8
+    const lim = this.cfg.roomX - 0.8
     out.x = Math.max(-lim, Math.min(lim, out.x))
-    out.z = Math.min(this.layout.backZ - 0.4, out.z)
-    out.y = Math.min(this.layout.roomHeight - 0.6, out.y)
+    out.z = Math.min(this.cfg.backZ - 0.4, out.z)
+    out.y = Math.min(this.cfg.roomHeight - 0.6, out.y)
     return out
   }
 
@@ -170,8 +193,8 @@ export class Director {
 
   /** Eye position and the yaw and pitch that face the screen from a seat. */
   private facing(s: Seat) {
-    const [x, y, z] = eyeOf(this.layout, s)
-    const scr = this.layout.screen
+    const [x, y, z] = eyeOf(s)
+    const scr = this.cfg.screen
     const e = new THREE.Vector3(x, y, z)
     return { e, y0: Math.atan2(e.x, e.z - scr.z), p0: Math.atan2(scr.centreY - e.y, Math.hypot(e.x, e.z - scr.z)) }
   }
@@ -184,12 +207,12 @@ export class Director {
   }
 
   seatPrice(s: Seat) {
-    return this.prices[s.tier]
+    return tierPrice(this.cfg, this.prices, s.tier)
   }
 
   chosen(s: Seat): ChosenSeat {
-    const t = this.layout.tiers[s.tier]
-    return { id: s.id, row: this.hall.rows[s.row].letter, number: s.number, tier: s.tier, tierName: t.name, price: this.seatPrice(s) }
+    const t = this.hall.tiers[s.tier]
+    return { id: s.id, row: this.hall.rows[s.row].letter, number: s.number, tier: s.tier, tierName: t.name, price: this.seatPrice(s), format: this.cfg.key }
   }
 
   // ------------------------------------------------------------------ commands
@@ -198,13 +221,13 @@ export class Director {
   startWalk(skip: boolean) {
     this.store.set({ intro: false })
     this.audio.init()
-    Object.assign(this.orbT, FOCUS.all)
+    Object.assign(this.orbT, this.FOCUS.all)
     Object.assign(this.orb, this.orbT)
     const end = this.orbitPos(this.orb)
     const target = new THREE.Vector3(this.orb.tx, this.orb.ty, this.orb.tz)
     if (skip || this.reduced) {
       if (this.camera) {
-        this.camera.position.set(0, 9, 10.4)
+        this.camera.position.set(0, this.cfg.roomHeight - 1.5, this.cfg.backZ - 0.6)
         this.camera.lookAt(target)
       }
       this.Ht = 1
@@ -216,12 +239,14 @@ export class Director {
       return
     }
     const y = this.hall.topY + 1.65
+    const X = this.cfg.roomX
+    const dz = (this.hall.door.z0 + this.hall.door.z1) / 2
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-16.4, y, 9.6),
-      new THREE.Vector3(-13.6, y, 9.6),
-      new THREE.Vector3(-11, y + 0.02, 9.6),
-      new THREE.Vector3(-7.5, y + 0.1, 9.7),
-      new THREE.Vector3(-3.2, y + 0.7, 9.9),
+      new THREE.Vector3(-X - 4.4, y, dz),
+      new THREE.Vector3(-X - 1.6, y, dz),
+      new THREE.Vector3(-X + 1, y + 0.02, dz),
+      new THREE.Vector3(-X + 4.5, y + 0.1, dz + 0.1),
+      new THREE.Vector3(-3.2, y + 0.7, Math.min(dz + 0.3, this.cfg.backZ - 0.5)),
       end,
     ])
     this.walk = { curve, t: 0, dur: 9, target }
@@ -255,6 +280,7 @@ export class Director {
       this.repaint()
       this.setMode('seated')
       this.hint(`You are in ${s.id}. Drag to look around you. Lights going down…`)
+      if (this.cfg.glasses && was !== 'seated' && this.store.get().glassesOn) this.store.toast('3D glasses on')
       this.later(900, () => {
         if (this.mode === 'seated' && this.manual === null) this.Ht = DIM
         this.later(4200, () => {
@@ -274,7 +300,7 @@ export class Director {
     this.repaint()
     this.store.set({ spinning: false, lightsUp: false, speakerView: false })
     this.setMode('fly')
-    Object.assign(this.orbT, FOCUS[this.store.get().focusTier ?? 'all'])
+    Object.assign(this.orbT, this.FOCUS[this.store.get().focusTier ?? 'all'])
     const p = this.orbitPos(this.orbT)
     this.startFly(p, this.lookingAt(p, new THREE.Vector3(this.orbT.tx, this.orbT.ty, this.orbT.tz)), 2.2, () => {
       Object.assign(this.orb, this.orbT)
@@ -284,14 +310,14 @@ export class Director {
   }
 
   /** Shows one tier, or the whole hall. */
-  focus(tier: TierKey | null) {
+  focus(tier: string | null) {
     this.store.set({ focusTier: tier })
-    Object.assign(this.orbT, FOCUS[tier ?? 'all'])
+    Object.assign(this.orbT, this.FOCUS[tier ?? 'all'])
     this.repaint()
   }
 
   best() {
-    const i = bestSeat(this.layout, this.hall, this.store.get().focusTier, this.store.get().selected)
+    const i = bestSeat(this.hall, this.store.get().focusTier, this.store.get().selected)
     if (i >= 0) this.goSeat(i)
     else this.store.toast('Every seat here is booked')
   }
@@ -331,6 +357,26 @@ export class Director {
 
   toggleSpeakers() {
     this.store.set({ speakerView: !this.store.get().speakerView })
+  }
+
+  toggleGlasses() {
+    this.store.set({ glassesOn: !this.store.get().glassesOn })
+  }
+
+  toggleWater() {
+    const waterOn = !this.store.get().waterOn
+    this.store.set({ waterOn })
+    this.store.toast(waterOn ? 'Water effect on for your seat' : 'Water effect off. Like the real armrest switch.')
+  }
+
+  toggleFlashes() {
+    this.store.set({ flashesOn: !this.store.get().flashesOn })
+  }
+
+  toggleSoundObject() {
+    const on = !this.store.get().showSoundObject
+    this.store.set({ showSoundObject: on })
+    if (on) this.store.toast('The yellow dot is a sound object. Speakers near it light up.')
   }
 
   openBook() {
@@ -407,7 +453,7 @@ export class Director {
     if (this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()]
       const d = Math.hypot(a.x - b.x, a.y - b.y)
-      if (this.mode === 'overview' && this.pinch) this.orbT.r = Math.max(4, Math.min(14, (this.orbT.r * this.pinch) / d))
+      if (this.mode === 'overview' && this.pinch) this.orbT.r = Math.max(3.5, Math.min(14, (this.orbT.r * this.pinch) / d))
       this.pinch = d
       return
     }
@@ -437,7 +483,7 @@ export class Director {
   }
 
   wheel(e: WheelEvent) {
-    if (this.mode === 'overview') this.orbT.r = Math.max(4, Math.min(14, this.orbT.r * (1 + e.deltaY * 0.0012)))
+    if (this.mode === 'overview') this.orbT.r = Math.max(3.5, Math.min(14, this.orbT.r * (1 + e.deltaY * 0.0012)))
   }
 
   private pick(): number {
@@ -492,7 +538,7 @@ export class Director {
     const tip = this.tip
     const s = this.hall.seats[i]
     if (!tip || !s) return
-    const t = this.layout.tiers[s.tier]
+    const t = this.hall.tiers[s.tier]
     const b = document.createElement('b')
     b.textContent = s.id
     tip.replaceChildren(b, ` · ${t.name} · ₹${this.seatPrice(s)}`, document.createElement('br'), s.booked ? 'Already booked' : 'Free · tap to sit here')
@@ -507,8 +553,9 @@ export class Director {
 
     if (this.mode === 'lobby') {
       const a = now * 0.05
-      cam.position.set(Math.sin(a) * 5, 7.5, 8.5)
-      cam.lookAt(0, 3.5, -8)
+      const c = this.cfg
+      cam.position.set(Math.sin(a) * 5, Math.min(c.roomHeight - 2, this.hall.topY + 3.4), c.backZ - 2.5)
+      cam.lookAt(0, c.screen.centreY - 1, c.screen.z + 4)
     } else if (this.mode === 'walk' && this.walk) {
       const w = this.walk
       w.t += dt / w.dur
@@ -575,14 +622,15 @@ export class Director {
         L.p += (0 - L.p) * Math.min(1, dt * 4)
         if (Math.abs(L.yaw) < 0.002 && Math.abs(L.p) < 0.002) L.home = false
       }
-      cam.rotation.set(L.p0 + L.p, L.y0 + L.yaw, 0, 'YXZ')
+      const mo = this.motion
+      cam.rotation.set(L.p0 + L.p + mo.pitch, L.y0 + L.yaw, mo.roll, 'YXZ')
       // Turned round past about 60°, rise a little to look over your own seat back.
       const yw = Math.abs(Math.atan2(Math.sin(L.yaw), Math.cos(L.yaw)))
       const bt = Math.min(1, Math.max(0, (yw - 1.0) / 0.9))
       const s = this.hall.seats[this.store.get().selected]
       if (s) {
-        const [x, y, z] = eyeOf(this.layout, s)
-        cam.position.set(x, y + 0.42 * bt + (this.reduced ? 0 : Math.sin(now * 1.3) * 0.004), z - 0.22 * bt)
+        const [x, y, z] = eyeOf(s)
+        cam.position.set(x, y + 0.42 * bt + mo.heave + (this.reduced ? 0 : Math.sin(now * 1.3) * 0.004), z - 0.22 * bt)
       }
     }
 

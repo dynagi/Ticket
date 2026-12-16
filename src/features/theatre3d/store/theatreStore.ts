@@ -4,7 +4,6 @@
 // other stores (no zustand: the site uses useSyncExternalStore throughout).
 
 import { createContext, useContext, useSyncExternalStore } from 'react'
-import type { TierKey } from '../config/theatreLayout'
 
 export type Mode = 'lobby' | 'walk' | 'fly' | 'overview' | 'seated'
 
@@ -14,7 +13,7 @@ export interface TheatreState {
   selected: number
   /** The seat held for you after booking; -1 for none. */
   held: number
-  focusTier: TierKey | null
+  focusTier: string | null
   /** Lights turned up by hand while seated. */
   lightsUp: boolean
   muted: boolean
@@ -31,6 +30,16 @@ export interface TheatreState {
   ownTrailer: string | null
   /** The auditorium's name, such as Audi 3. */
   hallName: string
+  /** 3D: wearing the glasses (on by default). */
+  glassesOn: boolean
+  /** 4DX: water at your seat (the armrest switch). */
+  waterOn: boolean
+  /** 4DX: strobes and lightning flashes; off after the notice or with reduced motion. */
+  flashesOn: boolean
+  /** 4DX: the flashing-lights notice has been seen. */
+  flashNoticeSeen: boolean
+  /** Atmos: show the moving sound object. */
+  showSoundObject: boolean
 }
 
 export const initialTheatre: TheatreState = {
@@ -49,12 +58,17 @@ export const initialTheatre: TheatreState = {
   ready: false,
   ownTrailer: null,
   hallName: 'Audi 3',
+  glassesOn: true,
+  waterOn: true,
+  flashesOn: true,
+  flashNoticeSeen: false,
+  showSoundObject: false,
 }
 
 export type TheatreStore = ReturnType<typeof createTheatreStore>
 
-export function createTheatreStore() {
-  let state = initialTheatre
+export function createTheatreStore(start: Partial<TheatreState> = {}) {
+  let state = { ...initialTheatre, ...start }
   const listeners = new Set<() => void>()
   let toasts = 0
   const store = {
