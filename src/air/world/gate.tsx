@@ -72,14 +72,14 @@ export function Bus({ pose, open, mats }: { pose: Pose; open: boolean; mats: Air
       )))}
       <Words text="AURA APRON" p={[-1.58, 1.0, -2]} height={0.26} r={-Math.PI / 2} color="#dceeff" />
       {/* Interior lights, a lit destination sign over the windscreen, and headlamps. */}
+      {/* Glowing strips, not lights: the bus arrives mid-visit, and a light arriving with it would
+          change how many lights there are, and so recompile every shader in the hall. */}
       <B p={[0, 2.6, 0]} s={[2.6, 0.08, 10.4]} m={lit} />
-      <pointLight position={[0, 2.3, 0]} color="#ffe3ad" intensity={16} distance={14} decay={2} />
       <B p={[0, 2.5, 5.7]} s={[2.2, 0.42, 0.08]} m={lit} />
       <Words text="TO THE AIRCRAFT" p={[0, 2.5, 5.76]} height={0.26} color="#2b1d08" />
       {[-1, 1].map((s2) => (
         <group key={`lamp${s2}`}>
           <B p={[s2 * 1.0, 1.0, 5.78]} s={[0.5, 0.3, 0.08]} m={lamp} />
-          <pointLight position={[s2 * 1.0, 1.0, 6.2]} color="#fff6e2" intensity={9} distance={22} decay={2} />
         </group>
       ))}
       {/* Tail lights, so it reads as a vehicle from behind as well. */}
@@ -147,7 +147,7 @@ export function GateEnd({ mats }: { mats: AirMats }) {
       ))}
       {/* A floodlight on the kerb, so the bus is lit as well as lit up. */}
       <C p={[-6.5, 4, HALL.back - 5]} r={0.12} h={8} m={mats.steel} />
-      <spotLight position={[-6.5, 8, HALL.back - 5]} target-position={[BUS_STOP.x, 0, BUS_STOP.z]} angle={0.8} penumbra={0.5} intensity={120} distance={40} decay={2} color="#fff0d2" />
+      <B p={[-6.5, 8.1, HALL.back - 5]} s={[1.2, 0.3, 0.6]} m={glow} />
       <Words text="TO THE APRON" p={[0, 2.5, HALL.back - 0.02]} height={0.26} color="#0b0d12" />
       {/* The bus outside, and the steps waiting beside it. */}
       {paid && <Bus pose={riding ? BUS_STOP : pose} open={busHere && !riding} mats={mats} />}

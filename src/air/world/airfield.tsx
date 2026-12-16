@@ -45,11 +45,18 @@ export function Airliner({ p, paint, trim, mats, r = 0, wide = false, far = fals
   const panes = useMemo(() => windowLine(L, R), [L, R])
   useEffect(() => () => [shell, wing, stabiliser, finPlan, winglet].forEach((g) => g.dispose()), [shell, wing, stabiliser, finPlan, winglet])
 
-  const beacon = useRef<THREE.PointLight>(null)
+  // The aircraft's lights are bulbs — glowing spheres — not lights. A real light per bulb would
+  // go into every shader in the scene, and a strobe made of lights would change their number, and
+  // so recompile every shader, every time it flashed.
+  const red = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ff3b30' }), [])
+  const green = useMemo(() => new THREE.MeshBasicMaterial({ color: '#35d06a' }), [])
+  const white = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ffffff' }), [])
+  useEffect(() => () => [red, green, white].forEach((m) => m.dispose()), [red, green, white])
+  const beacon = useRef<THREE.Mesh>(null)
   const strobe = useRef<THREE.Group>(null)
   useFrame(({ clock }) => {
     const t = clock.elapsedTime
-    if (beacon.current) beacon.current.intensity = Math.sin(t * 3) > 0.8 ? 7 : 0
+    if (beacon.current) beacon.current.visible = Math.sin(t * 3) > 0.8
     // Wingtip strobes: two quick flashes, then a pause, as they really go.
     if (strobe.current) {
       const beat = t % 1.6
@@ -155,7 +162,11 @@ export function Airliner({ p, paint, trim, mats, r = 0, wide = false, far = fals
             )}
           </group>
           {/* Navigation light: red to port, green to starboard. */}
-          {!far && <pointLight position={[HALF, 0.3, -R * 2.6]} color={side < 0 ? '#ff3b30' : '#35d06a'} intensity={3} distance={9} decay={2} />}
+          {!far && (
+            <mesh position={[HALF, 0.3, -R * 2.6]} material={side < 0 ? red : green}>
+              <sphereGeometry args={[0.14, 10, 8]} />
+            </mesh>
+          )}
         </group>
       ))}
 
@@ -194,11 +205,17 @@ export function Airliner({ p, paint, trim, mats, r = 0, wide = false, far = fals
       </group>
       )}
 
-      {!far && <pointLight ref={beacon} position={[0, FLOOR + R + 0.3, 0]} color="#ff4a3d" distance={24} decay={2} />}
+      {!far && (
+        <mesh ref={beacon} position={[0, FLOOR + R + 0.3, 0]} material={red}>
+          <sphereGeometry args={[0.18, 10, 8]} />
+        </mesh>
+      )}
       {!far && (
         <group ref={strobe}>
           {[-1, 1].map((side) => (
-            <pointLight key={side} position={[side * HALF, FLOOR - R * 0.4, -L * 0.04]} color="#ffffff" intensity={14} distance={16} decay={2} />
+            <mesh key={side} position={[side * HALF, FLOOR - R * 0.4, -L * 0.04]} material={white}>
+              <sphereGeometry args={[0.16, 10, 8]} />
+            </mesh>
           ))}
         </group>
       )}
@@ -290,7 +307,7 @@ export function Airfield({ mats }: { mats: AirMats }) {
         <group key={x} position={[x, 0, APRON_FROM - 54]}>
           <C p={[0, 11, 0]} r={0.3} h={22} m={mats.steel} />
           <B p={[0, 22.4, 0]} s={[4, 0.5, 1]} m={mats.dark} />
-          <pointLight position={[0, 21.6, 0]} color="#ffeccd" intensity={60} distance={70} decay={2} />
+          <B p={[0, 22.1, 0]} s={[3.6, 0.12, 0.8]} m={mats.glow} />
         </group>
       ))}
     </Merged>

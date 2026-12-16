@@ -10,7 +10,7 @@ import { clock, flightsOn, span, type Flight } from '../data/flights'
 import { BAG_ALLOWANCE, BAG_BANDS, COUPONS, MEALS, couponFits, overweight } from '../journey'
 import { air, takeFlight, toggleMeal, useAir } from '../store'
 import type { AirMats } from './mats'
-import { B, C, Downlight, span as rowOf, Words, type Vec3 } from './parts'
+import { B, C, span as rowOf, Words, type Vec3 } from './parts'
 import { normalOf, type Desk } from './terminal'
 
 const TOP = 1.06
@@ -44,7 +44,6 @@ export function DeskBody({ desk, mats, children }: { desk: Desk; mats: AirMats; 
       {[-1, 1].map((s) => (
         <C key={s} p={[nx * 1.4 + (along ? s * desk.width * 0.36 : 0), 7.6, nz * 1.4 + (along ? 0 : s * desk.width * 0.36)]} r={0.03} h={5.5} m={mats.steel} />
       ))}
-      <Downlight p={[nx * 2.4, 5.2, nz * 2.4]} power={26} />
       {children}
     </group>
   )
@@ -135,7 +134,6 @@ function RouteTable({ mats, at }: { mats: AirMats; at: Vec3 }) {
                 <sphereGeometry args={[lit ? 0.1 : 0.06, 12, 10]} />
               </mesh>
               {lit && <Words text={a.code} p={[0, 0.26, 0]} height={0.17} color={chosen ? '#FFB547' : '#cfe8ff'} glow={1.6} r={0} />}
-              <pointLight position={[0, 0.12, 0]} color={chosen ? '#FFB547' : '#4FA8FF'} intensity={chosen ? 0.6 : 0.12} distance={1.2} />
             </group>
           )
         })}

@@ -14,7 +14,7 @@ import Merged from '../../scene/Merged'
 import { useBudget } from './budget'
 import { useWaves } from './staged'
 import { useAirMats, type AirMats } from './mats'
-import { B, C, Downlight, Ready, span, Words } from './parts'
+import { B, C, Reveal, span, Words } from './parts'
 import { DuskSky, Skyline, SkyLight } from './sky'
 import { APRON_TO } from './airfield'
 import { clearLane, CROWD_RUN, DESKS, HALL, obstacles } from './terminal'
@@ -85,7 +85,6 @@ function Shell({ mats, polished }: { mats: AirMats; polished: boolean }) {
             <planeGeometry args={[7, 5]} />
             <meshStandardMaterial color="#ffffff" emissive="#f6e6ff" emissiveIntensity={0.55} />
           </mesh>
-          <Downlight p={[0, HALL.roof - 1.5, z]} color="#ffeccd" power={26} />
         </group>
       ))}
       {/* The entrance, with its doors, at the near end. */}
@@ -130,7 +129,6 @@ function Rings({ mats }: { mats: AirMats }) {
           <mesh position={[0, HALL.roof - 3.6, 0]} rotation-x={Math.PI / 2} material={mats.glow}>
             <torusGeometry args={[1.5, 0.04, 8, 36]} />
           </mesh>
-          {!lite && <pointLight position={[0, HALL.roof - 3.4, 0]} color="#ffd79a" intensity={26} distance={22} decay={2} />}
         </group>
       ))}
     </Merged>
@@ -281,6 +279,9 @@ function Stands({ mats }: { mats: AirMats }) {
   )
 }
 
+/** Where the hall's three real lights hang: the near end, the middle and the gate end. */
+const HALL_LIGHTS = [HALL.front - 22, (HALL.front + HALL.back) / 2, HALL.back + 22]
+
 /** The whole terminal, as one world. */
 export default function TerminalWorld({ still, desktop }: { still: boolean; desktop: boolean }) {
   const mats = useAirMats()
@@ -289,12 +290,21 @@ export default function TerminalWorld({ still, desktop }: { still: boolean; desk
   const built = useWaves(4, still)
   const counters = { ticket: TicketCounter, baggage: BaggageCounter, food: FoodCounter, coupons: CouponsCounter, payment: PaymentCounter }
   return (
-    <group>
-      <Ready />
+    <Reveal built={built > 3}>
       {env && <SkyLight />}
       <DuskSky />
       <Skyline z={APRON_TO - 300} mats={mats} />
-      <hemisphereLight args={['#bfd4f2', '#5a4a38', 0.5]} />
+      {/*
+        The hall's lights are few and fixed. three.js writes the number of lights into every
+        shader, so each extra light makes every material slower to draw and, on Windows, far slower
+        to compile — fifty of them froze the page. Everything else that seems to shine (the
+        rooflights, the chandeliers, the map pins, the signs) is a glowing surface, which is free,
+        and nothing here is ever added, removed or hidden, so no shader is ever compiled twice.
+      */}
+      <hemisphereLight args={['#c9dbf5', '#6a5842', 1.05]} />
+      {HALL_LIGHTS.map((z) => (
+        <pointLight key={z} position={[0, HALL.roof - 1.6, z]} color="#ffe6c4" intensity={70} distance={40} decay={1.6} />
+      ))}
       {/* The evening sun, low and off to one side, coming in over the apron. */}
       <directionalLight
         position={[-120, 44, -190]}
@@ -340,6 +350,6 @@ export default function TerminalWorld({ still, desktop }: { still: boolean; desk
           <Crowd mats={mats} still={still} />
         </>
       )}
-    </group>
+    </Reveal>
   )
 }

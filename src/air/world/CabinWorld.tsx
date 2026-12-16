@@ -15,7 +15,7 @@ import { freeIn, fromPrice, roofGlass, shotFor, zoneOf, type CabinView } from '.
 import { useBudget } from './budget'
 import { useWaves } from './staged'
 import { useAirMats, type AirMats } from './mats'
-import { B, C, Ready, span, Words } from './parts'
+import { B, C, Reveal, span, Words } from './parts'
 
 const FREE = new THREE.Color('#9fb6cf')
 const TAKEN = new THREE.Color('#3b4453')
@@ -210,8 +210,10 @@ function Tube({ plan, mats }: { plan: CabinPlan; mats: AirMats }) {
       ))}
       <hemisphereLight args={['#eef4ff', '#38404f', 1.25]} />
       <directionalLight position={[40, 60, -30]} intensity={1.6} />
-      {span(Math.max(3, Math.round(plan.length / 7)), 2, plan.length - 2).map((z) => (
-        <pointLight key={z} position={[0, 1.85, z]} color="#ffeedd" intensity={7} distance={9} decay={2} />
+      {/* Three lights down the aisle, however long the aircraft: the light count goes into every
+          shader, so it is kept small and never changes while the cabin is open. */}
+      {span(3, 2, plan.length - 2).map((z) => (
+        <pointLight key={z} position={[0, 1.85, z]} color="#ffeedd" intensity={7 + plan.length / 6} distance={plan.length / 2.4 + 6} decay={1.6} />
       ))}
       <B p={[0, 1.05, -0.9]} s={[plan.width + 0.4, 2.1, 0.12]} m={bin} />
       <Words text={`${plan.flight.airline.name.toUpperCase()}  ·  ${plan.flight.number}`} p={[0, 1.5, -0.82]} height={0.13} color={plan.flight.airline.trim} glow={1.1} />
@@ -436,7 +438,6 @@ function Suites({ plan, mats }: { plan: CabinPlan; mats: AirMats }) {
           <mesh position={[first.wide / 2 - 0.06, 0.78, -first.pitch * 0.3]} material={lampMat}>
             <sphereGeometry args={[0.055, 10, 8]} />
           </mesh>
-          <pointLight position={[first.wide / 2 - 0.06, 0.82, -first.pitch * 0.3]} color="#ffd79a" intensity={2.4} distance={2.4} decay={2} />
           <Words text="SUITE" p={[0, 1.42, -first.pitch / 2 + 0.07]} height={0.08} color="#FFB547" glow={1.2} />
         </group>
       ))}
@@ -471,7 +472,6 @@ function Suites({ plan, mats }: { plan: CabinPlan; mats: AirMats }) {
           <mesh position={[0, 1.2, -1.0]} material={lampMat}>
             <boxGeometry args={[0.7, 0.05, 0.05]} />
           </mesh>
-          <pointLight position={[0, 1.15, -0.9]} color="#ffd79a" intensity={3.4} distance={3.4} decay={2} />
         </group>
         <B p={[0.1, 1.0, -1.7]} s={[0.06, 2.0, 1.2]} m={timber} />
 
@@ -491,7 +491,6 @@ function Suites({ plan, mats }: { plan: CabinPlan; mats: AirMats }) {
           <Words text="SHOWER" p={[0, 2.2, 0]} height={0.1} color="#9fd8ff" glow={1.1} />
         </group>
 
-        <pointLight position={[0, 1.9, -1.8]} color="#ffe6c4" intensity={9} distance={9} decay={2} />
       </group>
     </group>
   )
@@ -581,8 +580,7 @@ export default function CabinWorld({ flight, still }: { flight: Flight | null; s
   const built = useWaves(3, still)
   useEffect(() => () => air.set({ over: null, overClass: null }), [flight])
   return (
-    <group>
-      <Ready />
+    <Reveal built={built > 2}>
       <Sky />
       {plan && mounted ? (
         <>
@@ -607,6 +605,6 @@ export default function CabinWorld({ flight, still }: { flight: Flight | null; s
           <Words text="No flight chosen yet" p={[0, 1.6, -3]} height={0.3} color="#8fa4bf" glow={0.8} />
         </>
       )}
-    </group>
+    </Reveal>
   )
 }

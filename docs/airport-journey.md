@@ -238,3 +238,26 @@ Other travellers now walk lanes that run clear from end to end. `clearLane` in `
 the lane a walker was given and moves it aside until nothing on the way is in it, over the stretch
 the crowd actually walks — short of the gate, which sits across the middle of the hall. Nobody
 strolls through a planter any more.
+
+## Why it froze, and the rule that keeps it from freezing
+
+The freeze was never the number of objects. three.js writes the number of lights into every
+shader it compiles, and unrolls the loop over them, so every material's shader held the lighting
+code once per light — and the terminal had about fifty-two: one under every pin on the lit map,
+eight in the roof, one per counter, five chandeliers, four apron floodlights, the aircraft's nav
+lights, beacon and strobes, and the bus. On Windows, Chrome translates each shader for Direct3D,
+and a shader that size takes seconds to compile; there were ninety-two of them. Worse, the count
+kept changing — the strobes switched two lights on and off by visibility, each loading wave
+brought new lights, and the bus arrived with three when you paid — and every change compiled
+every shader again.
+
+So, the rule: **the airport has three real lights in the hall and three in the cabin, mounted
+with the world and never added, removed or hidden.** Everything else that shines — rooflights,
+chandeliers, map pins, signs, the aircraft's bulbs, the bus — is a glowing surface, which costs
+nothing. `lightcheck.mjs` counts them in the source and fails if one creeps back.
+
+And every world is shown through `Reveal` in `parts.tsx`: it builds the world, compiles its shaders
+with `compileAsync` — on the browser's own threads, where the browser can — and draws no frame at
+all until they are ready, so the first frame drawn is one that will not stall. Measured with the
+same software renderer: shader programs 92 → 52, the worst single freeze 117.8 s → 11.7 s, and the
+rest of that is this test machine drawing frames without a graphics card.

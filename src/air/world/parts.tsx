@@ -1,6 +1,7 @@
 // Small pieces every part of the terminal is built from.
 
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { auraStore } from '../../store/useAuraStore'
 import { air } from '../store'
@@ -22,11 +23,50 @@ export const span = (n: number, from: number, to: number) =>
   Array.from({ length: n }, (_, i) => (n === 1 ? (from + to) / 2 : from + ((to - from) * i) / (n - 1)))
 
 /**
- * Lifts the curtain once the world has really drawn. Every world in the terminal renders this on
- * its first frame, so a slow step can never leave the visitor looking at nothing.
+ * Shows a world only once its shaders are ready, and then lifts the curtain.
+ *
+ * A shader is compiled the first time something drawn with it reaches the screen, and until it is
+ * done the page can do nothing else — on Windows, where every shader is translated for Direct3D,
+ * a new world took long enough for the browser to offer to kill the page. So no frame is drawn
+ * while the world is being built and its shaders compiled: the browser compiles them on its own
+ * threads, the page goes on answering, and the first frame drawn is one that is ready.
+ *
+ * `built` says the world has finished arriving, for one that is built a wave at a time.
  */
-export function Ready() {
+export function Reveal({ built = true, children }: { built?: boolean; children: ReactNode }) {
+  const gl = useThree((s) => s.gl)
+  const scene = useThree((s) => s.scene)
+  const camera = useThree((s) => s.camera)
+  const group = useRef<THREE.Group>(null)
+  const shown = useRef(false)
+  const [ready, setReady] = useState(false)
+
   useEffect(() => {
+    if (!built || ready) return
+    let live = true
+    // One frame on, so everything built in the last wave is in place with its final materials.
+    const raf = requestAnimationFrame(() => {
+      const world = group.current
+      if (!world) return
+      // Compile against a stand-in with the real scene's sky and fog but none of its contents,
+      // so the lights counted are this world's own — the city behind it is hidden and draws none —
+      // and only this world's materials are compiled.
+      const stage = new THREE.Scene()
+      stage.environment = scene.environment
+      stage.fog = scene.fog
+      const done = () => live && setReady(true)
+      gl.compileAsync(world, camera, stage).then(done, done)
+    })
+    return () => {
+      live = false
+      cancelAnimationFrame(raf)
+    }
+  }, [built, ready, gl, scene, camera])
+
+  useEffect(() => {
+    if (!ready) return
+    shown.current = true
+    // Two frames drawn, then the curtain goes up on a world that is really there.
     let raf = requestAnimationFrame(() => {
       raf = requestAnimationFrame(() => {
         air.set({ ready: true })
@@ -35,10 +75,17 @@ export function Ready() {
     })
     return () => {
       cancelAnimationFrame(raf)
+      shown.current = false
       air.set({ ready: false })
     }
-  }, [])
-  return null
+  }, [ready])
+
+  // Taking over the drawing: until the world is ready, no frame is drawn at all.
+  useFrame(({ gl: renderer, scene: all, camera: eye }) => {
+    if (shown.current) renderer.render(all, eye)
+  }, 1)
+
+  return <group ref={group}>{children}</group>
 }
 
 /** Words painted on a plane: counter names, board rows, gate numbers. */
@@ -68,7 +115,3 @@ export function Words({ text, color = '#ffffff', p, height = 0.5, r = 0, font, g
   )
 }
 
-/** A light that hangs in the roof over a counter. */
-export function Downlight({ p, color = '#ffeccd', power = 14 }: { p: Vec3; color?: string; power?: number }) {
-  return <pointLight position={p} color={color} intensity={power} distance={18} decay={2} />
-}

@@ -9,7 +9,7 @@ import { budgetFor, BudgetProvider } from './budget'
 import { Airfield, Airliner, STANDS, STAND_Z } from './airfield'
 import { Bus } from './gate'
 import { useAirMats } from './mats'
-import { B, Ready, Words } from './parts'
+import { B, Reveal, Words } from './parts'
 import { busAt, rideCamera, RIDE_SECONDS } from './ride'
 import { HALL } from './terminal'
 
@@ -44,8 +44,7 @@ function RideWorld({ still, desktop }: { still: boolean; desktop: boolean }) {
 
   const pose = busAt(t, stand)
   return (
-    <group>
-      <Ready />
+    <Reveal>
       <hemisphereLight args={['#dfeaff', '#6c6a62', 1.1]} />
       <directionalLight position={[60, 90, 40]} intensity={1.5} castShadow={desktop} />
       <Airfield mats={mats} />
@@ -70,7 +69,7 @@ function RideWorld({ still, desktop }: { still: boolean; desktop: boolean }) {
         <B p={[0, 2.8, -2.6]} s={[2.6, 0.12, 2]} m={mats.steel} />
       </group>
       {t >= 1 && <Words text="Climb aboard" p={[STANDS[Math.max(0, Math.min(5, stand - 1))] + 3, 4.2, STAND_Z - 8]} height={0.6} color="#3EE6D2" glow={1.4} />}
-    </group>
+    </Reveal>
   )
 }
 
