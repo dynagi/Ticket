@@ -1,11 +1,16 @@
-// The surround speakers on the side and back walls, and, when you ask to see the speakers from
-// your seat, outlines of the screen speakers behind the screen with a line and a distance label
-// from your head to each of them and to the nearest wall surround on either side.
+// The surround speakers on the side and back walls and, in IMAX and Dolby Atmos, the overhead
+// speakers in the ceiling. In Atmos the speakers near the moving sound glow while you watch it.
+// When you ask to see the speakers from your seat: outlines of the screen speakers behind the
+// screen, with a line and a distance label from your head to each, to the nearest wall surround
+// on either side and to the nearest overhead speaker.
 
 import { useEffect, useMemo } from 'react'
+import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useRuntime } from '../context'
+import type { Speaker, Vec3 } from '../lib/buildLayout'
 import { eyeOf } from '../lib/seatMetrics'
+import { disposeTree } from '../lib/textures'
 import { useTheatre } from '../store/theatreStore'
 
 const YELLOW = '#ffc83d'
@@ -34,46 +39,64 @@ function label(text: string) {
   return sp
 }
 
-const dispose = (g: THREE.Object3D) =>
-  g.traverse((o) => {
-    const m = o as THREE.Mesh
-    m.geometry?.dispose()
-    const mat = m.material as THREE.Material & { map?: THREE.Texture | null }
-    mat?.map?.dispose()
-    mat?.dispose()
-  })
+const NAMES: Record<string, string> = { L: 'Left', C: 'Centre', R: 'Right', S: 'Sub' }
 
 export default function Speakers() {
   const { director } = useRuntime()
-  const { layout, hall } = director
+  const { hall, cfg } = director
   const show = useTheatre((s) => s.speakerView && s.mode === 'seated')
   const selected = useTheatre((s) => s.selected)
 
-  const walls = useMemo(() => {
+  const room = useMemo(() => {
     const group = new THREE.Group()
-    const body = new THREE.MeshStandardMaterial({ color: '#0c0c10', roughness: 0.45 })
+    const shared = new THREE.MeshStandardMaterial({ color: '#0c0c10', roughness: 0.45, emissive: YELLOW, emissiveIntensity: 0 })
     const grille = new THREE.MeshStandardMaterial({ color: '#2c2c34', roughness: 0.8 })
-    const boxGeo = new THREE.BoxGeometry(0.36, 0.55, 0.34)
-    const grilleGeo = new THREE.BoxGeometry(0.3, 0.48, 0.02)
-    for (const s of layout.surrounds) {
+    const steel = new THREE.MeshStandardMaterial({ color: '#8a8f99', roughness: 0.35, metalness: 0.8 })
+    const glowing: { mat: THREE.MeshStandardMaterial; at: Vec3 }[] = []
+    const body = (at: Vec3) => {
+      if (!cfg.atmos) return shared
+      const mat = shared.clone()
+      glowing.push({ mat, at })
+      return mat
+    }
+    const box = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat)
+      m.position.set(x, y, z)
+      parent.add(m)
+    }
+    const centreY = hall.topY * 0.5 + 1.5
+    for (const s of [...hall.speakers.walls, ...hall.speakers.rear]) {
       const g = new THREE.Group()
       g.position.set(...s.at)
-      g.add(new THREE.Mesh(boxGeo, body))
-      const gr = new THREE.Mesh(grilleGeo, grille)
-      gr.position.z = -0.18
-      g.add(gr)
-      g.lookAt(0, 2.5, s.rear ? 0 : s.at[2])
+      box(0.36, 0.55, 0.34, body(s.at), 0, 0, 0, g)
+      box(0.3, 0.48, 0.02, grille, 0, 0, -0.18, g)
+      g.lookAt(0, centreY, s.at[2] > cfg.backZ - 1 ? 0 : s.at[2])
       g.rotateY(Math.PI)
       group.add(g)
     }
-    return { group, free: () => [body, grille, boxGeo, grilleGeo].forEach((x) => x.dispose()) }
-  }, [layout])
-  useEffect(() => () => walls.free(), [walls])
+    for (const s of hall.speakers.overhead) {
+      const g = new THREE.Group()
+      g.position.set(...s.at)
+      box(0.42, 0.34, 0.42, body(s.at), 0, 0, 0, g)
+      box(0.36, 0.02, 0.36, grille, 0, -0.18, 0, g)
+      box(0.04, 0.5, 0.04, steel, 0, 0.4, 0, g)
+      group.add(g)
+    }
+    return { group, glowing }
+  }, [hall, cfg])
+  useEffect(() => () => disposeTree(room.group), [room])
+
+  // The glow follows the moving sound; it fades within 5 m.
+  useFrame(() => {
+    if (!room.glowing.length) return
+    const o = director.soundObject
+    for (const g of room.glowing) g.mat.emissiveIntensity = o ? Math.max(0, 1 - Math.hypot(o[0] - g.at[0], o[1] - g.at[1], o[2] - g.at[2]) / 5) * 2.5 : 0
+  })
 
   const ghost = useMemo(() => {
     const group = new THREE.Group()
     const mat = new THREE.MeshBasicMaterial({ color: YELLOW, wireframe: true, depthTest: false, transparent: true, opacity: 0.9, fog: false })
-    for (const s of layout.speakers) {
+    for (const s of hall.speakers.main) {
       const sub = s.key === 'S'
       const m = new THREE.Mesh(new THREE.BoxGeometry(sub ? 1.6 : 1.2, sub ? 1.0 : 2, 0.8), mat)
       m.position.set(...s.at)
@@ -81,25 +104,25 @@ export default function Speakers() {
       group.add(m)
     }
     return group
-  }, [layout])
-  useEffect(() => () => dispose(ghost), [ghost])
+  }, [hall])
+  useEffect(() => () => disposeTree(ghost), [ghost])
 
   const lines = useMemo(() => {
     const group = new THREE.Group()
     const s = hall.seats[selected]
     if (!show || !s) return group
-    const [x, y, z] = eyeOf(layout, s)
+    const [x, y, z] = eyeOf(s)
     const e = new THREE.Vector3(x, y, z)
     const o = e.clone().add(new THREE.Vector3(0, -0.3, -0.35))
     const dist = (p: readonly number[]) => Math.hypot(e.x - p[0], e.y - p[1], e.z - p[2])
-    const names: Record<string, string> = { L: 'Left', C: 'Centre', R: 'Right', S: 'Sub' }
-    const list = [
-      ...layout.speakers.map((p) => ({ n: names[p.key ?? ''] ?? p.name, p: p.at })),
-      ...([-1, 1] as const).flatMap((side) => {
-        const near = layout.surrounds.filter((q) => q.side === side && !q.rear).sort((a, b) => dist(a.at) - dist(b.at))[0]
-        return near ? [{ n: side < 0 ? 'L wall' : 'R wall', p: near.at }] : []
-      }),
-    ]
+    const nearest = (list: Speaker[]) => list.slice().sort((a, b) => dist(a.at) - dist(b.at))[0]
+    const list: { n: string; p: Vec3 }[] = hall.speakers.main.filter((p) => p.key !== 'T').map((p) => ({ n: NAMES[p.key ?? ''] ?? p.name, p: p.at }))
+    for (const side of [-1, 1] as const) {
+      const near = nearest(hall.speakers.walls.filter((q) => q.side === side))
+      if (near) list.push({ n: side < 0 ? 'L wall' : 'R wall', p: near.at })
+    }
+    const top = nearest(hall.speakers.overhead)
+    if (top) list.push({ n: 'Overhead', p: top.at })
     const lineMat = new THREE.LineBasicMaterial({ color: YELLOW, depthTest: false, transparent: true, opacity: 0.85, fog: false })
     for (const q of list) {
       const P = new THREE.Vector3(...q.p)
@@ -111,12 +134,12 @@ export default function Speakers() {
       group.add(sp)
     }
     return group
-  }, [show, selected, hall, layout])
-  useEffect(() => () => dispose(lines), [lines])
+  }, [show, selected, hall])
+  useEffect(() => () => disposeTree(lines), [lines])
 
   return (
     <>
-      <primitive object={walls.group} />
+      <primitive object={room.group} />
       <primitive object={ghost} visible={show} />
       <primitive object={lines} />
     </>

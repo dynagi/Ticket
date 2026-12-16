@@ -1,5 +1,6 @@
-// The projector's light from the booth window to the screen: a faint cone tinted by the
-// picture, and dust drifting through it. Both appear only as the house lights go down.
+// The projection booth: its window (two for IMAX's twin lasers), the light from each to the
+// screen as a faint cone tinted by the picture, and dust drifting through it. Beams and dust
+// appear only as the house lights go down.
 
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
@@ -9,13 +10,22 @@ import { canvasTexture } from '../lib/textures'
 
 const WHITE = new THREE.Color(1, 1, 1)
 
-export default function ProjectorBeam() {
+export default function Projector() {
   const { director, quality } = useRuntime()
-  const { screen: SCR, booth } = director.layout
+  const SCR = director.cfg.screen
+  const booth = director.hall.booth
 
   const built = useMemo(() => {
-    const W0 = new THREE.Vector3(booth[0], booth[1], booth[2])
+    const W0 = new THREE.Vector3(0, booth.y, booth.z)
     const S0 = new THREE.Vector3(0, SCR.centreY, SCR.z)
+    const group = new THREE.Group()
+    const windowMat = new THREE.MeshBasicMaterial({ color: '#fff6e0', fog: false })
+    const windowGeo = new THREE.BoxGeometry(booth.xs.length > 1 ? 1.0 : 1.4, 0.7, 0.05)
+    for (const x of booth.xs) {
+      const w = new THREE.Mesh(windowGeo, windowMat)
+      w.position.set(x, booth.y, booth.z + 0.03)
+      group.add(w)
+    }
     const geo = new THREE.CylinderGeometry(0.5, 0.012, 1, 48, 1, true)
     geo.rotateX(Math.PI / 2)
     geo.translate(0, 0, 0.5)
@@ -30,10 +40,14 @@ export default function ProjectorBeam() {
       fragmentShader:
         'varying vec2 vU;uniform float op;uniform vec3 col;void main(){float a=op*(0.25+0.75*pow(clamp(1.0-vU.y,0.0,1.0),1.6));a*=0.6+0.4*sin(vU.x*120.0+vU.y*9.0)*0.5+0.2;a=clamp(a,0.0,1.0);gl_FragColor=vec4(col*a,a);}',
     })
-    const beam = new THREE.Mesh(geo, beamMat)
-    beam.position.copy(W0)
-    beam.scale.set(SCR.width, SCR.height, W0.distanceTo(S0))
-    beam.lookAt(S0)
+    const beams = booth.xs.map((x) => {
+      const beam = new THREE.Mesh(geo, beamMat)
+      beam.position.set(x, booth.y, booth.z)
+      beam.scale.set(SCR.width, SCR.height, beam.position.distanceTo(S0))
+      beam.lookAt(S0)
+      group.add(beam)
+      return beam
+    })
 
     const count = quality === 'high' ? 700 : 220
     const pos = new Float32Array(count * 3)
@@ -50,7 +64,8 @@ export default function ProjectorBeam() {
     const dustMat = new THREE.PointsMaterial({ color: '#fff1d6', map: dot, size: 0.035, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })
     const dust = new THREE.Points(dustGeo, dustMat)
     dust.frustumCulled = false
-    return { beam, beamMat, geo, dust, dustGeo, dustMat, dot, pos, seeds, W0, S0 }
+    group.add(dust)
+    return { group, beams, beamMat, geo, dust, dustGeo, dustMat, dot, pos, seeds, W0, S0, windowMat, windowGeo }
   }, [SCR, booth, quality])
 
   useEffect(
@@ -60,6 +75,8 @@ export default function ProjectorBeam() {
       built.dustGeo.dispose()
       built.dustMat.dispose()
       built.dot.dispose()
+      built.windowMat.dispose()
+      built.windowGeo.dispose()
     },
     [built],
   )
@@ -70,7 +87,7 @@ export default function ProjectorBeam() {
     u.op.value = 0.006 + 0.06 * (1 - k)
     ;(u.col.value as THREE.Color).copy(director.screenColour).lerp(WHITE, 0.55)
     built.dustMat.opacity = Math.max(0, 0.9 - k) * 0.45
-    built.beam.visible = k < 0.98
+    for (const b of built.beams) b.visible = k < 0.98
     built.dust.visible = k < 0.95
     if (!built.dust.visible) return
     const now = clock.elapsedTime
@@ -86,10 +103,5 @@ export default function ProjectorBeam() {
     built.dustGeo.attributes.position.needsUpdate = true
   })
 
-  return (
-    <>
-      <primitive object={built.beam} />
-      <primitive object={built.dust} />
-    </>
-  )
+  return <primitive object={built.group} />
 }

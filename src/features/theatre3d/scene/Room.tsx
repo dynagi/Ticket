@@ -1,21 +1,19 @@
-// The hall around the seats: carpeted stepped floor with aisle step lights, walls with fabric
-// acoustic panels, sconces and their warm wash, the ceiling with downlights, the stage and
-// curtains, the screen's black masking, exit signs, the side entry with its doors and the lit
-// corridor outside, the booth window and the row letters. Built once, like the reference, and
-// lit every frame from the director's house-light level.
+// The hall around the seats, for any format: carpeted stepped floor with LED step lights and
+// handrails, walls with fabric acoustic panels, sconces and their warm wash, the ceiling with
+// beams and downlights, the stage, curtains and screen masking where the format has them (the
+// IMAX room is black instead), exit signs, the side entry with its doors and lit corridor, and
+// the row letters. Built once per hall and lit every frame from the director's house lights.
 
 import { useEffect, useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import type { TheatreLayout } from '../config/theatreLayout'
 import { useRuntime } from '../context'
-import type { Hall } from '../lib/buildSeats'
+import type { Hall } from '../lib/buildLayout'
 import { canvasTexture, disposeTree } from '../lib/textures'
 
 /*
- * Light levels for three.js's physically based lights. The reference used the old (pre-r155)
- * light units; these are retuned so the hall looks the same: lit when the house lights are up,
- * dark and lit by the screen when they are down.
+ * Light levels for three.js's physically based lights, retuned from the reference's old units so
+ * each hall looks the same: lit with the house lights up, dark and lit by the screen when down.
  */
 const HEMI = 1.6
 const HEMI_DARK = 0.09
@@ -26,7 +24,7 @@ const EXIT_GLOW = 0.45
 
 const col = (hex: string) => new THREE.Color(hex)
 
-interface Built {
+export interface BuiltRoom {
   group: THREE.Group
   hemi: THREE.HemisphereLight
   house: THREE.PointLight[]
@@ -37,28 +35,43 @@ interface Built {
   doors: { pivot: THREE.Group; dir: number }[]
 }
 
-function build(layout: TheatreLayout, hall: Hall, anisotropy: number): Built {
+/** Makes boxes for a group: one shared unit cube, scaled and placed for each box. */
+export function boxMaker(root: THREE.Object3D) {
+  const unit = new THREE.BoxGeometry(1, 1, 1)
+  const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, par: THREE.Object3D = root) => {
+    const o = new THREE.Mesh(unit, m)
+    o.scale.set(w, h, d)
+    o.position.set(x, y, z)
+    par.add(o)
+    return o
+  }
+  return box
+}
+
+function build(hall: Hall, anisotropy: number): BuiltRoom {
   const S = new THREE.Group()
-  const { roomX: RX, frontZ: ZF, backZ: ZB, roomHeight: RH, screen: SCR } = layout
+  const cfg = hall.cfg
+  const { roomX: RX, roomHeight: RH, backZ: ZB, screen: SCR } = cfg
+  const ZF = hall.frontZ
   const rows = hall.rows
   const top = hall.topY
   const tex = (w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void, rep?: [number, number]) => canvasTexture(w, h, draw, rep, anisotropy)
 
   const carpetImg = tex(256, 256, (g, w, h) => {
-    g.fillStyle = '#1c1736'
+    g.fillStyle = cfg.carpet[0]
     g.fillRect(0, 0, w, h)
     for (let i = 0; i < 5000; i++) {
-      g.fillStyle = Math.random() < 0.5 ? 'rgba(95,75,170,.18)' : 'rgba(5,4,12,.3)'
+      g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.3)'
       g.fillRect(Math.random() * w, Math.random() * h, 2, 2)
     }
-    g.strokeStyle = 'rgba(130,105,225,.32)'
+    g.strokeStyle = cfg.carpet[1]
     g.lineWidth = 3
     for (let i = 0; i < 4; i++)
       for (let j = 0; j < 4; j++) {
         g.beginPath()
         g.arc(i * 64 + 32, j * 64 + 32, 13, 0, 7)
         g.stroke()
-        g.fillStyle = 'rgba(255,201,60,.18)'
+        g.fillStyle = 'rgba(255,201,60,.16)'
         g.fillRect(i * 64 + 30, j * 64 + 30, 4, 4)
       }
   })
@@ -73,14 +86,14 @@ function build(layout: TheatreLayout, hall: Hall, anisotropy: number): Built {
     128,
     256,
     (g, w, h) => {
-      g.fillStyle = '#2b2040'
+      g.fillStyle = '#808080'
       g.fillRect(0, 0, w, h)
       for (let x = 0; x < w; x += 4) {
-        g.fillStyle = `rgba(0,0,0,${0.08 + Math.random() * 0.12})`
+        g.fillStyle = `rgba(0,0,0,${0.12 + Math.random() * 0.15})`
         g.fillRect(x, 0, 2, h)
       }
       for (let i = 0; i < 1500; i++) {
-        g.fillStyle = 'rgba(120,100,170,.1)'
+        g.fillStyle = 'rgba(255,255,255,.08)'
         g.fillRect(Math.random() * w, Math.random() * h, 1, 2)
       }
     },
@@ -96,73 +109,71 @@ function build(layout: TheatreLayout, hall: Hall, anisotropy: number): Built {
   })
 
   const M = {
-    wall: new THREE.MeshStandardMaterial({ color: col('#2a1f3d'), roughness: 0.95 }),
-    panel: new THREE.MeshStandardMaterial({ map: fabric, color: col('#5b4878'), roughness: 0.95 }),
-    panel2: new THREE.MeshStandardMaterial({ map: fabric, color: col('#3a2c55'), roughness: 0.95 }),
-    ceil: new THREE.MeshStandardMaterial({ color: col('#141022'), roughness: 1 }),
+    wall: new THREE.MeshStandardMaterial({ color: col(cfg.wall), roughness: 0.95 }),
+    panel: new THREE.MeshStandardMaterial({ map: fabric, color: col(cfg.panels[0]), roughness: 0.95 }),
+    panel2: new THREE.MeshStandardMaterial({ map: fabric, color: col(cfg.panels[1]), roughness: 0.95 }),
+    ceil: new THREE.MeshStandardMaterial({ color: col('#121019'), roughness: 1 }),
     black: new THREE.MeshStandardMaterial({ color: col('#040406'), roughness: 0.95 }),
     curtain: new THREE.MeshStandardMaterial({ color: col('#8a1226'), roughness: 0.82, side: THREE.DoubleSide }),
     arm: new THREE.MeshStandardMaterial({ color: col('#1a1722'), roughness: 0.5, metalness: 0.15 }),
+    steel: new THREE.MeshStandardMaterial({ color: col('#3a3c44'), roughness: 0.35, metalness: 0.7 }),
     wood: new THREE.MeshStandardMaterial({ color: col('#4a2c1c'), roughness: 0.55 }),
     led: new THREE.MeshBasicMaterial({ color: col('#ffcf8a') }),
     ledB: new THREE.MeshBasicMaterial({ color: col('#8fb3ff') }),
   }
-  const unit = new THREE.BoxGeometry(1, 1, 1)
-  const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, par: THREE.Object3D = S) => {
-    const o = new THREE.Mesh(unit, m)
-    o.scale.set(w, h, d)
-    o.position.set(x, y, z)
-    o.matrixAutoUpdate = par !== S
-    o.updateMatrix()
-    par.add(o)
-    return o
-  }
+  const box = boxMaker(S)
 
-  // Floor: flat front, then a carpeted step per row, with LED nosing on each rise.
+  // Floor: flat front, then a carpeted step per row with LED nosing, and handrails on steep steps.
   const fz0 = rows[0].z - rows[0].pitch / 2
-  box(2 * RX, 1, fz0 - ZF, carpet(12, 4), 0, -0.5, (ZF + fz0) / 2)
+  box(2 * RX, 1, fz0 - ZF, carpet(RX / 2, (fz0 - ZF) / 2), 0, -0.5, (ZF + fz0) / 2)
   rows.forEach((r, i) => {
     const z0 = r.z - r.pitch / 2
     const z1 = i === rows.length - 1 ? ZB : r.z + r.pitch / 2
     const h = r.y + 1
-    box(2 * RX, h, z1 - z0, carpet(12, Math.max(1, (z1 - z0) / 2)), 0, r.y - h / 2, (z0 + z1) / 2)
+    box(2 * RX, h, z1 - z0, carpet(RX / 2, Math.max(1, (z1 - z0) / 2)), 0, r.y - h / 2, (z0 + z1) / 2)
     if (i > 0 && r.y > rows[i - 1].y + 0.01) {
       for (const x of [...r.aisles, r.x0 - 1.3, r.x1 + 1.3]) box(1.0, 0.035, 0.03, M.led, x, r.y - 0.06, z0 - 0.012)
       box(2 * RX, 0.04, 0.05, M.arm, 0, r.y - 0.02, z0 + 0.01)
+      if (r.y - rows[i - 1].y > 0.4) for (const x of [r.x0 - 0.25, r.x1 + 0.25]) box(0.05, 0.9, 0.05, M.steel, x, r.y + 0.45, z0 + 0.08)
     }
     for (const x of [r.x0 - 1.3, r.x1 + 1.3]) box(0.12, 0.02, 0.12, M.ledB, x, r.y + 0.012, r.z)
   })
+  if (top > 2)
+    for (const sx of [-1, 1]) {
+      const pts = rows.map((r) => new THREE.Vector3(sx * (RX - 0.25), r.y + 0.95, r.z))
+      S.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.025, 6, false), M.steel))
+    }
 
   // Walls, with the entry gap high on the left at the back.
   const wallH = RH + 2
-  const { z0: dz0, z1: dz1, height: doorH } = layout.door
-  box(0.3, wallH, dz0 - ZF, M.wall, -RX - 0.15, wallH / 2 - 1, (ZF + dz0) / 2)
+  const { z0: dz0, z1: dz1, height: doorH } = hall.door
+  box(0.3, wallH, dz0 - ZF + 1, M.wall, -RX - 0.15, wallH / 2 - 1, (ZF - 1 + dz0) / 2)
   box(0.3, wallH, ZB + 0.3 - dz1, M.wall, -RX - 0.15, wallH / 2 - 1, (dz1 + ZB + 0.3) / 2)
   box(0.3, RH - (top + doorH) + 0.3, dz1 - dz0, M.wall, -RX - 0.15, (top + doorH + RH + 0.3) / 2, (dz0 + dz1) / 2)
   box(0.3, top + 1, dz1 - dz0, M.wall, -RX - 0.15, (top - 1) / 2, (dz0 + dz1) / 2)
-  box(0.3, wallH, ZB - ZF + 0.3, M.wall, RX + 0.15, wallH / 2 - 1, (ZF + ZB) / 2)
-  box(2 * RX + 0.6, wallH, 0.3, M.black, 0, wallH / 2 - 1, ZF - 0.15)
+  box(0.3, wallH, ZB - ZF + 1.3, M.wall, RX + 0.15, wallH / 2 - 1, (ZF - 1 + ZB) / 2)
+  box(2 * RX + 0.6, wallH, 0.3, M.black, 0, wallH / 2 - 1, ZF - 1.15)
   box(2 * RX + 0.6, wallH, 0.3, M.wall, 0, wallH / 2 - 1, ZB + 0.15)
-  box(2 * RX + 0.6, 0.3, ZB - ZF + 0.6, M.ceil, 0, RH + 0.15, (ZF + ZB) / 2)
-  for (let x = -10; x <= 10; x += 2.5) box(0.35, 0.5, ZB - ZF, M.black, x, RH - 0.25, (ZF + ZB) / 2)
+  box(2 * RX + 0.6, 0.3, ZB - ZF + 1.6, M.ceil, 0, RH + 0.15, (ZF - 1 + ZB) / 2)
+  for (let x = -RX + 2; x <= RX - 2; x += 2.5) box(0.35, 0.5, ZB - ZF + 1, M.black, x, RH - 0.25, (ZF - 1 + ZB) / 2)
 
   // Acoustic panels, and a sconce with its warm wash on every other one.
-  const sconces: Built['sconces'] = []
+  const sconces: BuiltRoom['sconces'] = []
   const washGeo = new THREE.PlaneGeometry(1.1, 2.6)
   for (const sx of [-1, 1]) {
     let k = 0
-    for (let z = -11; z <= 9.8; z += 1.75) {
+    for (let z = ZF + 2; z <= ZB - 1.2; z += 1.75) {
       if (sx < 0 && z > dz0 - 1 && z < dz1 + 0.5) {
         k++
         continue
       }
-      box(0.14, 4.4, 1.62, k % 2 ? M.panel : M.panel2, sx * (RX - 0.07), 7.2, z)
-      if (k % 2 === 0 && z > -10) {
+      box(0.14, RH * 0.42, 1.62, k % 2 ? M.panel : M.panel2, sx * (RX - 0.07), RH * 0.69, z)
+      if (cfg.sconce && k % 2 === 0 && z > ZF + 3) {
         const lamp = new THREE.MeshBasicMaterial({ color: col('#ffcf9a') })
-        box(0.16, 0.12, 0.4, lamp, sx * (RX - 0.18), 4.75, z + 0.87)
+        box(0.16, 0.12, 0.4, lamp, sx * (RX - 0.18), RH * 0.45, z + 0.87)
         const washMat = new THREE.MeshBasicMaterial({ map: washTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8, fog: false })
         const wash = new THREE.Mesh(washGeo, washMat)
-        wash.position.set(sx * (RX - 0.03), 6.0, z + 0.87)
+        wash.position.set(sx * (RX - 0.03), RH * 0.45 + 1.25, z + 0.87)
         wash.rotation.y = (-sx * Math.PI) / 2
         S.add(wash)
         sconces.push({ lamp, wash: washMat })
@@ -173,8 +184,8 @@ function build(layout: TheatreLayout, hall: Hall, anisotropy: number): Built {
 
   const discs = new THREE.MeshBasicMaterial({ color: col('#ffe2b8') })
   const discGeo = new THREE.CircleGeometry(0.16, 20)
-  for (let x = -8; x <= 8; x += 4)
-    for (const z of [-10, -6, -2, 2, 6, 9.5]) {
+  for (let x = -RX + 4; x <= RX - 4; x += 4)
+    for (let z = ZF + 3; z <= ZB - 1; z += 4) {
       const d = new THREE.Mesh(discGeo, discs)
       d.rotation.x = Math.PI / 2
       d.position.set(x, RH - 0.52, z)
@@ -185,20 +196,28 @@ function build(layout: TheatreLayout, hall: Hall, anisotropy: number): Built {
   S.add(hemi)
   S.add(new THREE.AmbientLight(col('#3b3366'), AMBIENT))
   const house: THREE.PointLight[] = []
-  for (const x of [-6, 6])
-    for (const z of [-8, -1, 6]) {
-      const l = new THREE.PointLight(col('#ffd9a8'), HOUSE, 24, 1.6)
-      l.position.set(x, 9.2, z)
+  for (const x of [-RX / 2, RX / 2])
+    for (const f of [0.2, 0.5, 0.8]) {
+      const l = new THREE.PointLight(col('#ffd9a8'), HOUSE, RH * 2.3, 1.6)
+      l.position.set(x, RH - 1.3, ZF + (ZB - ZF) * f)
       S.add(l)
       house.push(l)
     }
 
-  // Black masking round the screen, the stage and its LED edge, the curtains.
-  box(SCR.width + 2.6, 1.3, 0.12, M.black, 0, SCR.centreY + SCR.height / 2 + 0.65, SCR.z + 0.02)
-  box(SCR.width + 2.6, 1.0, 0.12, M.black, 0, SCR.centreY - SCR.height / 2 - 0.5, SCR.z + 0.02)
-  for (const s of [-1, 1]) box(1.3, SCR.height + 2.3, 0.12, M.black, s * (SCR.width / 2 + 0.65), SCR.centreY, SCR.z + 0.02)
-  box(2 * RX, 0.6, 2.4, M.wood, 0, 0.3, SCR.z - 0.1)
-  box(2 * RX, 0.06, 0.06, M.led, 0, 0.04, SCR.z + 1.12)
+  // Masking round the screen (with the 3D screen's silver frame), or IMAX's black wall.
+  if (cfg.mask) {
+    box(SCR.width + 2.6, 1.3, 0.12, M.black, 0, SCR.centreY + SCR.height / 2 + 0.65, SCR.z + 0.02)
+    box(SCR.width + 2.6, Math.max(0.4, SCR.centreY - SCR.height / 2 - 0.1), 0.12, M.black, 0, (SCR.centreY - SCR.height / 2) / 2, SCR.z + 0.02)
+    for (const s of [-1, 1]) box(1.3, SCR.height + 2.3, 0.12, M.black, s * (SCR.width / 2 + 0.65), SCR.centreY, SCR.z + 0.02)
+    if (cfg.glasses) {
+      for (const s of [-1, 1]) box(0.06, SCR.height + 0.1, 0.04, M.steel, s * (SCR.width / 2 + 0.03), SCR.centreY, SCR.z + 0.06)
+      box(SCR.width + 0.1, 0.06, 0.04, M.steel, 0, SCR.centreY + SCR.height / 2 + 0.03, SCR.z + 0.06)
+    }
+  } else box(2 * RX, RH, 0.2, M.black, 0, RH / 2, SCR.z - 0.6)
+  if (cfg.stage) {
+    box(2 * RX, 0.6, 2.4, M.wood, 0, 0.3, SCR.z - 0.1)
+    box(2 * RX, 0.06, 0.06, M.led, 0, 0.04, SCR.z + 1.12)
+  }
   const drape = (w: number, h: number, x: number, y: number, z: number, waves: number, amp: number) => {
     const g = new THREE.PlaneGeometry(w, h, Math.round(w * 24), 2)
     const p = g.attributes.position
@@ -211,9 +230,12 @@ function build(layout: TheatreLayout, hall: Hall, anisotropy: number): Built {
     m.position.set(x, y, z)
     S.add(m)
   }
-  drape(4.4, 9.6, -9.9, 4.8, SCR.z + 0.3, 9, 0.12)
-  drape(4.4, 9.6, 9.9, 4.8, SCR.z + 0.3, 9, 0.12)
-  drape(2 * RX, 1.4, 0, RH - 0.9, SCR.z + 0.45, 7, 0.09)
+  if (cfg.curtain) {
+    const cw = RX - SCR.width / 2 - 0.6
+    drape(cw, RH - 0.9, -(SCR.width / 2 + 0.6 + cw / 2), (RH - 0.9) / 2, SCR.z + 0.3, 9, 0.12)
+    drape(cw, RH - 0.9, SCR.width / 2 + 0.6 + cw / 2, (RH - 0.9) / 2, SCR.z + 0.3, 9, 0.12)
+    drape(2 * RX, 1.4, 0, RH - 0.9, SCR.z + 0.45, 7, 0.09)
+  }
 
   // Exit signs, each with a little green spill.
   const exitTex = tex(256, 96, (g, w, h) => {
@@ -241,20 +263,21 @@ function build(layout: TheatreLayout, hall: Hall, anisotropy: number): Built {
     l.position.set(x + Math.sign(-x) * 0.4, y, z)
     S.add(l)
   }
-  exitSign(-RX + 0.02, 3.4, -11.4, Math.PI / 2)
-  exitSign(RX - 0.02, 3.4, -11.4, -Math.PI / 2)
+  exitSign(-RX + 0.02, 3.4, SCR.z + 1.6, Math.PI / 2)
+  exitSign(RX - 0.02, 3.4, SCR.z + 1.6, -Math.PI / 2)
   exitSign(-RX + 0.02, top + 2.85, (dz0 + dz1) / 2, Math.PI / 2)
 
   // The lit corridor outside the entry, and the two doors.
+  const dzm = (dz0 + dz1) / 2
   const corrM = new THREE.MeshStandardMaterial({ color: col('#c9a77c'), roughness: 0.9, side: THREE.BackSide })
   const corr = new THREE.Mesh(new THREE.BoxGeometry(5, 3.4, 7), [new THREE.MeshBasicMaterial({ visible: false }), corrM, corrM, corrM, corrM, corrM])
-  corr.position.set(-14.8, top + 1.7, 9.6)
+  corr.position.set(-RX - 2.8, top + 1.7, dzm)
   S.add(corr)
-  box(5, 0.05, 7, carpet(2, 3), -14.8, top + 0.02, 9.6)
+  box(5, 0.05, 7, carpet(2, 3), -RX - 2.8, top + 0.02, dzm)
   const corridor = new THREE.PointLight(col('#ffdcae'), CORRIDOR, 7, 1.5)
-  corridor.position.set(-15, top + 3, 9.6)
+  corridor.position.set(-RX - 3, top + 3, dzm)
   S.add(corridor)
-  const doors: Built['doors'] = []
+  const doors: BuiltRoom['doors'] = []
   for (const [hz, dir] of [
     [dz0, 1],
     [dz1, -1],
@@ -267,17 +290,13 @@ function build(layout: TheatreLayout, hall: Hall, anisotropy: number): Built {
     doors.push({ pivot, dir })
   }
 
-  // The projection booth's window.
-  const [bx, by, bz] = layout.booth
-  box(1.4, 0.7, 0.05, new THREE.MeshBasicMaterial({ color: col('#fff6e0'), fog: false }), bx, by, bz + 0.03)
-
   // Row letters at both ends of each row, glowing more as the lights go down.
   const plaques: THREE.MeshBasicMaterial[] = []
   const plaqueGeo = new THREE.PlaneGeometry(0.2, 0.2)
   for (const r of rows) {
-    const map = tex(64, 64, (g, w, h) => {
+    const map = tex(64, 64, (g) => {
       g.fillStyle = '#0b0a14'
-      g.fillRect(0, 0, w, h)
+      g.fillRect(0, 0, 64, 64)
       g.fillStyle = '#b9d0ff'
       g.font = '700 44px Sora, Arial, sans-serif'
       g.textAlign = 'center'
@@ -286,12 +305,13 @@ function build(layout: TheatreLayout, hall: Hall, anisotropy: number): Built {
     })
     const m = new THREE.MeshBasicMaterial({ map })
     plaques.push(m)
+    const lift = hall.tiers[r.tier].motion ? 0.22 : 0
     for (const [x, ry] of [
       [r.x0 - 0.06, -Math.PI / 2],
       [r.x1 + 0.06, Math.PI / 2],
     ]) {
       const p = new THREE.Mesh(plaqueGeo, m)
-      p.position.set(x, r.y + 0.72, r.z + 0.1)
+      p.position.set(x, r.y + 0.72 + lift, r.z + 0.1)
       p.rotation.y = ry
       S.add(p)
     }
@@ -303,14 +323,15 @@ function build(layout: TheatreLayout, hall: Hall, anisotropy: number): Built {
 export default function Room() {
   const { director, quality } = useRuntime()
   const gl = useThree((s) => s.gl)
-  const built = useMemo(() => build(director.layout, director.hall, quality === 'high' ? Math.min(8, gl.capabilities.getMaxAnisotropy()) : 2), [director, quality, gl])
+  const built = useMemo(() => build(director.hall, quality === 'high' ? Math.min(8, gl.capabilities.getMaxAnisotropy()) : 2), [director, quality, gl])
   useEffect(() => () => disposeTree(built.group), [built])
   const lamp = useMemo(() => ({ sconce: new THREE.Color('#ffcf9a'), down: new THREE.Color('#ffe2b8') }), [])
+  const tall = director.cfg.roomHeight > 12 ? 1.4 : 1
 
   useFrame(() => {
     const k = director.H
     built.hemi.intensity = HEMI_DARK + HEMI * k
-    for (const l of built.house) l.intensity = HOUSE * k
+    for (const l of built.house) l.intensity = HOUSE * k * tall
     built.discs.color.copy(lamp.down).multiplyScalar(0.05 + 0.95 * k)
     for (const s of built.sconces) {
       s.lamp.color.copy(lamp.sconce).multiplyScalar(0.12 + 0.88 * k)

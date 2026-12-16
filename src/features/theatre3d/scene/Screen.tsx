@@ -1,7 +1,8 @@
-// The screen: the film's trailer video when there is one (MP4, or HLS where the browser plays
-// it natively), a trailer file you picked, or else the trailer drawn in code. Its average colour
-// is sampled a few times a second and thrown back onto the room as a soft rectangular light, so
-// with the house lights down the hall is lit by the picture, as in a real cinema.
+// The screen, flat or curved (IMAX): the film's trailer video when there is one (MP4, or HLS
+// where the browser plays it natively), a trailer file you picked, or else the trailer drawn in
+// code. Its average colour is sampled a few times a second and thrown back onto the room as a
+// soft rectangular light, so with the house lights down the hall is lit by the picture. In 3D
+// without glasses a faint second image sits beside the first, as the two eye images do.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
@@ -24,13 +25,15 @@ export default function Screen({ trailerUrl, info }: ScreenProps) {
   const { director, quality } = useRuntime()
   const store = useTheatreStore()
   const own = useTheatre((s) => s.ownTrailer)
-  const { screen: SCR } = director.layout
+  const cfg = director.cfg
+  const SCR = cfg.screen
   const [failed, setFailed] = useState<string | null>(null)
   const url = own ?? (trailerUrl && trailerUrl !== failed ? trailerUrl : null)
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
 
   const { title, format, certificate } = info
-  const trailer = useMemo(() => new ProceduralTrailer({ title, format, certificate }), [title, format, certificate])
+  const height = cfg.trailerHeight
+  const trailer = useMemo(() => new ProceduralTrailer({ title, format, certificate, height }), [title, format, certificate, height])
   const drawnTex = useMemo(() => {
     const t = new THREE.CanvasTexture(trailer.canvas)
     t.colorSpace = THREE.SRGBColorSpace
@@ -92,18 +95,44 @@ export default function Screen({ trailerUrl, info }: ScreenProps) {
   }, [video])
   useEffect(() => () => videoTex?.dispose(), [videoTex])
 
-  const mat = useMemo(() => new THREE.MeshBasicMaterial({ map: drawnTex, fog: false, toneMapped: false }), [drawnTex])
-  useEffect(() => () => mat.dispose(), [mat])
-  const geo = useMemo(() => new THREE.PlaneGeometry(SCR.width, SCR.height), [SCR.width, SCR.height])
-  useEffect(() => () => geo.dispose(), [geo])
+  const curve = cfg.curve
+  const mat = useMemo(() => new THREE.MeshBasicMaterial({ map: drawnTex, fog: false, toneMapped: false, side: curve ? THREE.DoubleSide : THREE.FrontSide }), [drawnTex, curve])
+  const ghostMat = useMemo(() => new THREE.MeshBasicMaterial({ map: drawnTex, transparent: true, opacity: 0.45, fog: false, depthWrite: false, toneMapped: false }), [drawnTex])
+  useEffect(
+    () => () => {
+      mat.dispose()
+      ghostMat.dispose()
+    },
+    [mat, ghostMat],
+  )
+  // A curved screen is a slice of a cylinder facing the room, its picture flipped to read right.
+  const geo = useMemo(() => {
+    if (!curve) return new THREE.PlaneGeometry(SCR.width, SCR.height)
+    const half = Math.asin(SCR.width / 2 / curve)
+    const g = new THREE.CylinderGeometry(curve, curve, SCR.height, 80, 1, true, Math.PI - half, 2 * half)
+    const uv = g.attributes.uv
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i))
+    return g
+  }, [SCR.width, SCR.height, curve])
+  const flat = useMemo(() => new THREE.PlaneGeometry(SCR.width, SCR.height), [SCR.width, SCR.height])
+  useEffect(
+    () => () => {
+      geo.dispose()
+      flat.dispose()
+    },
+    [geo, flat],
+  )
+  const ghost = useRef<THREE.Mesh>(null)
 
   const light = useMemo(() => {
     const l = new THREE.RectAreaLight(0xffffff, GLOW * 0.3, SCR.width, SCR.height)
-    l.position.set(0, SCR.centreY, SCR.z + 0.06)
-    l.lookAt(0, SCR.centreY, 0)
+    l.position.set(0, SCR.centreY, SCR.z + (curve ? 1 : 0.06))
+    l.lookAt(0, SCR.centreY, 10)
     return l
-  }, [SCR])
+  }, [SCR, curve])
   useEffect(() => () => light.dispose(), [light])
+  const glow = GLOW * (curve ? 1.6 : 1)
+  const laser = cfg.laser ? 1.25 : 1
 
   // Sound of the video through the speakers, once the sound is on.
   const attached = useRef<HTMLVideoElement | null>(null)
@@ -124,17 +153,19 @@ export default function Screen({ trailerUrl, info }: ScreenProps) {
     c.height = 4
     return c.getContext('2d', { willReadFrequently: true })
   }, [])
-  const st = useRef({ frame: 0, lastT: 0, playing: false })
+  const tick = useRef({ frame: 0, lastT: 0, playing: false })
 
   useFrame(({ clock }) => {
-    const s = st.current
+    const s = tick.current
     s.frame++
     const ready = video && video.readyState > 1
     let flash = 0
     if (ready) {
       if (mat.map !== videoTex) {
         mat.map = videoTex
+        ghostMat.map = videoTex
         mat.needsUpdate = true
+        ghostMat.needsUpdate = true
       }
       if (!attached.current && director.audio.running && director.audio.attachVideo(video)) {
         attached.current = video
@@ -144,9 +175,15 @@ export default function Screen({ trailerUrl, info }: ScreenProps) {
     } else {
       if (mat.map !== drawnTex) {
         mat.map = drawnTex
+        ghostMat.map = drawnTex
         mat.needsUpdate = true
+        ghostMat.needsUpdate = true
       }
       const tt = clock.elapsedTime % TRAILER_LENGTH
+      director.trailerTime = tt
+      // No bright flashes with reduced motion or once turned off after the 4DX notice.
+      const calm = director.reduced || !store.get().flashesOn
+      trailer.flashScale = calm ? 0.12 : 1
       if (quality === 'high' || s.frame % 2 === 0) {
         flash = trailer.draw(tt)
         drawnTex.needsUpdate = true
@@ -185,13 +222,22 @@ export default function Screen({ trailerUrl, info }: ScreenProps) {
       }
     }
     if (flash > 0) director.screenLum = Math.max(director.screenLum, flash * 0.8)
+    director.flash = flash
+    director.videoPlaying = Boolean(ready)
+    if (ready) director.trailerTime = clock.elapsedTime % TRAILER_LENGTH
     light.color.copy(director.screenColour)
-    light.intensity = GLOW * (0.25 + director.screenLum * 2.2)
+    light.intensity = glow * (0.25 + director.screenLum * 2.2 * laser)
+    // 3D: the glasses dim the picture a little; without them the eye images double up.
+    const st = store.get()
+    const seated = st.mode === 'seated'
+    mat.color.setScalar((cfg.glasses && st.glassesOn && seated ? 0.78 : 1) * (cfg.laser ? 1.08 : 1))
+    if (ghost.current) ghost.current.visible = Boolean(cfg.glasses && seated && !st.glassesOn)
   })
 
   return (
     <>
-      <mesh geometry={geo} material={mat} position={[0, SCR.centreY, SCR.z]} />
+      <mesh geometry={geo} material={mat} position={[0, SCR.centreY, SCR.z + (curve ?? 0)]} />
+      {cfg.glasses && <mesh ref={ghost} geometry={flat} material={ghostMat} position={[0.16, SCR.centreY + 0.02, SCR.z + 0.01]} visible={false} />}
       <primitive object={light} />
     </>
   )

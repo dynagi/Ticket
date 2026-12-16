@@ -1,7 +1,9 @@
 // People in the booked seats: a body, a head and hair for each, as three instanced meshes, with
-// a little variety in clothes, skin, lean and height so the rows read as real people.
+// a little variety in clothes, skin, lean and height so the rows read as real people. In 3D
+// they all wear the glasses; in 4DX they ride the motion bases.
 
 import { useEffect, useMemo } from 'react'
+import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useRuntime } from '../context'
 
@@ -15,11 +17,12 @@ export default function Audience() {
   const built = useMemo(() => {
     const booked = hall.seats.filter((s) => s.booked)
     const n = Math.max(1, booked.length)
-    const geos = [new THREE.CylinderGeometry(0.15, 0.2, 0.62, 12), new THREE.SphereGeometry(0.105, 14, 12), new THREE.SphereGeometry(0.11, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55)]
-    const mats = [new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), new THREE.MeshStandardMaterial({ color: '#120d0b', roughness: 0.8 })]
+    const geos = [new THREE.CylinderGeometry(0.15, 0.2, 0.62, 12), new THREE.SphereGeometry(0.105, 14, 12), new THREE.SphereGeometry(0.11, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.BoxGeometry(0.2, 0.05, 0.02)]
+    const mats = [new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), new THREE.MeshStandardMaterial({ color: '#120d0b', roughness: 0.8 }), new THREE.MeshStandardMaterial({ color: '#0a0a0c', roughness: 0.3, metalness: 0.4 })]
     const body = new THREE.InstancedMesh(geos[0], mats[0], n)
     const head = new THREE.InstancedMesh(geos[1], mats[1], n)
     const hair = new THREE.InstancedMesh(geos[2], mats[2], n)
+    const glasses = new THREE.InstancedMesh(geos[3], mats[3], n)
     let seed = 11
     const rnd = () => {
       seed = (seed * 16807) % 2147483647
@@ -30,9 +33,10 @@ export default function Audience() {
     booked.forEach((s, k) => {
       const ox = (rnd() - 0.5) * 0.08
       const lean = (rnd() - 0.5) * 0.12
-      const hy = s.y + 1.2 + (rnd() - 0.5) * 0.1
-      const dz = s.tier === 'recliner' ? 0.14 : 0
-      d.position.set(s.x + ox, s.y + 0.8, s.z + 0.16 + dz)
+      const by = s.y + s.lift
+      const hy = by + 1.2 + (rnd() - 0.5) * 0.1
+      const dz = hall.tiers[s.tier].recliner ? 0.14 : 0
+      d.position.set(s.x + ox, by + 0.8, s.z + 0.16 + dz)
       d.rotation.set(-0.05, 0, lean)
       d.scale.set(1.25, 1, 0.8)
       d.updateMatrix()
@@ -49,14 +53,19 @@ export default function Audience() {
       d.scale.set(1.03, 1.1, 1.05)
       d.updateMatrix()
       hair.setMatrixAt(k, d.matrix)
+      d.position.set(s.x + ox + lean * 0.3, hy + 0.01, s.z + 0.03 + dz)
+      d.scale.set(1, 1, 1)
+      d.updateMatrix()
+      glasses.setMatrixAt(k, d.matrix)
     })
     const group = new THREE.Group()
-    for (const m of [body, head, hair]) {
+    const meshes = hall.cfg.glasses ? [body, head, hair, glasses] : [body, head, hair]
+    for (const m of meshes) {
       m.count = booked.length
       m.frustumCulled = false
       group.add(m)
     }
-    return { group, geos, mats, meshes: [body, head, hair] }
+    return { group, geos, mats, meshes: [body, head, hair, glasses], moves: hall.seats.some((s) => s.lift > 0) }
   }, [hall])
 
   useEffect(
@@ -67,5 +76,8 @@ export default function Audience() {
     },
     [built],
   )
+  useFrame(() => {
+    if (built.moves) built.group.position.y = director.motion.heave
+  })
   return <primitive object={built.group} />
 }

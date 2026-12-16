@@ -1,5 +1,6 @@
-// The theatre's own 3D canvas: the camera, fog and bloom, and every part of the hall. One
-// render loop; all per-frame work happens in frame callbacks reading the director's fields.
+// The theatre's own 3D canvas: the camera, fog and bloom, every part of the hall and the
+// format's own effects (3D pop-outs, 4DX, the Atmos sound object). One render loop; all
+// per-frame work happens in frame callbacks reading the director's fields.
 
 import { useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
@@ -11,8 +12,12 @@ import CameraDirector from '../camera/CameraDirector'
 import { TheatreContext, type TheatreRuntime } from '../context'
 import { TheatreStoreContext, type TheatreStore } from '../store/theatreStore'
 import type { TrailerInfo } from '../trailer/ProceduralTrailer'
+import AtmosObject from '../effects/AtmosObject'
+import FourDX from '../effects/FourDX'
+import type { FourDXEvent } from '../effects/fourdxTimeline'
+import ThreeDPopouts from '../effects/ThreeDPopouts'
 import Audience from './Audience'
-import ProjectorBeam from './ProjectorBeam'
+import Projector from './Projector'
 import Room from './Room'
 import Screen from './Screen'
 import Seats from './Seats'
@@ -36,7 +41,7 @@ function Atmosphere({ runtime, store }: { runtime: TheatreRuntime; store: Theatr
   const first = useRef(true)
   useFrame(() => {
     const k = runtime.director.H
-    fog.density = 0.01 + 0.008 * (1 - k)
+    fog.density = 0.01 + 0.008 * (1 - k) + runtime.director.fogExtra
     if (bloom.current) bloom.current.intensity = 0.35 + 0.4 * (1 - k)
     if (first.current) {
       first.current = false
@@ -56,16 +61,18 @@ export interface TheatreCanvasProps {
   store: TheatreStore
   trailerUrl: string | null
   trailerInfo: TrailerInfo
+  effectsTimeline?: FourDXEvent[]
 }
 
-export default function TheatreCanvas({ runtime, store, trailerUrl, trailerInfo }: TheatreCanvasProps) {
+export default function TheatreCanvas({ runtime, store, trailerUrl, trailerInfo, effectsTimeline }: TheatreCanvasProps) {
   const low = runtime.quality === 'low'
+  const { cfg } = runtime.director
   return (
     <Canvas
       flat
       dpr={[1, low ? 1.25 : 1.5]}
       gl={{ antialias: !low, powerPreference: 'high-performance' }}
-      camera={{ fov: 62, near: 0.04, far: 120, position: [0, 7.5, 8.5] }}
+      camera={{ fov: 62, near: 0.04, far: 140, position: [0, 7.5, 8.5] }}
       style={{ position: 'absolute', inset: 0, touchAction: 'none' }}
       aria-label="3D view of the cinema hall"
     >
@@ -76,8 +83,11 @@ export default function TheatreCanvas({ runtime, store, trailerUrl, trailerInfo 
           <Screen trailerUrl={trailerUrl} info={trailerInfo} />
           <Seats />
           <Audience />
-          <ProjectorBeam />
+          <Projector />
           <Speakers />
+          {cfg.glasses && <ThreeDPopouts />}
+          {cfg.fx4 && <FourDX events={effectsTimeline} />}
+          {cfg.overhead && <AtmosObject />}
           <Atmosphere runtime={runtime} store={store} />
         </TheatreContext.Provider>
       </TheatreStoreContext.Provider>
