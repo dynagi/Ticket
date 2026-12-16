@@ -7,7 +7,7 @@ import MovieDetails from './MovieDetails'
 import Movies from './Movies'
 import Movies3D from './Movies3D'
 import Seats from './Seats'
-import Seats3D from './Seats3D'
+import { Theatre2DPage } from '../../features/theatre3d'
 import Theatres from './Theatres'
 import Theatres3D from './Theatres3D'
 
@@ -23,5 +23,5 @@ export const SCREENS = {
   Movies: either(Movies3D, Movies),
   MovieDetails,
   Theatres: either(Theatres3D, Theatres),
-  Seats: either(Seats3D, Seats),
+  Seats: either(Theatre2DPage, Seats),
 }

@@ -24,3 +24,22 @@ export function soldSeats(show: Pick<Show, 'id' | 'availability'>): string[] {
 
 /** Seat prices from the show's own price: Classic at it, Prime and Recliner above it. */
 export const hallPrices = (price: number) => ({ classic: price, prime: price + 70, recliner: price + 190 })
+
+/** The screen a show plays on, such as Audi 3: fixed for the same show. */
+export const auditoriumOf = (showId: string) => `Audi ${1 + Math.floor(seeded(`audi:${showId}`)() * 6)}`
+
+export interface ChosenHallSeat {
+  showId: string
+  id: string
+  tier: string
+  price: number
+}
+
+/** Keeps the seat picked for a show for this tab, for the checkout step to read when it exists. */
+export function saveChosenSeat(seat: ChosenHallSeat) {
+  try {
+    sessionStorage.setItem('aura:seat', JSON.stringify(seat))
+  } catch {
+    // Storage blocked: the seat still shows as held on screen.
+  }
+}

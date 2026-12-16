@@ -37,7 +37,9 @@ export default function CinemaApp() {
   const { pathname } = useLocation()
   const inLobby = pathname.replace(/\/$/, '') === '/cinema'
   const threeD = use3D()
-  const kind = threeD ? stageOf(pathname) : null
+  // The seat step draws its own theatre, so it is an ordinary page to the shared canvas.
+  const step = threeD ? stageOf(pathname) : null
+  const kind = step === 'seats' ? null : step
   // Screens that float over the 3D picture and fill the window exactly.
   const floating = (inLobby && threeD) || kind === 'city' || kind === 'movies' || kind === 'theatres'
   const back = useBack()

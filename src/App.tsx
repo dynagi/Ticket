@@ -137,7 +137,8 @@ export default function App() {
   const kind = stageOf(pathname)
 
   // One canvas draws the city, the lobby and the world behind each booking step.
-  // It rests in the simple view, and while page content covers it.
+  // It rests in the simple view, while page content covers it, and on the seat step, where the
+  // theatre draws its own hall: only one 3D scene renders at a time.
   const view: SceneView = inAir
     ? (simple ? 'off' : 'stage')
     : !inCinema
@@ -146,7 +147,7 @@ export default function App() {
         ? 'off'
         : pathname.replace(/\/$/, '') === '/cinema'
           ? 'lobby'
-          : kind && !covered
+          : kind && kind !== 'seats' && !covered
             ? 'stage'
             : 'off'
 
@@ -199,7 +200,7 @@ export default function App() {
               tier={tier}
               reducedMotion={reducedMotion}
               view={view}
-              stage={inCinema && !simple ? kind : null}
+              stage={inCinema && !simple && kind !== 'seats' ? kind : null}
               air={inAir && !simple}
               cityId={pathname.split('/')[2] ?? ''}
             />
