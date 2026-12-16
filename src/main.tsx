@@ -21,10 +21,14 @@ if (import.meta.env.DEV) {
   ;(window as unknown as { __aura: typeof auraStore }).__aura = auraStore
 }
 
+import { AuthProvider } from "./auth/AuthContext";
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <AuthProvider>
+        <App />
+      </AuthProvider>
     </BrowserRouter>
   </StrictMode>,
 )

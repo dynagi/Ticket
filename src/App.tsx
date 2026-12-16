@@ -1,3 +1,4 @@
+
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { setNavigator } from './app/navigator'
@@ -18,6 +19,8 @@ import type { SceneView } from './scene/MarketplaceScene'
 import { readSaved } from './cinema/saved'
 import { auraStore, useAura } from './store/useAuraStore'
 import { startDayNight, TIME_DEBUG, useDayNight, useTheme, type DayPhase } from './store/useDayNight'
+import AuthPage from "./auth/AuthPage";
+import AdminDashboard from "./admin/AdminDashboard";
 
 // three.js and the scene load as a separate chunk behind the loading screen.
 const MarketplaceScene = lazy(() => import('./scene/MarketplaceScene'))
@@ -41,6 +44,7 @@ function Scrims() {
   const phase = useAura((s) => s.phase)
   const mode = useAura((s) => s.mode)
   const focused = mode === 'walk' || phase === 'moving' || phase === 'focused' || phase === 'opening'
+
   return (
     <>
       <div
@@ -68,6 +72,7 @@ const BACKDROPS: Record<DayPhase, string> = {
 
 function StaticBackdrop() {
   const { phase } = useDayNight()
+
   return (
     <div
       className="h-full w-full"
@@ -80,6 +85,7 @@ function StaticBackdrop() {
 function CityOverlay({ webgl, reducedMotion }: { webgl: boolean; reducedMotion: boolean }) {
   const opening = useAura((s) => s.phase === 'opening')
   const entering = useAura((s) => s.phase === 'moving' && s.command?.cmd.type === 'enterCinema')
+
   return (
     // No box of its own, so clicks between the panels still reach the 3D city.
     <div className="contents font-body text-ivory">
@@ -88,9 +94,14 @@ function CityOverlay({ webgl, reducedMotion }: { webgl: boolean; reducedMotion: 
           <StaticBackdrop />
         </div>
       )}
+
       <Scrims />
+
       {/* Nothing but the film while it plays, or the doors while they open. */}
-      <div inert={opening || entering} className={`contents ${opening ? '[&>*]:invisible' : entering ? '[&>*]:opacity-0! [&>*]:transition-opacity! [&>*]:duration-500!' : ''}`}>
+      <div
+        inert={opening || entering}
+        className={`contents ${opening ? '[&>*]:invisible' : entering ? '[&>*]:opacity-0! [&>*]:transition-opacity! [&>*]:duration-500!' : ''}`}
+      >
         <Navbar />
         <main>
           <HeroSection reducedMotion={reducedMotion} />
@@ -98,8 +109,10 @@ function CityOverlay({ webgl, reducedMotion }: { webgl: boolean; reducedMotion: 
         <WalkHUD />
         <CategoryModal />
       </div>
+
       <CityMap />
       <AccountPanel />
+
       {TIME_DEBUG && <TimeDebug />}
       {webgl && <IntroOverlay reducedMotion={reducedMotion} />}
       {webgl && <LoadingScreen />}
@@ -113,22 +126,39 @@ export default function App() {
   const [webgl] = useState(detectWebGL)
   const navigate = useNavigate()
   const { pathname } = useLocation()
+
   const inCinema = pathname.startsWith('/cinema')
+
   // The airport journey: its own worlds in the same canvas, with its own panels over them.
   const inAir = pathname.startsWith('/flights')
+
   const simple = useAura((s) => s.simple)
   const covered = useStage((s) => s.covered)
   const kind = stageOf(pathname)
+
   // One canvas draws the city, the lobby and the world behind each booking step.
   // It rests in the simple view, and while page content covers it.
-  const view: SceneView = inAir ? (simple ? 'off' : 'stage') : !inCinema ? 'city' : simple ? 'off' : pathname.replace(/\/$/, '') === '/cinema' ? 'lobby' : kind && !covered ? 'stage' : 'off'
+  const view: SceneView = inAir
+    ? (simple ? 'off' : 'stage')
+    : !inCinema
+      ? 'city'
+      : simple
+        ? 'off'
+        : pathname.replace(/\/$/, '') === '/cinema'
+          ? 'lobby'
+          : kind && !covered
+            ? 'stage'
+            : 'off'
+
   // Not created until a 3D screen is opened, then kept so going back is instant.
   const [needs3D, setNeeds3D] = useState(view !== 'off')
+
   if (view !== 'off' && !needs3D) setNeeds3D(true)
 
   useEffect(() => {
     if (!webgl) auraStore.set({ has3D: false, phase: 'idle' })
   }, [webgl])
+
   useEffect(() => setNavigator((to) => void navigate(to)), [navigate])
 
   // Back in the city, nothing is left to cover.
@@ -138,21 +168,45 @@ export default function App() {
 
   const theme = useTheme()
 
+  // Start the day/night system.
   useEffect(() => startDayNight(), [])
+
+  // Update the page theme and location.
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
     document.documentElement.dataset.place = inCinema ? 'cinema' : inAir ? 'airport' : 'city'
   }, [theme, inCinema, inAir])
+
+  // Authentication and admin routes.
+  if (pathname === "/login") {
+    return <AuthPage mode="login" />
+  }
+
+  if (pathname === "/signup") {
+    return <AuthPage mode="signup" />
+  }
+
+  if (pathname === "/admin") {
+    return <AdminDashboard />
+  }
 
   return (
     <>
       {webgl && needs3D && (
         <div className={`fixed inset-0 ${inAir ? 'bg-[#0d1420]' : !inCinema ? 'bg-umber' : view === 'lobby' ? 'bg-[#0b0520]' : 'bg-lav'} ${view === 'off' ? 'invisible' : ''}`}>
           <Suspense fallback={null}>
-            <MarketplaceScene tier={tier} reducedMotion={reducedMotion} view={view} stage={inCinema && !simple ? kind : null} air={inAir && !simple} cityId={pathname.split('/')[2] ?? ''} />
+            <MarketplaceScene
+              tier={tier}
+              reducedMotion={reducedMotion}
+              view={view}
+              stage={inCinema && !simple ? kind : null}
+              air={inAir && !simple}
+              cityId={pathname.split('/')[2] ?? ''}
+            />
           </Suspense>
         </div>
       )}
+
       {inAir ? (
         <Suspense fallback={null}>
           <FlightsApp />
@@ -164,6 +218,7 @@ export default function App() {
       ) : (
         <CityOverlay webgl={webgl} reducedMotion={reducedMotion} />
       )}
+
       <Curtain />
     </>
   )
