@@ -7,12 +7,12 @@
 // director, audio and every GPU resource are disposed before the new hall is built.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useDeviceTier, useReducedMotion } from '../../hooks/useDeviceTier'
+import { useReducedMotion } from '../../hooks/useDeviceTier'
 import { useTheatreAudio } from './audio/useTheatreAudio'
 import { Director } from './camera/director'
 import { formatConfig, formatKeyOf, type FormatKey } from './config/formats'
 import type { TheatreRuntime } from './context'
-import { TheatreContext } from './context'
+import { autoQuality, TheatreContext } from './context'
 import { buildHall } from './lib/buildLayout'
 import TheatreCanvas from './scene/TheatreCanvas'
 import { createTheatreStore, TheatreStoreContext, useTheatre, type TheatreStore } from './store/theatreStore'
@@ -78,6 +78,8 @@ function Shell({ props, runtime, store, autoEnter }: { props: TheatreProps; runt
               trailerUrl={movie.trailerUrl}
               trailerInfo={{ title: movie.title, format: cfg.label, certificate: movie.certificate, height: cfg.trailerHeight }}
               effectsTimeline={props.effectsTimeline}
+              sideTrailerUrls={movie.sideTrailerUrls}
+              sideScreenTimeline={props.sideScreenTimeline}
             />
           </div>
           {cfg.glasses && <GlassesOverlay />}
@@ -102,8 +104,8 @@ function Shell({ props, runtime, store, autoEnter }: { props: TheatreProps; runt
 function Hall({ props, format, showFormat, autoEnter, switchFormat }: { props: TheatreProps; format: FormatKey; showFormat: FormatKey; autoEnter: boolean; switchFormat: TheatreRuntime['switchFormat'] }) {
   const own = format === showFormat
   const reduced = useReducedMotion()
-  const tier = useDeviceTier()
-  const quality = props.quality ?? (tier === 'mobile' ? 'low' : 'high')
+  // Picked once for the hall, so turning a phone round doesn't rebuild it.
+  const [quality] = useState(() => props.quality ?? autoQuality())
 
   // The hall as it was when you came in. Seats sold while you look round are caught at booking.
   const [cfg] = useState(() => formatConfig(format, own ? props.layoutOverride : undefined))

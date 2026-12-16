@@ -56,6 +56,9 @@ export default function TheatrePage() {
   const asked = params.get('format')
   const format = isFormatKey(asked) ? asked : own
   const auditorium = auditoriumOf(s.id)
+  // ?quality=high or ?quality=low forces the drawing quality; otherwise it suits the device.
+  const askedQuality = params.get('quality')
+  const quality = askedQuality === 'high' || askedQuality === 'low' ? askedQuality : undefined
   const special = hallTrailer(m.id, format)
   const movie: TheatreMovie = {
     id: m.id,
@@ -66,6 +69,7 @@ export default function TheatrePage() {
     genre: m.genres[0] ?? null,
     posterUrl: m.posterUrl || null,
     trailerUrl: special?.video ?? m.screenClip?.url ?? null,
+    sideTrailerUrls: special?.sideVideos,
   }
   const theShow: TheatreShow = { id: s.id, startsAt: s.start, auditorium, venue: theatre.name, format: s.format }
 
@@ -77,7 +81,9 @@ export default function TheatrePage() {
         show={theShow}
         bookedSeatIds={booked.data}
         prices={hallPrices(s.price, own)}
-        effectsTimeline={format === '4dx' ? special?.fx4 : undefined}
+        effectsTimeline={format === '4dx' || format === 'screenx4' ? special?.fx4 : undefined}
+        sideScreenTimeline={format === 'screenx4' ? special?.sides : undefined}
+        quality={quality}
         previewBookedSeatIds={preview}
         onFormatChange={pickFormat}
         onSeatConfirm={confirm}

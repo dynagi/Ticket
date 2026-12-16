@@ -4,6 +4,8 @@
 // the store only hears about real changes of step, so React never re-renders per frame.
 
 import * as THREE from 'three'
+import { FULL, type Rect } from '../lib/screenFit'
+import type { ProceduralTrailer } from '../trailer/ProceduralTrailer'
 import { tierPrice, type FormatConfig, type Prices } from '../config/formats'
 import type { Hall, Seat } from '../lib/buildLayout'
 import { bestSeat, eyeOf } from '../lib/seatMetrics'
@@ -95,6 +97,13 @@ export class Director {
   flash = 0
   /** A real video is on screen, so the made-up score and room effects stay quiet. */
   videoPlaying = false
+  /** The video on the front screen while it plays, and where its picture is inside the frame (0 to 1). */
+  frontVideo: HTMLVideoElement | null = null
+  pictureArea: Rect = FULL
+  /** The trailer drawn in code, for the side walls to draw their part of each scene. */
+  trailer: ProceduralTrailer | null = null
+  /** 4DX Screen: how strongly the side walls are showing, 0 to 1. */
+  sideLevel = 0
   /** 4DX seat motion this frame, set by the effects: metres up, and radians of roll and pitch. */
   readonly motion = { heave: 0, roll: 0, pitch: 0 }
   /** Atmos: where the moving sound is this frame, when it is shown; set by the sound object. */

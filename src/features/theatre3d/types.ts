@@ -2,8 +2,9 @@ import type { ChosenSeat } from './camera/director'
 import type { FormatConfig, FormatKey, Prices } from './config/formats'
 import type { Quality } from './context'
 import type { FourDXEvent, FourDXProgramme, FourDXScene, FourDXTrack } from './effects/fourdxTimeline'
+import type { SideScreenCue } from './lib/sideScreens'
 
-export type { ChosenSeat, FormatConfig, FormatKey, FourDXEvent, FourDXProgramme, FourDXScene, FourDXTrack, Prices, Quality }
+export type { ChosenSeat, FormatConfig, FormatKey, FourDXEvent, FourDXProgramme, FourDXScene, FourDXTrack, Prices, Quality, SideScreenCue }
 
 export interface TheatreMovie {
   id: string
@@ -16,6 +17,12 @@ export interface TheatreMovie {
   posterUrl: string | null
   /** An MP4, or an HLS stream where the browser plays HLS itself. Null draws a trailer in code. */
   trailerUrl: string | null
+  /**
+   * 4DX Screen: videos for the left and right side walls, made for them and as long as the main
+   * trailer (CORS-enabled). Without them the side walls stay dark with a real video, unless a
+   * `sideScreenTimeline` is given.
+   */
+  sideTrailerUrls?: readonly [string, string]
 }
 
 export interface TheatreShow {
@@ -26,7 +33,7 @@ export interface TheatreShow {
   auditorium: string
   /** The cinema's name, such as AURA Cinemas, Andheri. */
   venue?: string
-  /** The show's format as the site names it: 2D, 3D, IMAX 3D, 4DX or Dolby Atmos. Defaults to 2D. */
+  /** The show's format as the site names it: 2D, 3D, IMAX 3D, 4DX, 4DX Screen or Dolby Atmos. Defaults to 2D. */
   format?: string
 }
 
@@ -47,6 +54,12 @@ export interface TheatreProps {
    * trailer's own programme when left out.
    */
   effectsTimeline?: FourDXProgramme
+  /**
+   * 4DX Screen: when the side walls show, in seconds of the trailer video. With side videos it
+   * picks the stretches they show; without them the front picture spreads onto the walls during
+   * these stretches. The drawn trailer has its own.
+   */
+  sideScreenTimeline?: readonly SideScreenCue[]
   /** Called when you confirm a seat. The page takes the booking on from here. */
   onSeatConfirm: (seat: ChosenSeat) => void
   /** Leave the theatre (the back arrow). */

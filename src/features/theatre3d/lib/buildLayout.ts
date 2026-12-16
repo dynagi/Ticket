@@ -80,11 +80,37 @@ export interface Hall {
   /** The projection booth windows: one, or two for laser. */
   booth: { y: number; xs: number[]; z: number }
   speakers: HallSpeakers
+  /** 4DX Screen's side-wall screens, or null in halls without them. */
+  sides: SideScreens | null
 }
+
+/** The two side-wall screens: from the front screen's corners back along both walls. */
+export interface SideScreens {
+  /** Where they start and end along the room. */
+  z0: number
+  z1: number
+  length: number
+  /** Bottom edge and height: the same as the front screen's, so they join at the corners. */
+  y0: number
+  height: number
+}
+
+/** The side screens of a hall with them, as in the reference. */
+export function sideScreensOf(cfg: FormatConfig): SideScreens | null {
+  if (!cfg.screenx) return null
+  const S = cfg.screen
+  const z0 = S.z + 0.01
+  const length = Math.min(11, cfg.backZ - S.z - 4)
+  return { z0, z1: z0 + length, length, y0: S.centreY - S.height / 2, height: S.height }
+}
+
+/** Whether a point along the side walls is taken by a side screen (with a little margin either end). */
+export const onSideScreen = (sides: SideScreens | null, z: number) => !!sides && z > sides.z0 - 1 && z < sides.z1 + 0.9
 
 /** Every speaker in the hall, placed as in the reference. */
 function speakersOf(cfg: FormatConfig, topY: number): HallSpeakers {
   const { screen: S, roomX: X, roomHeight: RH, backZ: ZB } = cfg
+  const sides = sideScreensOf(cfg)
   const sx = S.width * 0.36
   const sz = S.z - 0.5
   const main: Speaker[] = [
@@ -98,7 +124,7 @@ function speakersOf(cfg: FormatConfig, topY: number): HallSpeakers {
   const step = cfg.atmos ? 2.2 : 3.4
   const wallY = Math.max(RH * 0.6, topY + 3)
   for (let z = cfg.atmos ? S.z + 2 : S.z + 6; z <= ZB - 1.6; z += step)
-    for (const s of [-1, 1] as const) walls.push({ name: s < 0 ? 'Left wall' : 'Right wall', side: s, at: [s * (X - 0.3), wallY, z] })
+    for (const s of [-1, 1] as const) walls.push({ name: s < 0 ? 'Left wall' : 'Right wall', side: s, at: [s * (X - 0.3), onSideScreen(sides, z) ? RH - 1.15 : wallY, z] })
   const rear: Speaker[] = (cfg.atmos ? [-8, -4, 0, 4, 8] : [-6, -2, 2, 6])
     .filter((x) => Math.abs(x) < X - 1)
     .map((x) => ({ name: 'Rear', side: Math.sign(x) as -1 | 0 | 1, at: [x, RH * 0.62, ZB - 0.3] }))
@@ -160,6 +186,7 @@ export function buildHall(cfg: FormatConfig, booked: ReadonlySet<string> = new S
     door: { z0: cfg.backZ - 2.2, z1: cfg.backZ - 0.6, height: 2.5 },
     booth: { y: Math.min(cfg.roomHeight - 1.9, topY + 4.2), xs: cfg.laser ? [-0.9, 0.9] : [0], z: cfg.backZ - 0.05 },
     speakers: speakersOf(cfg, topY),
+    sides: sideScreensOf(cfg),
   }
 }
 

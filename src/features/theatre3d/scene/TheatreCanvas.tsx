@@ -21,6 +21,8 @@ import Projector from './Projector'
 import Room from './Room'
 import Screen from './Screen'
 import Seats from './Seats'
+import type { SideScreenCue } from '../lib/sideScreens'
+import SideScreens from './SideScreens'
 import Speakers from './Speakers'
 
 RectAreaLightUniformsLib.init()
@@ -62,15 +64,18 @@ export interface TheatreCanvasProps {
   trailerUrl: string | null
   trailerInfo: TrailerInfo
   effectsTimeline?: FourDXProgramme
+  sideTrailerUrls?: readonly [string, string]
+  sideScreenTimeline?: readonly SideScreenCue[]
 }
 
-export default function TheatreCanvas({ runtime, store, trailerUrl, trailerInfo, effectsTimeline }: TheatreCanvasProps) {
+export default function TheatreCanvas({ runtime, store, trailerUrl, trailerInfo, effectsTimeline, sideTrailerUrls, sideScreenTimeline }: TheatreCanvasProps) {
   const low = runtime.quality === 'low'
   const { cfg } = runtime.director
   return (
     <Canvas
       flat
-      dpr={[1, low ? 1.25 : 1.5]}
+      dpr={[1, low ? 1 : 1.5]}
+      shadows={low ? false : 'percentage'}
       gl={{ antialias: !low, powerPreference: 'high-performance' }}
       camera={{ fov: 62, near: 0.04, far: 140, position: [0, 7.5, 8.5] }}
       style={{ position: 'absolute', inset: 0, touchAction: 'none' }}
@@ -81,6 +86,7 @@ export default function TheatreCanvas({ runtime, store, trailerUrl, trailerInfo,
           <CameraDirector />
           <Room />
           <Screen trailerUrl={trailerUrl} info={trailerInfo} />
+          {cfg.screenx && <SideScreens sideTrailerUrls={sideTrailerUrls} timeline={sideScreenTimeline} />}
           <Seats />
           <Audience />
           <Projector />

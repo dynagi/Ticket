@@ -2,4 +2,4 @@
 export { default as TheatrePage } from './TheatrePage'
 export { FORMATS, FORMAT_KEYS, formatConfig, formatKeyOf, pricesFrom } from './config/formats'
 export { DEFAULT_4DX_EVENTS } from './effects/fourdxTimeline'
-export type { TheatreProps, TheatreMovie, TheatreShow, ChosenSeat, Prices, FormatConfig, FormatKey, FourDXEvent, FourDXProgramme, FourDXScene, FourDXTrack } from './types'
+export type { TheatreProps, TheatreMovie, TheatreShow, ChosenSeat, Prices, FormatConfig, FormatKey, FourDXEvent, FourDXProgramme, FourDXScene, FourDXTrack, SideScreenCue } from './types'

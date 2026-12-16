@@ -56,6 +56,7 @@ export const SCREEN_LOOKS: Record<FormatKey, ScreenLook> = {
   '3d': { name: 'Silver screen, polarised', gain: 1.02, contrast: 1.1, saturation: 0.9, warmth: -0.35, black: 0.02, hotspot: 0.45, maxCrop: 0.12 },
   imax: { name: 'IMAX laser, 1.90:1 expanded', gain: 1.12, contrast: 1.22, saturation: 1.12, warmth: 0, black: 0, hotspot: 0, maxCrop: 0.26 },
   '4dx': { name: 'High-gain screen, punchy colour', gain: 1.06, contrast: 1.15, saturation: 1.2, warmth: 0.35, black: 0.02, hotspot: 0.12, maxCrop: 0.12 },
+  screenx4: { name: 'Wall-to-wall scope screen, punchy colour', gain: 1.06, contrast: 1.15, saturation: 1.2, warmth: 0.35, black: 0.02, hotspot: 0.08, maxCrop: 0.18 },
   atmos: { name: 'Deep-black screen', gain: 0.98, contrast: 1.14, saturation: 1.02, warmth: 0, black: 0.005, hotspot: 0, maxCrop: 0.12 },
 }
 

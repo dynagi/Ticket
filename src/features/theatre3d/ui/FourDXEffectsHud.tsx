@@ -22,7 +22,7 @@ export default function FourDXEffectsHud() {
       }}
     >
       <b>4DX effects now</b>
-      {FX_NAMES.map(([k, name]) => (
+      {FX_NAMES.filter(([k]) => k !== 'side' || director.cfg.screenx).map(([k, name]) => (
         <span key={k} data-k={k}>
           {name}
         </span>

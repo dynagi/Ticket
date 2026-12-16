@@ -73,7 +73,8 @@ export function trackLevels(track: FourDXTrack, t: number): FourDXLevels {
 }
 
 /** The HUD's effect names, in order. */
-export const FX_NAMES: [keyof FourDXLevels | 'water' | 'strobe' | 'scent', string][] = [
+export const FX_NAMES: [keyof FourDXLevels | 'water' | 'strobe' | 'scent' | 'side', string][] = [
+  ['side', 'Side screens'],
   ['motion', 'Motion'],
   ['vib', 'Vibration'],
   ['wind', 'Wind'],

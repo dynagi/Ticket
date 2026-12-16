@@ -3,8 +3,8 @@
 // effects, Atmos). Pure data, so the seat maths, the 3D room and the flat seat map all read the
 // same numbers. One engine draws every format from these flags; nothing else is per-format.
 
-export type FormatKey = '2d' | '3d' | 'imax' | '4dx' | 'atmos'
-export const FORMAT_KEYS: FormatKey[] = ['2d', '3d', 'imax', '4dx', 'atmos']
+export type FormatKey = '2d' | '3d' | 'imax' | '4dx' | 'screenx4' | 'atmos'
+export const FORMAT_KEYS: FormatKey[] = ['2d', '3d', 'imax', '4dx', 'screenx4', 'atmos']
 
 export interface TierConfig {
   key: string
@@ -76,6 +76,8 @@ export interface FormatConfig {
   overhead?: 'imax' | 'atmos'
   /** 4DX room effects. */
   fx4?: boolean
+  /** Both side walls are projection screens, joined to the front screen at its corners (4DX Screen). */
+  screenx?: boolean
   /** Dolby Atmos: a moving sound object and more surrounds. */
   atmos?: boolean
   tiers: TierConfig[]
@@ -93,7 +95,7 @@ const withPrices = (prices: number[], real?: string, reclinerReal?: string): Tie
 
 const STANDARD_ROOM = { roomX: 12, roomHeight: 10.5, backZ: 11, frontRowZ: -5.5, screen: { width: 14.4, height: 6, centreY: 4.6, z: -13 }, trailerHeight: 427 }
 
-export const FORMATS: Record<FormatKey, FormatConfig> = {
+const BASE: Record<Exclude<FormatKey, 'screenx4'>, FormatConfig> = {
   '2d': {
     key: '2d',
     label: '2D',
@@ -229,6 +231,24 @@ export const FORMATS: Record<FormatKey, FormatConfig> = {
   },
 }
 
+/** 4DX Screen: the 4DX hall with a wall-to-wall front screen and both side walls as screens from the front corners. */
+const FOURDX = BASE['4dx']
+const SCREENX4: FormatConfig = {
+  ...FOURDX,
+  key: 'screenx4',
+  label: '4DX Screen',
+  audi: '4DX Screen Audi 6',
+  screen: { width: 17.9, height: 7.46, centreY: 4.45, z: -10 },
+  mask: false,
+  fovTarget: 62,
+  tag: '4DX motion seats and effects, plus the picture spreading onto both side walls in big scenes.',
+  screenx: true,
+  tiers: FOURDX.tiers.map((t, i) => ({ ...t, price: [850, 980][i] })),
+  facts: [...FOURDX.facts, ['Side screens', 'Both side walls are projection screens. In big scenes the picture spreads onto them, then fades back to the front screen']],
+}
+
+export const FORMATS: Record<FormatKey, FormatConfig> = { ...BASE, screenx4: SCREENX4 }
+
 export const isFormatKey = (k: string | null | undefined): k is FormatKey => !!k && k in FORMATS
 
 /** A format's config, with any changes from the page laid over it. */
@@ -246,10 +266,11 @@ export const AISLE = 1.3
 /** How far 4DX motion seats are raised. */
 export const MOTION_LIFT = 0.22
 
-/** The hall for a show's format as the site names it (2D, 3D, IMAX 3D, 4DX, Dolby Atmos). */
+/** The hall for a show's format as the site names it (2D, 3D, IMAX 3D, 4DX, 4DX Screen, Dolby Atmos). */
 export function formatKeyOf(format: string | null | undefined): FormatKey {
   const f = (format ?? '').toLowerCase()
   if (f.includes('imax')) return 'imax'
+  if (f.includes('4dx') && /screen|screenx/.test(f)) return 'screenx4'
   if (f.includes('4dx')) return '4dx'
   if (f.includes('atmos')) return 'atmos'
   if (f.includes('3d')) return '3d'

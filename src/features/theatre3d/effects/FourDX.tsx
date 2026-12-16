@@ -17,9 +17,10 @@ import { canvasTexture, disposeTree } from '../lib/textures'
 import { useTheatreStore } from '../store/theatreStore'
 import { crossed, NO_EFFECTS, trackLevels, trackOf, type FourDXLevels, type FourDXProgramme } from './fourdxTimeline'
 
-const RAIN = 900
+/** Rain streaks and bubbles, in high and low quality. */
+const RAIN = { high: 900, low: 400 }
 const WIND = 500
-const BUBBLES = 160
+const BUBBLES = { high: 160, low: 90 }
 
 interface Bubble {
   x: number
@@ -70,14 +71,16 @@ export default function FourDX({ programme }: { programme?: FourDXProgramme }) {
     })
 
     // Rain: short falling streaks between the ceiling bars and the floor.
-    const rainPos = new Float32Array(RAIN * 6)
+    const rainCount = RAIN[quality]
+    const bubbleCount = BUBBLES[quality]
+    const rainPos = new Float32Array(rainCount * 6)
     const rainGeo = new THREE.BufferGeometry()
     rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3))
     const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: '#cfe3ff', transparent: true, opacity: 0, depthWrite: false }))
     rain.frustumCulled = false
     rain.visible = false
     group.add(rain)
-    const drops = Array.from({ length: RAIN }, () => [(Math.random() * 2 - 1) * (X - 1), Math.random() * RH, SCR.z + 2 + Math.random() * (ZB - SCR.z - 3), 7 + Math.random() * 4])
+    const drops = Array.from({ length: rainCount }, () => [(Math.random() * 2 - 1) * (X - 1), Math.random() * RH, SCR.z + 2 + Math.random() * (ZB - SCR.z - 3), 7 + Math.random() * 4])
 
     // Wind: motes blown from the screen end towards the back.
     const windPos = new Float32Array(WIND * 3)
@@ -90,11 +93,11 @@ export default function FourDX({ programme }: { programme?: FourDXProgramme }) {
     const motes = Array.from({ length: WIND }, () => [(Math.random() * 2 - 1) * (X - 1), Math.random() * (RH - 1), SCR.z + Math.random() * (ZB - SCR.z)])
 
     const bubbleGeo = new THREE.SphereGeometry(1, 16, 12)
-    const bubbles = new THREE.InstancedMesh(bubbleGeo, new THREE.MeshStandardMaterial({ color: '#dfe6ff', roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.35, depthWrite: false }), BUBBLES)
+    const bubbles = new THREE.InstancedMesh(bubbleGeo, new THREE.MeshStandardMaterial({ color: '#dfe6ff', roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.35, depthWrite: false }), bubbleCount)
     bubbles.frustumCulled = false
     bubbles.visible = false
     group.add(bubbles)
-    const bubs: Bubble[] = Array.from({ length: BUBBLES }, () => ({ x: 0, y: -10, z: 0, r: 0.04 + Math.random() * 0.08, vx: 0, vy: 0, vz: 0, ph: Math.random() * 6 }))
+    const bubs: Bubble[] = Array.from({ length: bubbleCount }, () => ({ x: 0, y: -10, z: 0, r: 0.04 + Math.random() * 0.08, vx: 0, vy: 0, vz: 0, ph: Math.random() * 6 }))
 
     // Fog: soft sprites drifting along the front of the room. None on weaker devices.
     const fogs: THREE.Sprite[] = []
@@ -123,7 +126,8 @@ export default function FourDX({ programme }: { programme?: FourDXProgramme }) {
     // Wall fans.
     const fans: THREE.Group[] = []
     for (const sx of [-1, 1])
-      for (const z of [SCR.z + 3, (SCR.z + ZB) / 2 + 1]) {
+      // In 4DX Screen the walls by the screen are screens, so the fans go to the back.
+      for (const z of cfg.screenx ? [ZB - 1.6, ZB - 4] : [SCR.z + 3, (SCR.z + ZB) / 2 + 1]) {
         const g = new THREE.Group()
         g.position.set(sx * (X - 0.25), RH - 2.2, z)
         g.rotation.y = (-sx * Math.PI) / 2
@@ -155,7 +159,7 @@ export default function FourDX({ programme }: { programme?: FourDXProgramme }) {
       group.add(p)
     }
     return { group, rain, rainPos, drops, wind, windPos, motes, bubbles, bubs, fogs, strobes, strobeLight, fans }
-  }, [X, RH, ZB, SCR, cfg.frontRowZ, quality])
+  }, [X, RH, ZB, SCR, cfg.frontRowZ, cfg.screenx, quality])
 
   useEffect(
     () => () => {
@@ -316,6 +320,7 @@ export default function FourDX({ programme }: { programme?: FourDXProgramme }) {
         strobe: f.pulse.strobe > 0 || fl > 0.3,
         bub: L.bub > 0.15,
         scent: f.pulse.scent > 0,
+        side: director.sideLevel > 0.2,
       }
       director.fxHud.querySelectorAll<HTMLElement>('[data-k]').forEach((el) => el.classList.toggle('on', !!on[el.dataset.k ?? '']))
     }

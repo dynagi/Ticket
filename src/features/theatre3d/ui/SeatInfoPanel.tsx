@@ -105,6 +105,12 @@ export default function SeatInfoPanel() {
           move together. Water at your seat: <b>{waterOn ? 'on' : 'off'}</b>.
         </div>
       )}
+      {m.sideScreens && (
+        <div className="t3-bal">
+          Side screens: the left wall picture is <b>{m.sideScreens.left.toFixed(1)} m</b> away, the right one <b>{m.sideScreens.right.toFixed(1)} m</b>.{' '}
+          {m.sideScreens.beside ? 'From here you see both side walls by turning your head a little.' : 'You sit behind the side screens, so they fill the edges of your view.'}
+        </div>
+      )}
       {m.nearestOverhead !== null && (
         <div className="t3-bal">
           Nearest overhead speaker: <b>{m.nearestOverhead.toFixed(1)} m</b> from your ears{cfg.atmos ? `, one of ${speakerCount} speakers in this room` : ''}.

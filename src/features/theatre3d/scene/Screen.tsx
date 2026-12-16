@@ -39,11 +39,18 @@ export default function Screen({ trailerUrl, info }: ScreenProps) {
 
   const { title, format, certificate } = info
   const height = cfg.trailerHeight
-  const trailer = useMemo(() => new ProceduralTrailer({ title, format, certificate, height }), [title, format, certificate, height])
+  const trailer = useMemo(() => new ProceduralTrailer({ title, format, certificate, height, scale: quality === 'high' ? 1.5 : 1 }), [title, format, certificate, height, quality])
+  useEffect(() => {
+    director.trailer = trailer
+    return () => {
+      director.trailer = null
+      director.frontVideo = null
+    }
+  }, [director, trailer])
   const drawnTex = useMemo(() => {
     const t = new THREE.CanvasTexture(trailer.canvas)
     t.colorSpace = THREE.SRGBColorSpace
-    t.anisotropy = 4
+    t.anisotropy = 8
     return t
   }, [trailer])
   useEffect(() => () => drawnTex.dispose(), [drawnTex])
@@ -76,7 +83,9 @@ export default function Screen({ trailerUrl, info }: ScreenProps) {
       } else setFailed(url)
     }
     v.addEventListener('error', fail)
-    v.src = url
+    // ?t=137 starts the trailer 137 s in (handy for demos of a given scene).
+    const start = Number(new URLSearchParams(location.search).get('t'))
+    v.src = start > 0 && !url.startsWith('blob:') ? `${url}#t=${start}` : url
     void v.play().catch(() => undefined)
     setVideo(v)
     return () => {
@@ -305,6 +314,8 @@ export default function Screen({ trailerUrl, info }: ScreenProps) {
     director.videoPlaying = Boolean(ready)
     // With a video, the room's effects follow the video's own clock.
     if (ready) director.trailerTime = video.currentTime
+    director.frontVideo = ready ? video : null
+    director.pictureArea = area
     light.color.copy(director.screenColour)
     light.intensity = glow * (0.25 + director.screenLum * 2.2 * laser)
     // 3D: the glasses dim the picture a little; without them the eye images double up.

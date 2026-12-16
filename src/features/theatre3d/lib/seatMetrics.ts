@@ -44,6 +44,8 @@ export interface SeatMetrics {
   score: number
   /** Centimetres of knee room. */
   legroom: number
+  /** 4DX Screen: metres across to the left and right wall pictures, and whether you sit beside them (not behind). */
+  sideScreens: { left: number; right: number; beside: boolean } | null
 }
 
 const nearest = (e: Vec3, list: Speaker[]) => (list.length ? Math.min(...list.map((s) => dist(e, s.at))) : null)
@@ -95,6 +97,7 @@ export function seatMetrics(hall: Hall, seat: Seat): SeatMetrics {
     sound: Math.round(Math.max(20, Math.min(99, sound))),
     score: Math.round(Math.max(30, Math.min(99, 0.6 * view + 0.4 * sound))),
     legroom: Math.round((hall.tiers[seat.tier].pitch - 0.62) * 100),
+    sideScreens: hall.sides ? { left: cfg.roomX - 0.05 + seat.x, right: cfg.roomX - 0.05 - seat.x, beside: seat.z + 0.12 < hall.sides.z1 + 2 } : null,
   }
 }
 
