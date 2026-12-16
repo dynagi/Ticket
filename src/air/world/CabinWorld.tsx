@@ -6,7 +6,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { wingGeometry } from './aero'
+import { shapeOf } from './apron'
 import CabinWalker from './CabinWalker'
 import { cabinPlan, seatBy, type CabinPlan } from '../data/cabin'
 import type { Flight } from '../data/flights'
@@ -17,12 +20,12 @@ import { useWaves } from './staged'
 import { useAirMats, type AirMats } from './mats'
 import { B, C, Reveal, span, Words } from './parts'
 
-const FREE = new THREE.Color('#9fb6cf')
-const TAKEN = new THREE.Color('#3b4453')
+const FREE = new THREE.Color('#9a52aa')
+const TAKEN = new THREE.Color('#4b4450')
 const MINE = new THREE.Color('#3EE6D2')
 const OVER = new THREE.Color('#FFB547')
 /** A class that is lit because the pointer is over it. */
-const LIT = new THREE.Color('#cfe4ff')
+const LIT = new THREE.Color('#c99ad8')
 
 /** Sky and cloud deck: what the aircraft is flying above, and what the window looks out on. */
 function Sky() {
@@ -122,60 +125,79 @@ function Hull({ plan, view, mats }: { plan: CabinPlan; view: CabinView; mats: Ai
   const livery = useMemo(() => new THREE.MeshStandardMaterial({ color: plan.flight.airline.paint, roughness: 0.4, metalness: 0.2 }), [plan.flight.airline.paint])
   const trim = useMemo(() => new THREE.MeshStandardMaterial({ color: plan.flight.airline.trim, roughness: 0.4, emissive: plan.flight.airline.trim, emissiveIntensity: 0.3 }), [plan.flight.airline.trim])
   useEffect(() => () => { paint.dispose(); livery.dispose(); trim.dispose() }, [paint, livery, trim])
-  const wing = plan.width * 2.1
-  const wingGeo = useMemo(() => wingGeometry(wing / 2, R * 3.2, R * 1.1, R * 3.0, 0.32), [wing, R])
-  const stabGeo = useMemo(() => wingGeometry(wing * 0.2, R * 1.9, R * 0.7, R * 1.5, 0.22), [wing, R])
-  const finGeo = useMemo(() => wingGeometry(R * 3.0, R * 2.6, R * 1.1, R * 2.1, 0.26), [R])
+  // Wings, engines and tail at the aircraft's real size: a 747's 60 m of wing reaches far past the
+  // cabin's width, which is most of what makes it look like one from above.
+  const shape = shapeOf(plan.flight.cabin === 'wide')
+  const HALF = shape.halfSpan
+  const E = shape.nacelle / 0.62
+  const WZ = mid + L * 0.05
+  const wingGeo = useMemo(() => wingGeometry(HALF, shape.wing.root, shape.wing.tip, shape.wing.sweep, 0.5), [HALF, shape])
+  const stabGeo = useMemo(() => wingGeometry(shape.tailplane.half, shape.tailplane.root, shape.tailplane.tip, shape.tailplane.sweep, 0.3), [shape])
+  const finGeo = useMemo(() => wingGeometry(shape.fin.height, shape.fin.root, shape.fin.tip, shape.fin.sweep, 0.36), [shape])
   useEffect(() => () => [wingGeo, stabGeo, finGeo].forEach((g) => g.dispose()), [wingGeo, stabGeo, finGeo])
+  // The wing is built with its leading edge towards +z; this cabin's nose is at -z, so it is turned.
+  const leading = (x: number) => shape.wing.root / 2 - (shape.wing.sweep * x) / HALF
   return (
     <group>
       {/* The belly: the lower half of the tube, which stays solid. */}
+      {/* Laid along z, a cylinder's angle 0 is its underside and π/2 its +x side: the belly runs
+          from -π/2 round to π/2, the roof the other half. */}
       <mesh position={[0, 1.1, mid]} rotation-x={Math.PI / 2} rotation-y={0} material={paint}>
-        <cylinderGeometry args={[R, R, L + 3, 30, 1, true, 0, Math.PI]} />
+        <cylinderGeometry args={[R, R, L + 3, 30, 1, true, -Math.PI / 2, Math.PI]} />
       </mesh>
       {/* The roof: the upper half, which is the glass. */}
       <mesh ref={glass as never} position={[0, 1.1, mid]} rotation-x={Math.PI / 2} material={roofMat}>
-        <cylinderGeometry args={[R, R, L + 3, 30, 1, true, Math.PI, Math.PI]} />
+        <cylinderGeometry args={[R, R, L + 3, 30, 1, true, Math.PI / 2, Math.PI]} />
       </mesh>
+      {/* The upper deck's hump over the front of the cabin, glass like the roof under it. */}
+      {shape.hump && (
+        <mesh position={[0, 1.1 + R * 0.45, L * 0.12]} scale={[R * 0.62, R * 0.95, L * 0.3]} material={roofMat}>
+          <sphereGeometry args={[1, 28, 16]} />
+        </mesh>
+      )}
       {/* Nose and tail cones. */}
-      <mesh position={[0, 1.1, -2.6]} rotation-x={-Math.PI / 2} material={paint}>
-        <coneGeometry args={[R, 4, 24, 1, true]} />
+      <mesh position={[0, 1.1, -(shape.hump ? 4.5 : 2.6)]} rotation-x={-Math.PI / 2} material={paint}>
+        <coneGeometry args={[R, shape.hump ? 7 : 4, 24, 1, true]} />
       </mesh>
-      <mesh position={[0, 1.1, L + 4.4]} rotation-x={Math.PI / 2} material={paint}>
-        <coneGeometry args={[R, 6, 24, 1, true]} />
+      <mesh position={[0, 1.1, L + 6]} rotation-x={Math.PI / 2} material={paint}>
+        <coneGeometry args={[R, 9, 24, 1, true]} />
       </mesh>
-      {/* Wings, engines and tail, cut from the same pattern as the aircraft on the stand. */}
       {[-1, 1].map((side) => (
-        <group key={side} position={[0, 0.55, mid + L * 0.02]} rotation-z={side * 0.055} scale={[side, 1, 1]}>
+        <group key={side} position={[0, 0.55, WZ]} rotation-y={Math.PI} rotation-z={-side * 0.06} scale={[-side, 1, 1]}>
           <mesh geometry={wingGeo} material={paint} />
-          {/* Winglet, turned up at the tip. */}
-          <mesh position={[wing / 2 - 0.1, 0.9, -R * 2.2]} rotation-z={-0.42} material={livery}>
-            <boxGeometry args={[0.22, 2.4, R * 1.3]} />
-          </mesh>
-          {/* Engine, slung forward on its pylon. */}
-          <group position={[wing * 0.22, -R * 0.75, R * 2.2]}>
-            <mesh position={[0, R * 0.5, -R * 0.8]} material={paint}>
-              <boxGeometry args={[0.36, R * 1.0, R * 1.8]} />
+          {shape.winglets && (
+            <mesh position={[HALF - 0.1, 0.9, leading(HALF) - shape.wing.tip / 2]} rotation-z={-0.42} material={livery}>
+              <boxGeometry args={[0.22, 2.4, shape.wing.tip]} />
             </mesh>
-            <mesh rotation-x={Math.PI / 2} material={livery}>
-              <cylinderGeometry args={[R * 0.5, R * 0.45, R * 2.1, 22, 1, true]} />
-            </mesh>
-            <mesh position={[0, 0, R * 1.05]} rotation-x={Math.PI / 2} material={trim}>
-              <torusGeometry args={[R * 0.48, R * 0.06, 10, 24]} />
-            </mesh>
-            <mesh position={[0, 0, R * 0.92]} rotation-x={-Math.PI / 2} material={mats.dark}>
-              <cylinderGeometry args={[R * 0.45, R * 0.4, 0.1, 22]} />
-            </mesh>
-          </group>
+          )}
+          {shape.engines.map((f) => {
+            const x = HALF * f
+            return (
+              <group key={f} position={[x, -E * 0.82, leading(x) + E * 1.0]}>
+                <mesh position={[0, E * 0.5, -E * 0.7]} material={paint}>
+                  <boxGeometry args={[0.4, E * 0.8, E * 1.7]} />
+                </mesh>
+                <mesh rotation-x={Math.PI / 2} material={livery}>
+                  <cylinderGeometry args={[E * 0.62, E * 0.54, E * 2.3, 22, 1, true]} />
+                </mesh>
+                <mesh position={[0, 0, E * 1.16]} rotation-x={Math.PI / 2} material={trim}>
+                  <torusGeometry args={[E * 0.6, E * 0.07, 10, 24]} />
+                </mesh>
+                <mesh position={[0, 0, E * 1.02]} rotation-x={-Math.PI / 2} material={mats.dark}>
+                  <cylinderGeometry args={[E * 0.56, E * 0.5, 0.1, 22]} />
+                </mesh>
+              </group>
+            )
+          })}
         </group>
       ))}
       {/* Tailplane and swept fin. */}
       {[-1, 1].map((side) => (
-        <group key={`t${side}`} position={[0, 1.5, L + 3.2]} rotation-z={side * 0.08} scale={[side, 1, 1]}>
+        <group key={`t${side}`} position={[0, 1.5, L + 6]} rotation-y={Math.PI} rotation-z={-side * 0.1} scale={[-side, 1, 1]}>
           <mesh geometry={stabGeo} material={paint} />
         </group>
       ))}
-      <group position={[0, 1.1 + R * 0.6, L + 2.6]} rotation-z={Math.PI / 2}>
+      <group position={[0, 1.1 + R * 0.6, L + 5.5]} rotation-y={Math.PI} rotation-z={Math.PI / 2}>
         <mesh geometry={finGeo} material={livery} />
       </group>
       <mesh position={[0, 1.1, mid]} rotation-x={Math.PI / 2} material={trim}>
@@ -185,29 +207,92 @@ function Hull({ plan, view, mats }: { plan: CabinPlan; view: CabinView; mats: Ai
   )
 }
 
-/** The inside: floor, bins, windows and the light in the cabin. */
+/**
+ * The inside: lined walls, a window every half metre at a seated passenger's eye, the ceiling and
+ * its bins — over the middle block too, on the wide cabin — and the mood light along them, the
+ * aubergine glow of an evening cabin. The ceiling and middle bins are only there once you are
+ * inside: from above, through the glass roof, they would hide the seats you are choosing from.
+ */
 function Tube({ plan, mats }: { plan: CabinPlan; mats: AirMats }) {
   const R = plan.width / 2 + 0.42
   const mid = plan.length / 2
-  const bin = useMemo(() => new THREE.MeshStandardMaterial({ color: '#dfe2e8', roughness: 0.5 }), [])
-  const pane = useMemo(() => new THREE.MeshBasicMaterial({ color: '#dff0ff', transparent: true, opacity: 0.22 }), [])
-  useEffect(() => () => { bin.dispose(); pane.dispose() }, [bin, pane])
+  const L = plan.length
+  const view = useAir((s) => s.cabinView)
+  const inside = view === 'seat' || view === 'walk'
+  const wide = plan.flight.cabin === 'wide'
+  const bin = useMemo(() => new THREE.MeshStandardMaterial({ color: '#e9e7e3', roughness: 0.45 }), [])
+  const lining = useMemo(() => new THREE.MeshStandardMaterial({ color: '#ece6dc', roughness: 0.7, side: THREE.BackSide }), [])
+  const ceiling = useMemo(() => new THREE.MeshStandardMaterial({ color: '#f4f1ec', roughness: 0.6, emissive: '#fff4e6', emissiveIntensity: 0.18, side: THREE.DoubleSide }), [])
+  const mood = useMemo(() => new THREE.MeshBasicMaterial({ color: '#9a6fd6' }), [])
+  const sky = useMemo(() => new THREE.MeshBasicMaterial({ color: '#cfe6ff' }), [])
+  const surround = useMemo(() => new THREE.MeshStandardMaterial({ color: '#d9d4cc', roughness: 0.5, side: THREE.DoubleSide }), [])
+  useEffect(() => () => [bin, lining, ceiling, mood, sky, surround].forEach((m) => m.dispose()), [bin, lining, ceiling, mood, sky, surround])
+
+  // The windows sit where a seated eye is, 1.15 m up, at the real pitch, as one geometry a side.
+  const EYE = 1.15
+  const wallX = Math.sqrt(R * R - (EYE - 1.1) ** 2) - 0.17
+  const windows = useMemo(() => {
+    const panes: THREE.BufferGeometry[] = []
+    const frames: THREE.BufferGeometry[] = []
+    for (let z = 0.6; z <= L - 0.6; z += 0.51) {
+      for (const side of [-1, 1]) {
+        const pane = new THREE.PlaneGeometry(0.24, 0.34)
+        pane.rotateY((-side * Math.PI) / 2)
+        pane.translate(side * wallX, EYE, z)
+        panes.push(pane)
+        const frame = new THREE.PlaneGeometry(0.34, 0.46)
+        frame.rotateY((-side * Math.PI) / 2)
+        frame.translate(side * (wallX + 0.01), EYE, z)
+        frames.push(frame)
+      }
+    }
+    const out = { panes: mergeGeometries(panes), frames: mergeGeometries(frames) }
+    ;[...panes, ...frames].forEach((g) => g.dispose())
+    return out
+  }, [L, wallX])
+  useEffect(() => () => { windows.panes.dispose(); windows.frames.dispose() }, [windows])
+
+  // The lining runs up each side from the floor to the bins, on the inside of the hull.
+  const lift = (y: number) => Math.acos(-(y - 1.1) / (R - 0.1))
+  const from = lift(0)
+  const to = lift(1.78)
+  const BIN_Y = 2.02
+  const binX = plan.width / 2 - 0.22
   return (
     <group>
       <mesh position={[0, 0, mid]} rotation-x={-Math.PI / 2} material={mats.carpet} receiveShadow>
         <planeGeometry args={[plan.width + 0.6, plan.length + 2]} />
       </mesh>
-      {[-1, 1].map((s) => (
-        <group key={s}>
-          <B p={[s * (plan.width / 2 - 0.1), 1.92, mid]} s={[0.78, 0.46, plan.length]} m={bin} />
-          {/* The windows are holes in the wall, not lights: the sky beyond shows through them. */}
-          {span(Math.round(plan.length / 1.6), 0.8, plan.length - 0.8).map((z) => (
-            <mesh key={z} position={[s * (R - 0.02), 1.3, z]} rotation-y={(s * Math.PI) / 2} material={pane}>
-              <planeGeometry args={[0.34, 0.4]} />
-            </mesh>
-          ))}
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[0, 1.1, mid]} rotation-x={Math.PI / 2} material={lining}>
+          <cylinderGeometry args={[R - 0.1, R - 0.1, L + 1, 30, 1, true, side > 0 ? from : Math.PI * 2 - to, to - from]} />
+        </mesh>
+      ))}
+      <mesh geometry={windows.frames} material={surround} />
+      <mesh geometry={windows.panes} material={sky} />
+      {[-1, 1].map((side) => (
+        <group key={side}>
+          {/* The bins over the window seats, their doors angled down towards the aisle. */}
+          <B p={[side * binX, BIN_Y, mid]} s={[0.86, 0.5, L]} m={bin} />
+          <B p={[side * (binX - 0.44), BIN_Y - 0.06, mid]} s={[0.04, 0.42, L]} r={0} m={ceiling} />
+          {/* The mood light, a strip of purple under each run of bins. */}
+          <B p={[side * (binX - 0.38), BIN_Y - 0.27, mid]} s={[0.05, 0.03, L]} m={mood} />
         </group>
       ))}
+      {inside && (
+        <group>
+          {/* The ceiling over the aisles, 2.5 m up, and its own cove of mood light. */}
+          <mesh position={[0, 2.5, mid]} rotation-x={Math.PI / 2} material={ceiling}>
+            <planeGeometry args={[plan.width - 1.6, L]} />
+          </mesh>
+          {wide && (
+            <>
+              <B p={[0, 2.12, mid]} s={[1.9, 0.48, L]} m={bin} />
+              {[-1, 1].map((side) => <B key={side} p={[side * 0.92, 1.86, mid]} s={[0.04, 0.03, L]} m={mood} />)}
+            </>
+          )}
+        </group>
+      )}
       <hemisphereLight args={['#eef4ff', '#38404f', 1.25]} />
       <directionalLight position={[40, 60, -30]} intensity={1.6} />
       {/* Three lights down the aisle, however long the aircraft: the light count goes into every
@@ -215,8 +300,8 @@ function Tube({ plan, mats }: { plan: CabinPlan; mats: AirMats }) {
       {span(3, 2, plan.length - 2).map((z) => (
         <pointLight key={z} position={[0, 1.85, z]} color="#ffeedd" intensity={7 + plan.length / 6} distance={plan.length / 2.4 + 6} decay={1.6} />
       ))}
-      <B p={[0, 1.05, -0.9]} s={[plan.width + 0.4, 2.1, 0.12]} m={bin} />
-      <Words text={`${plan.flight.airline.name.toUpperCase()}  ·  ${plan.flight.number}`} p={[0, 1.5, -0.82]} height={0.13} color={plan.flight.airline.trim} glow={1.1} />
+      <B p={[0, 1.25, -0.9]} s={[plan.width + 0.4, 2.5, 0.12]} m={bin} />
+      <Words text={`${plan.flight.airline.name.toUpperCase()}  ·  ${plan.flight.number}`} p={[0, 1.6, -0.82]} height={0.15} color={plan.flight.airline.trim} glow={1.1} />
     </group>
   )
 }
@@ -294,54 +379,78 @@ function Zones({ plan }: { plan: CabinPlan }) {
   )
 }
 
-/** Every seat, as instanced cushions and backs; the backs are what you click. */
+/**
+ * Every seat, in the style of a modern full-service economy cabin: aubergine cushions with rounded
+ * edges, a cream cover on the headrest, a shell behind in a deeper shade, with its tray table, armrests and
+ * a leg frame. All instanced, so three hundred seats are seven draws. The cushion's colour says
+ * what the seat is — free, taken, yours, or under the pointer — and cushions and shell take clicks.
+ */
 function Seats({ plan }: { plan: CabinPlan }) {
   const backs = useRef<THREE.InstancedMesh>(null)
   const bases = useRef<THREE.InstancedMesh>(null)
   const heads = useRef<THREE.InstancedMesh>(null)
+  const shells = useRef<THREE.InstancedMesh>(null)
+  const trays = useRef<THREE.InstancedMesh>(null)
   const arms = useRef<THREE.InstancedMesh>(null)
+  const legs = useRef<THREE.InstancedMesh>(null)
   const chosen = useAir((s) => s.seat)
   const over = useAir((s) => s.over)
   const overClass = useAir((s) => s.overClass)
   const n = plan.seats.length
 
+  const shapes = useMemo(
+    () => ({
+      base: new RoundedBoxGeometry(1, 0.15, 0.5, 2, 0.05),
+      back: new RoundedBoxGeometry(1, 0.66, 0.11, 2, 0.045),
+      head: new RoundedBoxGeometry(1, 0.22, 0.13, 2, 0.05),
+      shell: new RoundedBoxGeometry(1, 0.78, 0.05, 2, 0.02),
+      tray: new THREE.BoxGeometry(1, 0.27, 0.012),
+      arm: new RoundedBoxGeometry(0.06, 0.06, 0.46, 2, 0.025),
+      leg: new THREE.BoxGeometry(1, 0.05, 0.05),
+    }),
+    [],
+  )
+  useEffect(() => () => Object.values(shapes).forEach((g) => g.dispose()), [shapes])
+
   useLayoutEffect(() => {
     const m = new THREE.Matrix4()
+    const lean = new THREE.Matrix4()
+    const put = (mesh: THREE.InstancedMesh | null, i: number, x: number, y: number, z: number, w: number, tilt = 0) => {
+      if (!mesh) return
+      m.makeScale(w, 1, 1)
+      if (tilt) m.premultiply(lean.makeRotationX(tilt))
+      m.setPosition(x, y, z)
+      mesh.setMatrixAt(i, m)
+    }
     plan.seats.forEach((seat, i) => {
       const klass = plan.classes.find((k) => k.id === seat.klass)
       const w = (klass?.wide ?? 0.45) - 0.05
-      m.makeScale(w, 1, 1)
-      m.setPosition(seat.x, 0.45, seat.z)
-      bases.current?.setMatrixAt(i, m)
-      // The back leans, the way a seat back does.
-      m.makeRotationX(-0.14)
-      m.scale(new THREE.Vector3(w, 1, 1))
-      m.setPosition(seat.x, 0.78, seat.z - 0.22)
-      backs.current?.setMatrixAt(i, m)
-      m.makeScale(w * 0.86, 1, 1)
-      m.setPosition(seat.x, 1.1, seat.z - 0.27)
-      heads.current?.setMatrixAt(i, m)
-      // One pair of armrests per seat, as a single thin bar each side.
-      m.makeScale(1, 1, 1)
-      m.setPosition(seat.x, 0.62, seat.z - 0.04)
-      arms.current?.setMatrixAt(i, m)
+      const { x, z } = seat
+      put(bases.current, i, x, 0.46, z, w)
+      // The back leans, the way a seat back does, and everything on it leans with it.
+      put(backs.current, i, x, 0.82, z - 0.22, w, -0.14)
+      put(heads.current, i, x, 1.2, z - 0.28, w * 0.84, -0.14)
+      put(shells.current, i, x, 0.86, z - 0.29, w + 0.02, -0.14)
+      put(trays.current, i, x, 0.86, z - 0.32, w * 0.72, -0.14)
+      put(arms.current, i, x - w / 2 - 0.01, 0.64, z - 0.03, 1)
+      put(legs.current, i, x, 0.2, z - 0.05, w * 0.86)
     })
-    if (bases.current) bases.current.instanceMatrix.needsUpdate = true
-    if (backs.current) backs.current.instanceMatrix.needsUpdate = true
-    if (heads.current) heads.current.instanceMatrix.needsUpdate = true
-    if (arms.current) arms.current.instanceMatrix.needsUpdate = true
+    for (const mesh of [bases, backs, heads, shells, trays, arms, legs]) if (mesh.current) mesh.current.instanceMatrix.needsUpdate = true
+    // Some planes report the bounds of the first instance only; a seat map spans the whole cabin.
+    for (const mesh of [bases, backs]) mesh.current?.computeBoundingSphere()
   }, [plan])
 
+  const shade = useMemo(() => new THREE.Color(), [])
   useLayoutEffect(() => {
     plan.seats.forEach((seat, i) => {
       const colour = seat.id === chosen ? MINE : seat.taken ? TAKEN : seat.id === over ? OVER : seat.klass === overClass ? LIT : FREE
       backs.current?.setColorAt(i, colour)
       bases.current?.setColorAt(i, colour)
-      heads.current?.setColorAt(i, colour)
+      // The shell is the seat's back as the row behind sees it — and as the camera over a class
+      // sees it — so it carries the same news in a deeper shade of the same colour.
+      shells.current?.setColorAt(i, shade.copy(colour).multiplyScalar(0.62))
     })
-    if (backs.current?.instanceColor) backs.current.instanceColor.needsUpdate = true
-    if (bases.current?.instanceColor) bases.current.instanceColor.needsUpdate = true
-    if (heads.current?.instanceColor) heads.current.instanceColor.needsUpdate = true
+    for (const mesh of [backs, bases, shells]) if (mesh.current?.instanceColor) mesh.current.instanceColor.needsUpdate = true
   }, [plan, chosen, over, overClass])
 
   const pick = (e: { instanceId?: number; stopPropagation: () => void }, click: boolean) => {
@@ -352,46 +461,40 @@ function Seats({ plan }: { plan: CabinPlan }) {
     if (seat.taken) return
     takeSeat(seat.id, seat.rupees, seat.klass)
   }
+  const hover = {
+    onPointerMove: (e: { instanceId?: number; stopPropagation: () => void }) => pick(e, false),
+    onPointerOut: () => air.set({ over: null }),
+    onClick: (e: { instanceId?: number; stopPropagation: () => void }) => pick(e, true),
+  }
 
   return (
     <group>
       {/* The seat pan is the bigger target from above, so it takes taps as well as the back. */}
-      <instancedMesh
-        ref={bases}
-        args={[undefined, undefined, n]}
-        castShadow
-        receiveShadow
-        onPointerMove={(e) => pick(e, false)}
-        onPointerOut={() => air.set({ over: null })}
-        onClick={(e) => pick(e, true)}
-      >
-        <boxGeometry args={[1, 0.12, 0.5]} />
-        <meshStandardMaterial roughness={0.78} />
+      <instancedMesh ref={bases} args={[shapes.base, undefined, n]} castShadow receiveShadow {...hover}>
+        <meshStandardMaterial roughness={0.82} />
       </instancedMesh>
-      <instancedMesh
-        ref={backs}
-        args={[undefined, undefined, n]}
-        castShadow
-        onPointerMove={(e) => pick(e, false)}
-        onPointerOut={() => air.set({ over: null })}
-        onClick={(e) => pick(e, true)}
-      >
-        <boxGeometry args={[1, 0.62, 0.12]} />
-        <meshStandardMaterial roughness={0.7} />
+      <instancedMesh ref={backs} args={[shapes.back, undefined, n]} castShadow {...hover}>
+        <meshStandardMaterial roughness={0.8} />
       </instancedMesh>
-      {/* Headrest and armrests: what makes a box read as a seat. */}
-      <instancedMesh ref={heads} args={[undefined, undefined, n]} castShadow>
-        <boxGeometry args={[1, 0.22, 0.14]} />
-        <meshStandardMaterial roughness={0.65} />
+      <instancedMesh ref={heads} args={[shapes.head, undefined, n]} castShadow>
+        <meshStandardMaterial color="#efe6d6" roughness={0.9} />
       </instancedMesh>
-      <instancedMesh ref={arms} args={[undefined, undefined, n]}>
-        <boxGeometry args={[0.06, 0.07, 0.44]} />
-        <meshStandardMaterial color="#1b2432" roughness={0.5} metalness={0.3} />
+      <instancedMesh ref={shells} args={[shapes.shell, undefined, n]} castShadow {...hover}>
+        <meshStandardMaterial roughness={0.45} metalness={0.15} />
+      </instancedMesh>
+      <instancedMesh ref={trays} args={[shapes.tray, undefined, n]}>
+        <meshStandardMaterial color="#4a4d55" roughness={0.4} />
+      </instancedMesh>
+      <instancedMesh ref={arms} args={[shapes.arm, undefined, n]}>
+        <meshStandardMaterial color="#2a2c33" roughness={0.5} metalness={0.3} />
+      </instancedMesh>
+      <instancedMesh ref={legs} args={[shapes.leg, undefined, n]}>
+        <meshStandardMaterial color="#8c9099" roughness={0.35} metalness={0.8} />
       </instancedMesh>
       {[...new Set(plan.seats.map((s) => s.row))].map((row) => {
         const seat = plan.seats.find((s) => s.row === row)
         if (!seat) return null
-        return <Words key={row} text={String(row)} p={[-plan.width / 2 + 0.12, 1.66, seat.z]} height={0.1} r={Math.PI / 2} color="#7b8699" />
+        return <Words key={row} text={String(row)} p={[-plan.width / 2 + 0.24, 1.7, seat.z]} height={0.1} r={Math.PI / 2} color="#7b8699" />
       })}
     </group>
   )

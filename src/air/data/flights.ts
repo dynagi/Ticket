@@ -62,8 +62,11 @@ function rng(seed: string) {
   }
 }
 
-const NARROW = ['Airbus A320neo', 'Boeing 737-800', 'Airbus A321']
-const WIDE = ['Boeing 787-9', 'Airbus A330-300']
+/** The aircraft the terminal flies: the jumbo, upper deck and four engines, built to its real size. */
+export const JUMBO = 'Boeing 747-200'
+
+/** Stands on the apron. Three, because a jumbo needs some seventy metres of wingspan each. */
+export const STAND_COUNT = 3
 
 export const clock = (minutes: number) => {
   const m = ((minutes % 1440) + 1440) % 1440
@@ -98,8 +101,8 @@ export function flightsOn(fromCode: string, toCode: string, day: string): Flight
     const hour = departs / 60
     const peak = hour > 6.5 && hour < 10 ? 1.22 : hour > 17 && hour < 21 ? 1.16 : hour < 6 ? 0.84 : 1
     const fare = Math.round((1450 + km * 3.4 + r() * 1300) * peak * (airline.id === 'lotus' ? 0.9 : 1) / 10) * 10
-    const cabin: CabinKind = km > 1500 && r() > 0.55 ? 'wide' : 'narrow'
-    const types = cabin === 'wide' ? WIDE : NARROW
+    // Every invented flight is the jumbo: it is the aircraft the terminal is built around.
+    const cabin: CabinKind = 'wide'
     out.push({
       id: `${from.code}${to.code}-${day}-${i}`,
       airline,
@@ -110,12 +113,12 @@ export function flightsOn(fromCode: string, toCode: string, day: string): Flight
       arrives: departs + minutes,
       minutes,
       km: Math.round(km),
-      aircraft: types[Math.floor(r() * types.length)],
+      aircraft: JUMBO,
       cabin,
       fare,
       left: 4 + Math.floor(r() * 60),
       gate: `${'ABC'[Math.floor(r() * 3)]}${1 + Math.floor(r() * 18)}`,
-      stand: 1 + Math.floor(r() * 6),
+      stand: 1 + Math.floor(r() * STAND_COUNT),
     })
   }
   // Invented flights never take the time or number of a real one.

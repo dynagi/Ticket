@@ -1,7 +1,7 @@
 // The drive from the gate to the aircraft. Pure, so the bus, the camera riding in it and the test
 // all follow the same line across the apron.
 
-import { APRON_FROM, STANDS, STAND_Z } from './airfield'
+import { BUS_LANE, busStopAt, doorAt, standX } from './apron'
 import { HALL } from './terminal'
 
 /** How long the ride takes, in seconds. */
@@ -22,16 +22,21 @@ export const BUS_STOP: Pose = { x: 2, z: HALL.back - 7, angle: -Math.PI / 2 }
 /** Where it comes in from, off to the side of the terminal. */
 const BUS_START: Pose = { x: 64, z: HALL.back - 7, angle: -Math.PI / 2 }
 
-/** The corners of the drive out to a stand: along the terminal, then down the lead-in line. */
-export function ridePath(stand: number) {
-  const x = STANDS[Math.max(0, Math.min(STANDS.length - 1, stand - 1))]
+/**
+ * The corners of the drive out to a stand: along the terminal, across in front of the noses, then
+ * down the aircraft's left side to the foot of the steps at its first door, clear of the wing.
+ */
+export function ridePath(stand: number, wide = true) {
+  const x = standX(stand)
+  const door = doorAt(stand, wide)
+  const stop = busStopAt(stand, wide)
+  const lane = Math.max(x + 9, door.x + 6)
   return [
     { x: BUS_STOP.x, z: BUS_STOP.z },
-    { x: BUS_STOP.x, z: APRON_FROM - 14 },
-    { x: x + 9, z: APRON_FROM - 14 },
-    { x: x + 9, z: STAND_Z - 6 },
-    // Alongside the aircraft's left side, where the steps are.
-    { x: x + 4.2, z: STAND_Z - 6 },
+    { x: BUS_STOP.x, z: BUS_LANE },
+    { x: lane, z: BUS_LANE },
+    { x: lane, z: stop.z + 6 },
+    { x: stop.x, z: stop.z },
   ]
 }
 
@@ -76,17 +81,17 @@ export function arriveAt(t: number): Pose {
 }
 
 /** The bus on its way to the aircraft, `t` from 0 to 1. */
-export function busAt(t: number, stand: number): Pose {
-  return along(ridePath(stand), eased(Math.max(0, Math.min(1, t))))
+export function busAt(t: number, stand: number, wide = true): Pose {
+  return along(ridePath(stand, wide), eased(Math.max(0, Math.min(1, t))))
 }
 
 /**
  * The camera that follows the bus across the apron: behind it and above, with the aircraft it is
  * heading for kept in the frame. Third person, like the walk through the terminal.
  */
-export function rideCamera(t: number, stand: number): { pos: [number, number, number]; look: [number, number, number] } {
-  const now = busAt(t, stand)
-  const ahead = busAt(Math.min(1, t + 0.05), stand)
+export function rideCamera(t: number, stand: number, wide = true): { pos: [number, number, number]; look: [number, number, number] } {
+  const now = busAt(t, stand, wide)
+  const ahead = busAt(Math.min(1, t + 0.05), stand, wide)
   // Swing in from side-on at the start to straight behind by the time it parks, so the arrival
   // looks along the bus at the aircraft.
   const swing = (1 - Math.min(1, Math.max(0, t))) * 0.7

@@ -7,7 +7,7 @@
 // downstream knows or cares which it is looking at.
 
 import { airportBy, kmBetween } from './airports'
-import { AIRLINES, type Airline, type CabinKind, type Flight } from './flights'
+import { AIRLINES, JUMBO, STAND_COUNT, type Airline, type CabinKind, type Flight } from './flights'
 
 /** One real flight, as the sync script writes it. Times are minutes after local midnight. */
 export interface Schedule {
@@ -60,8 +60,9 @@ export function carrierOf(code: string, name?: string): Airline {
  */
 const WIDE_FAMILIES = ['74', '76', '77', '78', '30', '31', '33', '34', '35', '38']
 
-export function cabinOf(aircraft: string | undefined, km: number): CabinKind {
-  if (!aircraft) return km > 2200 ? 'wide' : 'narrow'
+export function cabinOf(aircraft: string | undefined, _km?: number): CabinKind {
+  // A source that does not say what flies the route gets the terminal's own aircraft, the jumbo.
+  if (!aircraft) return 'wide'
   const code = aircraft.replace(/[^0-9A-Za-z]/g, '').toUpperCase().replace(/^[AB]/, '')
   return WIDE_FAMILIES.includes(code.slice(0, 2)) ? 'wide' : 'narrow'
 }
@@ -74,7 +75,7 @@ function standing(seed: string) {
     h = Math.imul(h, 16777619)
   }
   const n = h >>> 0
-  return { gate: `${'ABC'[n % 3]}${1 + ((n >> 3) % 18)}`, stand: 1 + ((n >> 8) % 6), left: 4 + ((n >> 11) % 60) }
+  return { gate: `${'ABC'[n % 3]}${1 + ((n >> 3) % 18)}`, stand: 1 + ((n >> 8) % STAND_COUNT), left: 4 + ((n >> 11) % 60) }
 }
 
 /** One real schedule, as the rest of the terminal wants it. */
@@ -97,7 +98,8 @@ export function toFlight(s: Schedule, fromCode: string, toCode: string, day: str
     arrives: s.arrives || s.departs + minutes,
     minutes,
     km,
-    aircraft: s.aircraft ?? (cabinOf(s.aircraft, km) === 'wide' ? 'Boeing 787' : 'Airbus A320'),
+    // The real type when the source knows it; otherwise the jumbo, rather than a guess dressed as fact.
+    aircraft: s.aircraft ?? JUMBO,
     cabin: cabinOf(s.aircraft, km),
     // Without a fare from the source, charge by the kilometre as the invented flights do.
     fare: s.fare ?? Math.round((1450 + km * 3.4) / 10) * 10,

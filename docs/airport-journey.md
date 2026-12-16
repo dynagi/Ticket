@@ -122,10 +122,34 @@ boxes.
   and lays it along z with the nose at +z.
 - `wingGeometry` builds a planform from a `Shape`: long root chord, short tip chord, swept back as
   it goes out. The same function cuts the wings, the tailplane and the fin.
-- On top of those: winglets, engines on pylons with an inlet ring, a spinner and a dark fan face,
-  nose gear and a two-wheel bogie under each wing root, a cheatline and a trim line, lit cabin
-  windows down both sides, a flight deck at the nose, door outlines, a red beacon that pulses and
-  wingtip strobes that double-flash with navigation lights — red to port, green to starboard.
+- On top of those: engines on pylons with an inlet ring, a spinner and a dark fan face, nose gear
+  and the main bogies, a cheatline and a trim line, lit cabin windows down both sides, a flight deck,
+  door outlines, a red beacon that pulses and wingtip strobes that double-flash with navigation
+  lights — red to port, green to starboard.
+
+### True size: the jumbo
+
+Every scheduled flight is a **Boeing 747-200**, built at its real dimensions in `apron.ts`
+(`SHAPES.jumbo`): 70.6 m long, a 6.5 m fuselage, 59.6 m across the wings, the centre line 5.65 m
+off the ground and the first door 4.6 m up. On top of the tube sits the upper deck's hump, with the
+flight deck glazed into its sloping front; there are four engines, two to a wing; there are no
+winglets, and the fin stands about 20 m high. The windows run at their real pitch of half a metre, with
+five doors a side, merged into one geometry each so a hundred panes are one draw.
+
+A live flight whose type the source names keeps it: a known single-aisle (A320, 737, ATR) parks as
+`SHAPES.narrow`, an A320 at its own true size, and boards into a 3-3 cabin.
+
+The apron has **three stands** (`STAND_COUNT` in `flights.ts`), spaced a jumbo's span plus eight
+metres apart. They are set back so that a nose stops 12 m short of the terminal, which leaves room
+for the bus lane across in front of them. The bus drives down the aircraft's left side, ahead of
+the wing, to the foot of the steps at the first door (`doorAt`, `busStopAt`). The ride check walks
+every path to prove it never passes through a fuselage or under a wing. Air bridges reach from the
+glass out to that same door, at its height.
+
+The real Sketchfab models were looked at and not used. The 747-200 needs a Sketchfab login to
+download and carries a CC-BY credit; the economy interior has no download and no licence, and at
+1.9 million triangles it would be too heavy for a browser anyway. They served as references for
+proportions and style.
 
 ## The cabin, built to the reel
 
@@ -144,8 +168,16 @@ then "The Residence".
   its "from" price and how many seats are left standing over it. Hovering lights it.
 - **Tapping a class flies you into it**; tapping a seat sits you in it. The lid that catches a tap
   on a whole class only exists in the overhead view, or it would swallow every tap meant for a seat.
-- **Seats** are a cushion, a leaning back, a headrest and a pair of armrests, drawn as four
-  instanced meshes so a 300-seat aircraft is still four draw calls.
+- **The 747's cabin** is 3-4-3 in economy (rows 16-44), 2-4-2 in premium, 2-3-2 in business and
+  1-2-1 in first: 372 seats in a cabin 6.1 m wide. Inside are lined walls, a window every half
+  metre at a seated passenger's eye height, bins over the window seats and, on the wide cabin, over
+  the middle block, a ceiling 2.5 m up, and a purple mood strip under the bins. The ceiling and the
+  middle bins appear only once you are inside; from above they would hide the seats.
+- **Seats** follow a modern full-service economy cabin: rounded aubergine cushions, a cream cover
+  on the headrest, a shell behind with a tray table, armrests and a leg frame, drawn as seven
+  instanced meshes. The cushions and the shell carry the seat's state — aubergine is free, grey is
+  taken, aqua is yours, amber is under the pointer — so a seat reads from the front or from
+  the row behind. All three take clicks.
 - **The Residence** is a room in the nose, ahead of the suites: a sofa with timber arms, a low table,
   a screen, a double bed made up under a reading light behind a timber screen, and a glazed shower
   with a brass rose.

@@ -29,12 +29,20 @@ const NARROW: CabinClass[] = [
   { id: 'economy', name: 'Economy', pitch: 0.79, wide: 0.45, times: 1, rows: [10, 32], layout: 'ABC DEF', busy: 0.72 },
 ]
 
+/**
+ * The jumbo's main deck, as a 747-200 flew it: first class in the nose, then business, a short
+ * premium cabin, and economy ten abreast — three, four, three — with two aisles. There is no seat
+ * I, as on the real aircraft, where it reads too much like a one.
+ */
 const WIDE: CabinClass[] = [
   { id: 'first', name: 'First', pitch: 1.95, wide: 0.78, times: 6.4, rows: [1, 2], layout: 'A DG K', busy: 0.3 },
-  { id: 'business', name: 'Business', pitch: 1.3, wide: 0.6, times: 3.4, rows: [4, 9], layout: 'AC DG HK', busy: 0.46 },
-  { id: 'premium', name: 'Premium', pitch: 0.97, wide: 0.5, times: 1.8, rows: [11, 14], layout: 'AC DEF HK', busy: 0.58 },
-  { id: 'economy', name: 'Economy', pitch: 0.81, wide: 0.45, times: 1, rows: [16, 40], layout: 'ABC DEF GHK', busy: 0.76 },
+  { id: 'business', name: 'Business', pitch: 1.3, wide: 0.6, times: 3.4, rows: [4, 9], layout: 'AC DEG JK', busy: 0.46 },
+  { id: 'premium', name: 'Premium', pitch: 0.97, wide: 0.5, times: 1.8, rows: [11, 14], layout: 'AC DEFG JK', busy: 0.58 },
+  { id: 'economy', name: 'Economy', pitch: 0.81, wide: 0.45, times: 1, rows: [16, 44], layout: 'ABC DEFG HJK', busy: 0.76 },
 ]
+
+/** Room between the window seats and the curve of the wall: a jumbo's cabin is wide, and feels it. */
+const SIDE_ROOM = { narrow: 0.5, wide: 0.6 }
 
 export const classesOf = (flight: Flight) => (flight.cabin === 'wide' ? WIDE : NARROW)
 
@@ -112,7 +120,7 @@ export function cabinPlan(flight: Flight): CabinPlan {
   let widest = 0
   for (const klass of classes) {
     const across = acrossCabin(klass.layout, klass.wide)
-    widest = Math.max(widest, across[across.length - 1].x - across[0].x + klass.wide + 0.5)
+    widest = Math.max(widest, across[across.length - 1].x - across[0].x + klass.wide + SIDE_ROOM[flight.cabin])
     const [first, last] = klass.rows
     // A step back between classes, so the divider has somewhere to stand.
     z += klass.pitch * 0.9

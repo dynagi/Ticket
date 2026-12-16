@@ -7,7 +7,7 @@ import { MeshReflectorMaterial } from '@react-three/drei'
 import * as THREE from 'three'
 import { clock, flightsOn } from '../data/flights'
 import { useAir } from '../store'
-import { AirBridge, Airfield, Airliner, STANDS, STAND_Z } from './airfield'
+import { AirBridge, Airfield, Airliner, APRON_FROM, STANDS, STAND_Z, doorAt, shapeOf } from './airfield'
 import { BaggageCounter, CouponsCounter, FoodCounter, PaymentCounter, TicketCounter } from './counters'
 import { GateEnd } from './gate'
 import Merged from '../../scene/Merged'
@@ -265,13 +265,16 @@ function Stands({ mats }: { mats: AirMats }) {
         // On a thrifty machine only the nearest few stands are built, and always the visitor's.
         if (!mine && i >= stands) return null
         const livery = mine ? { paint: flight.airline.paint, trim: flight.airline.trim } : liveries[i]
+        const wide = mine ? flight.cabin === 'wide' : i % 2 === 0
+        const shape = shapeOf(wide)
+        const door = doorAt(i + 1, wide)
         return (
           <group key={x}>
             {/* Only the visitor's own aircraft is built in full; the rest are shapes on the apron. */}
-            <Airliner p={[x, 0, STAND_Z]} paint={livery.paint} trim={livery.trim} mats={mats} wide={mine ? flight.cabin === 'wide' : i % 3 === 0} far={!mine} />
+            <Airliner p={[x, 0, STAND_Z]} paint={livery.paint} trim={livery.trim} mats={mats} wide={wide} far={!mine} />
             {/* A bridge at the visitor's stand and its neighbours; past that the pier is only shapes. */}
-            {(mine || (!lite && i < 2)) && <AirBridge p={[x, 0, STAND_Z + 18]} mats={mats} />}
-            <Words text={`${i + 1}`} p={[x, 6.5, STAND_Z + 24]} height={1.4} color={mine ? '#3EE6D2' : '#ffd27a'} glow={1.4} />
+            {(mine || (!lite && i < 2)) && <AirBridge p={[door.x + 2.9, 0, APRON_FROM - 2]} reach={APRON_FROM - 2 - door.z} sill={door.sill} mats={mats} />}
+            <Words text={`${i + 1}`} p={[x, shape.floor + shape.radius * 1.6 + 2, STAND_Z + shape.length / 2 + 3]} height={2.2} color={mine ? '#3EE6D2' : '#ffd27a'} glow={1.4} />
           </group>
         )
       })}
