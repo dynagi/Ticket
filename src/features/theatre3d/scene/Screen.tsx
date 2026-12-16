@@ -3,11 +3,17 @@
 // code. Its average colour is sampled a few times a second and thrown back onto the room as a
 // soft rectangular light, so with the house lights down the hall is lit by the picture. In 3D
 // without glasses a faint second image sits beside the first, as the two eye images do.
+//
+// Each format puts the picture on its screen in its own way (lib/screenFit.ts): the black bars
+// baked into a video are found and dropped, the picture is fitted to the screen's shape (IMAX's
+// tall screen fills by cropping more; scope screens show bars rather than cut too much), and it
+// is graded for the screen: silver 3D, laser IMAX, punchy 4DX, deep-black Atmos, matte 2D.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useRuntime } from '../context'
+import { findPicture, fitPicture, FULL, growPicture, SCREEN_LOOKS, settlePicture, type Rect } from '../lib/screenFit'
 import { useTheatre, useTheatreStore } from '../store/theatreStore'
 import { ProceduralTrailer, TRAILER_LENGTH, type TrailerInfo } from '../trailer/ProceduralTrailer'
 
@@ -93,11 +99,63 @@ export default function Screen({ trailerUrl, info }: ScreenProps) {
     t.colorSpace = THREE.SRGBColorSpace
     return t
   }, [video])
+  // Where the picture is in the video: grows as brighter frames show more of it.
+  const picture = useRef<{ rect: Rect | null; checks: number; blocked: boolean }>({ rect: null, checks: 0, blocked: false })
+  useEffect(() => {
+    picture.current = { rect: null, checks: 0, blocked: false }
+  }, [video])
+  const finder = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = 64
+    c.height = 36
+    return c.getContext('2d', { willReadFrequently: true })
+  }, [])
   useEffect(() => () => videoTex?.dispose(), [videoTex])
 
   const curve = cfg.curve
-  const mat = useMemo(() => new THREE.MeshBasicMaterial({ map: drawnTex, fog: false, toneMapped: false, side: curve ? THREE.DoubleSide : THREE.FrontSide }), [drawnTex, curve])
-  const ghostMat = useMemo(() => new THREE.MeshBasicMaterial({ map: drawnTex, transparent: true, opacity: 0.45, fog: false, depthWrite: false, toneMapped: false }), [drawnTex])
+  const look = SCREEN_LOOKS[cfg.key]
+  const screenAspect = SCR.width / SCR.height
+  // The fit and the grade, shared by the screen and the 3D ghost image.
+  const grade = useMemo(
+    () => ({
+      uScale: { value: new THREE.Vector2(1, 1) },
+      uOffset: { value: new THREE.Vector2(0, 0) },
+      uGain: { value: look.gain },
+      uContrast: { value: look.contrast },
+      uSat: { value: look.saturation },
+      uWarm: { value: look.warmth },
+      uBlack: { value: look.black },
+      uHot: { value: look.hotspot },
+    }),
+    [look],
+  )
+  const graded = useMemo(
+    () => (m: THREE.MeshBasicMaterial) => {
+      m.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, grade)
+        sh.fragmentShader = sh.fragmentShader
+          .replace(
+            'void main() {',
+            'uniform vec2 uScale;uniform vec2 uOffset;uniform float uGain;uniform float uContrast;uniform float uSat;uniform float uWarm;uniform float uBlack;uniform float uHot;\nvoid main() {',
+          )
+          .replace(
+            '#include <map_fragment>',
+            // Crop or bar the picture.
+            'vec2 fuv = vMapUv * uScale + uOffset; vec4 sampledDiffuseColor = texture2D( map, clamp(fuv, 0.0, 1.0) ); float inside = step(0.0, fuv.x) * step(fuv.x, 1.0) * step(0.0, fuv.y) * step(fuv.y, 1.0); diffuseColor *= sampledDiffuseColor;',
+          )
+          .replace(
+            '#include <opaque_fragment>',
+            // Grade in linear light: saturation, contrast round mid grey, gain, warmth, lifted blacks, silver hotspot.
+            'vec3 gc = outgoingLight; float gl = dot(gc, vec3(0.2126, 0.7152, 0.0722)); gc = mix(vec3(gl), gc, uSat); gc = max((gc - 0.18) * uContrast + 0.18, 0.0) * uGain; gc *= vec3(1.0 + 0.12 * uWarm, 1.0, 1.0 - 0.12 * uWarm); gc = gc * (1.0 - uBlack) + vec3(uBlack); vec2 hc = (vMapUv - 0.5) * vec2(1.4, 1.0); gc *= 1.0 + uHot * (0.3 - dot(hc, hc) * 1.6); outgoingLight = gc * inside;\n#include <opaque_fragment>',
+          )
+      }
+      m.customProgramCacheKey = () => 'aura-screen'
+      return m
+    },
+    [grade],
+  )
+  const mat = useMemo(() => graded(new THREE.MeshBasicMaterial({ map: drawnTex, fog: false, toneMapped: false, side: curve ? THREE.DoubleSide : THREE.FrontSide })), [drawnTex, curve, graded])
+  const ghostMat = useMemo(() => graded(new THREE.MeshBasicMaterial({ map: drawnTex, transparent: true, opacity: 0.45, fog: false, depthWrite: false, toneMapped: false })), [drawnTex, graded])
   useEffect(
     () => () => {
       mat.dispose()
@@ -198,9 +256,30 @@ export default function Screen({ trailerUrl, info }: ScreenProps) {
       s.lastT = tt
     }
 
+    // Find the video's picture now and then (often at first), then fit it to this screen.
+    const pic = picture.current
+    if (ready && finder && !pic.blocked && (pic.checks < 12 ? s.frame % 15 === 0 : s.frame % 240 === 0)) {
+      try {
+        finder.drawImage(video, 0, 0, 64, 36)
+        const found = findPicture(finder.getImageData(0, 0, 64, 36).data, 64, 36)
+        pic.rect = growPicture(pic.rect, found)
+        if (found) pic.checks++
+      } catch {
+        // A video from another site that can't be read: fit its whole frame.
+        pic.blocked = true
+      }
+    }
+    const area = ready ? settlePicture(pic.rect ?? FULL) : FULL
+    const frameAspect = ready ? video.videoWidth / Math.max(1, video.videoHeight) : trailer.canvas.width / trailer.canvas.height
+    const fit = fitPicture(area, frameAspect || 16 / 9, screenAspect, look.maxCrop)
+    grade.uScale.value.set(fit.scale[0], fit.scale[1])
+    grade.uOffset.value.set(fit.offset[0], fit.offset[1])
+
     if (sampler && s.frame % 4 === 0) {
       try {
-        sampler.drawImage(ready ? video : trailer.canvas, 0, 0, 8, 4)
+        // The glow comes from the picture only, not the bars.
+        if (ready) sampler.drawImage(video, area.x * video.videoWidth, area.y * video.videoHeight, area.w * video.videoWidth, area.h * video.videoHeight, 0, 0, 8, 4)
+        else sampler.drawImage(trailer.canvas, 0, 0, 8, 4)
         const d = sampler.getImageData(0, 0, 8, 4).data
         let r = 0
         let g = 0
@@ -224,7 +303,8 @@ export default function Screen({ trailerUrl, info }: ScreenProps) {
     if (flash > 0) director.screenLum = Math.max(director.screenLum, flash * 0.8)
     director.flash = flash
     director.videoPlaying = Boolean(ready)
-    if (ready) director.trailerTime = clock.elapsedTime % TRAILER_LENGTH
+    // With a video, the room's effects follow the video's own clock.
+    if (ready) director.trailerTime = video.currentTime
     light.color.copy(director.screenColour)
     light.intensity = glow * (0.25 + director.screenLum * 2.2 * laser)
     // 3D: the glasses dim the picture a little; without them the eye images double up.

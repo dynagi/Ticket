@@ -2,6 +2,7 @@ import { useMemo, type ChangeEvent } from 'react'
 import { useRuntime } from '../context'
 import { motionBase, seatsAround, type Seat } from '../lib/buildLayout'
 import { balanceText, clearanceLabel, fovLabel, lookUpLabel, offCentreLabel, seatMetrics, verdict } from '../lib/seatMetrics'
+import { SCREEN_LOOKS } from '../lib/screenFit'
 import { useTheatre } from '../store/theatreStore'
 import SeatMatrix from './SeatMatrix'
 
@@ -83,6 +84,9 @@ export default function SeatInfoPanel() {
         </div>
       </div>
       <p className="t3-verdict">{verdict(m.score)}</p>
+      </div>
+      <div className="t3-bal">
+        Screen: <b>{SCREEN_LOOKS[cfg.key].name}</b>. The trailer is fitted and graded for it.
       </div>
       {cfg.glasses && (
         <div className="t3-bal">
