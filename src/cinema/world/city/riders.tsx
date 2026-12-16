@@ -129,22 +129,34 @@ export interface Rider {
   off: number
   size: number
   spin: number
+  /** The camera pauses in front of it. */
+  stop: boolean
 }
 
-/** What rides along on the way to a city, spread evenly through the tube. */
+/**
+ * What rides along on the way to a city. The camera pauses at the stops, spread evenly through the
+ * tube; a few more films and things pass by between them.
+ */
 export function ridersFor(city: string, films: Movie[], few: boolean, seed: number): Rider[] {
   const r = series(seed * 97 + 13)
-  const posters = filmsFor(city, films).slice(0, few ? 4 : 8)
+  const posters = filmsFor(city, films).slice(0, few ? 3 : 6)
   const items = [...(THINGS[city] ?? ['auto']), 'reel' as Thing].slice(0, few ? 1 : 3)
-  const list: Omit<Rider, 'u' | 'angle'>[] = []
-  posters.forEach((m, i) => {
-    list.push({ key: `p${i}`, kind: 'poster', film: m, off: 2.05, size: 1.1, spin: 0 })
-    if (i === Math.floor(posters.length / 2) - 1) list.push({ key: 'sign', kind: 'sign', off: 1.7, size: few ? 0.9 : 1.05, spin: 0 })
-    const t = items[i % 2 === 0 ? i / 2 : -1]
-    if (t) list.push({ key: `t${i}`, kind: t, off: t === 'kite' ? 1.9 : 2.1, size: t === 'houseboat' ? 1.3 : 1, spin: (r() - 0.5) * 2 })
-  })
-  if (!list.some((x) => x.kind === 'sign')) list.push({ key: 'sign', kind: 'sign', off: 1.7, size: few ? 0.9 : 1.05, spin: 0 })
-  return list.map((x, i) => ({ ...x, u: 0.1 + (i / Math.max(1, list.length - 1)) * 0.8 + (r() - 0.5) * 0.02, angle: i * 2.35 + r() * 0.6 }))
+  type Base = Omit<Rider, 'u' | 'angle' | 'stop'>
+  const P = (i: number): Base | null => (posters[i] ? { key: `p${i}`, kind: 'poster', film: posters[i], off: 2.05, size: 1.1, spin: 0 } : null)
+  const T = (i: number): Base | null => {
+    const t = items[i]
+    return t ? { key: `t${i}`, kind: t, off: t === 'kite' ? 1.9 : 2.1, size: t === 'houseboat' ? 1.3 : 1, spin: t === 'kite' ? 0 : 0.7 } : null
+  }
+  const S: Base = { key: 'sign', kind: 'sign', off: 1.7, size: few ? 0.9 : 1.05, spin: 0 }
+  const stops = (few ? [P(0), S, P(1), T(0), P(2)] : [P(0), P(1), S, T(0), P(2), P(3)]).filter((x): x is Base => !!x)
+  const extras = (few ? [] : [P(4), T(1), P(5), T(2)]).filter((x): x is Base => !!x)
+  const out: Rider[] = stops.map((x, i) => ({ ...x, stop: true, u: 0.1 + (i / Math.max(1, stops.length - 1)) * 0.8, angle: i * 2.5 + r() * 0.4 }))
+  if (out.length > 1)
+    extras.forEach((x, i) => {
+      const j = i % (out.length - 1)
+      out.push({ ...x, stop: false, u: (out[j].u + out[j + 1].u) / 2, angle: (out[j].angle + out[j + 1].angle) / 2 + Math.PI })
+    })
+  return out
 }
 
 const posterTextures = new Map<string, THREE.Texture>()

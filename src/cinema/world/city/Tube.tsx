@@ -7,7 +7,7 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { cinemaApi } from '../../../data/cinema/cinemaApi'
 import type { Movie } from '../../../data/cinema/types'
 import { stage } from '../stage'
-import { ease, IN, OUT, ride, type TubePath } from './flight'
+import { ease, IN, OUT, ride, type TubePath, wallPoint } from './flight'
 import { series } from './kit'
 import { makeStone } from './Monument'
 import { posterTexture, type Rider, ridersFor, signTexture, thing } from './riders'
@@ -76,14 +76,7 @@ export function makeTube(a: number, dir: 1 | -1, steps: number, r: number, h: nu
   return { path, back: a1 + dir * 0.35, exit: tB }
 }
 
-/** A point on the tube wall: `u` along, `angle` round, `off` from the middle (RADIUS is the wall). */
-function onWall(path: TubePath, u: number, angle: number, off: number, out: THREE.Vector3) {
-  const i = Math.round(THREE.MathUtils.clamp(u, 0, 1) * SAMPLES)
-  return out
-    .copy(path.at[i])
-    .addScaledVector(path.side[i], Math.cos(angle) * off)
-    .addScaledVector(path.lift[i], Math.sin(angle) * off)
-}
+const onWall = wallPoint
 
 function makeGlass() {
   return new THREE.ShaderMaterial({
@@ -238,6 +231,7 @@ function Mouth({ path, end }: { path: TubePath; end: boolean }) {
 /** The tube for the ride now, with everything in it. */
 export default function Tube({ few }: { few: boolean }) {
   const camera = useThree((s) => s.camera)
+  const size = useThree((s) => s.size)
   const [trip, setTrip] = useState<{ id: number; path: TubePath } | null>(null)
   const [city, setCity] = useState(-1)
   const [films, setFilms] = useState<Movie[]>([])
@@ -261,6 +255,15 @@ export default function Tube({ few }: { few: boolean }) {
   useEffect(() => () => geo?.dispose(), [geo])
   const target = stage.get().cities[city]
   const riders = useMemo(() => (trip && target ? ridersFor(target.id, films, few, trip.id) : []), [trip, target, films, few])
+  // Tell the camera where to pause: in front of each thing marked as a stop.
+  useEffect(() => {
+    if (!trip) return
+    // On a tall narrow screen, stand further back so the whole sign fits across.
+    const tall = size.height > size.width
+    const back = (r: Rider) => (r.kind === 'sign' ? (tall ? 6.2 : 3.4) : r.kind === 'poster' ? (tall ? 3.8 : 3.2) : 2.4)
+    ride.stops = riders.filter((r) => r.stop).map((r) => ({ u: r.u, angle: r.angle, off: r.off, back: back(r) }))
+    ride.stopsFor = trip.id
+  }, [riders, trip, size])
   const sign = useMemo(() => (target ? signTexture(target) : null), [target])
   useEffect(() => () => sign?.dispose(), [sign])
   const group = useRef<THREE.Group>(null)

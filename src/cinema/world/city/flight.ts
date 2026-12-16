@@ -1,4 +1,4 @@
-import type * as THREE from 'three'
+import * as THREE from 'three'
 
 // The ride from one city to the next through a tube of light. Written by the camera rig in
 // CityWorld, read by the tube, the riders in it and the island.
@@ -31,6 +31,35 @@ export interface TubePath {
   lift: THREE.Vector3[]
 }
 
+/** A stop in the tube: something on the wall the camera pauses in front of. */
+export interface Stop {
+  u: number
+  angle: number
+  off: number
+  /** How far back from it the camera stops. */
+  back: number
+}
+
+/** The middle of the tube at `u`, with its two sideways directions, smoothly between samples. */
+export function frameAt(path: TubePath, u: number, axis: THREE.Vector3, side: THREE.Vector3, lift: THREE.Vector3) {
+  const last = path.at.length - 1
+  const x = THREE.MathUtils.clamp(u, 0, 1) * last
+  const i = Math.min(last - 1, Math.floor(x))
+  const f = x - i
+  axis.lerpVectors(path.at[i], path.at[i + 1], f)
+  side.lerpVectors(path.side[i], path.side[i + 1], f).normalize()
+  lift.lerpVectors(path.lift[i], path.lift[i + 1], f).normalize()
+}
+
+const fa = new THREE.Vector3()
+const fs = new THREE.Vector3()
+const fl = new THREE.Vector3()
+/** A point inside the tube: `u` along, `angle` round, `off` from the middle. */
+export function wallPoint(path: TubePath, u: number, angle: number, off: number, out: THREE.Vector3) {
+  frameAt(path, u, fa, fs, fl)
+  return out.copy(fa).addScaledVector(fs, Math.cos(angle) * off).addScaledVector(fl, Math.sin(angle) * off)
+}
+
 export type Phase = 'idle' | 'out' | 'tube' | 'in'
 
 export const ride = {
@@ -47,6 +76,9 @@ export const ride = {
   /** Seconds inside the tube on this ride. */
   time: 2.2,
   tube: null as TubePath | null,
+  /** Where the camera pauses on this ride, and which ride they were laid out for. */
+  stops: [] as Stop[],
+  stopsFor: -1,
 }
 
 /** Smooth 0 to 1 between a and b. */

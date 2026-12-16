@@ -5,7 +5,7 @@ import { useTravel } from '../nav'
 import { useCities } from '../queries'
 import { glass, RoundButton, useArrowKeys } from '../ui/float'
 import { btn, count, plural } from '../ui/kit'
-import { rideTime, stepsBetween } from '../world/city/flight'
+import { ride } from '../world/city/flight'
 import { listen, stage, useStage } from '../world/stage'
 import { AllCities, CitySearch, useCityChoice, useWished } from './ChooseCity'
 
@@ -38,8 +38,15 @@ export default function City3D() {
     const i = cities.findIndex((x) => x.id === c.id)
     const near = i < 0 || i === cityAt
     if (i >= 0) stage.set({ cityAt: i })
-    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    window.setTimeout(() => choose(c), near ? 0 : calm ? 200 : rideTime(stepsBetween(cityAt, i, cities.length)) * 1000 + 300)
+    if (near) return choose(c)
+    // Wait for the ride there to finish, however long its stops take.
+    const from = performance.now()
+    const wait = () => {
+      const t = performance.now() - from
+      if ((ride.phase === 'idle' && t > 250) || t > 30000) choose(c)
+      else window.setTimeout(wait, 100)
+    }
+    window.setTimeout(wait, 250)
   }
   const latest = useRef({ turn, pick })
   latest.current = { turn, pick }
