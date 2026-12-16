@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { seeded } from '../../data/cinema/random'
 import type { CitySummary } from '../../data/cinema/types'
+import Backdrop from './city/Backdrop'
 import { ease, frameAt, IN, OUT, ride, type Stop, stepsBetween, type TubePath, tubeTime, wallPoint } from './city/flight'
 import { Fireworks, fx, Lanterns, Searchlights } from './city/fx'
 import Monument, { makeStone } from './city/Monument'
@@ -456,6 +457,7 @@ export default function CityWorld({ still, desktop }: { still: boolean; desktop:
       <Rig still={still} onShow={setShown} />
       <Sky top={top} low={low} glow={glow} still={still} />
       <Floor far={low} near="#ece4ff" rings still={still} />
+      {city && <Backdrop key={city.id} city={city.id} haze={low} glow={glow} still={still} desktop={desktop} />}
       <Motes count={desktop ? 150 : 60} spread={[34, 11, 30]} color="#ffffff" size={1.3} still={still} />
       <Searchlights still={still} few={!desktop} />
       <Lanterns count={desktop ? 34 : 14} still={still} />

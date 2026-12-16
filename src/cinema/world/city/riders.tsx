@@ -48,7 +48,7 @@ const THINGS: Record<string, Thing[]> = {
 }
 
 /** Films for the city ahead: its own languages first, then the most talked about. */
-function filmsFor(city: string, films: Movie[]) {
+export function filmsFor(city: string, films: Movie[]) {
   const speaks = SPEAKS[city] ?? ['Hindi']
   const rank = (m: Movie) => {
     const i = speaks.findIndex((l) => m.languages.includes(l))
