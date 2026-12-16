@@ -1,8 +1,9 @@
 // The 4DX room, driven by the trailer's clock while you are seated: the motion bases heave,
 // roll and pitch; wall fans blow wind through the room; rain falls from the ceiling bars; fog
 // rolls across the front; strobes flash for lightning; bubbles drift from the front corners;
-// water and air jets fire from the seat in front. One-off cues come from the effects timeline
-// (the backend's, or the reference's by default). With reduced motion everything is gentler
+// water and air jets fire from the seat in front. Everything follows the film's own clock: a
+// real video's time, or the drawn trailer's. Cues and scenes come from the effects track (the
+// film's own, or the reference's by default). With reduced motion everything is gentler
 // and there are no flashes; flashes can also be turned off on their own.
 //
 // Nothing here sets React state per frame: positions go straight into buffers, and the HUD's
@@ -14,7 +15,7 @@ import * as THREE from 'three'
 import { useRuntime } from '../context'
 import { canvasTexture, disposeTree } from '../lib/textures'
 import { useTheatreStore } from '../store/theatreStore'
-import { crossed, DEFAULT_4DX_EVENTS, fourDXLevels, NO_EFFECTS, type FourDXEvent, type FourDXLevels } from './fourdxTimeline'
+import { crossed, NO_EFFECTS, trackLevels, trackOf, type FourDXLevels, type FourDXProgramme } from './fourdxTimeline'
 
 const RAIN = 900
 const WIND = 500
@@ -31,7 +32,8 @@ interface Bubble {
   ph: number
 }
 
-export default function FourDX({ events = DEFAULT_4DX_EVENTS }: { events?: FourDXEvent[] }) {
+export default function FourDX({ programme }: { programme?: FourDXProgramme }) {
+  const track = useMemo(() => trackOf(programme), [programme])
   const { director, quality } = useRuntime()
   const store = useTheatreStore()
   const { cfg } = director
@@ -179,8 +181,10 @@ export default function FourDX({ events = DEFAULT_4DX_EVENTS }: { events?: FourD
     const flashes = st.flashesOn && !reduced
     f.frame++
 
-    if (seated && !director.videoPlaying)
-      for (const ev of events)
+    // A jump back (the video looped, or was seeked) only resets the clock; no cues fire.
+    const jumped = tt < f.last && f.last - tt < 5
+    if (seated && !jumped)
+      for (const ev of track.events)
         if (crossed(ev.at, f.last, tt)) {
           if (ev.type === 'water' && st.waterOn) {
             director.onSpray?.()
@@ -205,7 +209,7 @@ export default function FourDX({ events = DEFAULT_4DX_EVENTS }: { events?: FourD
         }
     f.last = tt
 
-    const target = seated && !director.videoPlaying ? fourDXLevels(tt) : NO_EFFECTS
+    const target = seated ? trackLevels(track, tt) : NO_EFFECTS
     const L = f.level
     for (const k of Object.keys(L) as (keyof FourDXLevels)[]) L[k] += (target[k] - L[k]) * Math.min(1, dt * 2)
     for (const k of Object.keys(f.pulse) as (keyof typeof f.pulse)[]) f.pulse[k] = Math.max(0, f.pulse[k] - dt)
@@ -220,7 +224,8 @@ export default function FourDX({ events = DEFAULT_4DX_EVENTS }: { events?: FourD
     mo.pitch = Math.sin(now * 1.1) * 0.035 * m - f.kick * 0.05
 
     // Lightning: the strobe light follows the screen's flashes.
-    const fl = flashes ? director.flash : 0
+    // The drawn trailer flashes its own lightning; with a video the strobe cues are the lightning.
+    const fl = flashes ? (director.videoPlaying ? f.pulse.strobe / 0.6 : director.flash) : 0
     const sl = built.strobeLight
     if (fl > 0.3) {
       sl.intensity = fl * 14
@@ -308,7 +313,7 @@ export default function FourDX({ events = DEFAULT_4DX_EVENTS }: { events?: FourD
         water: f.pulse.water > 0,
         rain: L.rain > 0.15,
         fog: L.fog > 0.15,
-        strobe: f.pulse.strobe > 0 || director.flash > 0.3,
+        strobe: f.pulse.strobe > 0 || fl > 0.3,
         bub: L.bub > 0.15,
         scent: f.pulse.scent > 0,
       }

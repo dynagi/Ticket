@@ -2,8 +2,10 @@
 // show's own format (2D, 3D, IMAX, 4DX or Dolby Atmos). `?format=imax` opens another format's
 // hall as a preview. The theatre's code and the 3D engine download only when this page opens.
 
+import files from 'virtual:movie-files'
 import { lazy, Suspense, useCallback } from 'react'
 import { useParams, useSearchParams } from 'react-router'
+import { THEATRE_TRAILERS } from '../../config/theatreTrailers'
 import { auditoriumOf, hallPrices, saveChosenSeat, soldSeats } from '../../data/cinema/hallSeats'
 import { useBack } from '../../cinema/nav'
 import { useBookedSeats, useShow } from '../../cinema/queries'
@@ -14,6 +16,10 @@ import type { TheatreMovie, TheatreShow } from './types'
 import LoaderShell from './ui/LoaderShell'
 
 const TheatreExperience = lazy(() => import('./TheatreExperience'))
+
+const there = new Set(files)
+/** A trailer made for this hall (a 4DX special, say), when its file is on this computer. */
+const hallTrailer = (movieId: string, format: FormatKey) => THEATRE_TRAILERS.find((t) => t.movieId === movieId && t.formats.includes(format) && there.has(t.video))
 
 export default function TheatrePage() {
   const { city = '', movieId = '', showId = '' } = useParams()
@@ -50,6 +56,7 @@ export default function TheatrePage() {
   const asked = params.get('format')
   const format = isFormatKey(asked) ? asked : own
   const auditorium = auditoriumOf(s.id)
+  const special = hallTrailer(m.id, format)
   const movie: TheatreMovie = {
     id: m.id,
     title: m.title,
@@ -58,7 +65,7 @@ export default function TheatrePage() {
     durationMin: m.durationMin || null,
     genre: m.genres[0] ?? null,
     posterUrl: m.posterUrl || null,
-    trailerUrl: m.screenClip?.url ?? null,
+    trailerUrl: special?.video ?? m.screenClip?.url ?? null,
   }
   const theShow: TheatreShow = { id: s.id, startsAt: s.start, auditorium, venue: theatre.name, format: s.format }
 
@@ -70,6 +77,7 @@ export default function TheatrePage() {
         show={theShow}
         bookedSeatIds={booked.data}
         prices={hallPrices(s.price, own)}
+        effectsTimeline={format === '4dx' ? special?.fx4 : undefined}
         previewBookedSeatIds={preview}
         onFormatChange={pickFormat}
         onSeatConfirm={confirm}

@@ -1,9 +1,9 @@
 import type { ChosenSeat } from './camera/director'
 import type { FormatConfig, FormatKey, Prices } from './config/formats'
 import type { Quality } from './context'
-import type { FourDXEvent } from './effects/fourdxTimeline'
+import type { FourDXEvent, FourDXProgramme, FourDXScene, FourDXTrack } from './effects/fourdxTimeline'
 
-export type { ChosenSeat, FormatConfig, FormatKey, FourDXEvent, Prices, Quality }
+export type { ChosenSeat, FormatConfig, FormatKey, FourDXEvent, FourDXProgramme, FourDXScene, FourDXTrack, Prices, Quality }
 
 export interface TheatreMovie {
   id: string
@@ -41,8 +41,12 @@ export interface TheatreProps {
   prices: Prices
   /** Changes to the format's hall (rows, screen, tiers…), laid over the built-in config. */
   layoutOverride?: Partial<FormatConfig>
-  /** 4DX cues along the trailer; the built-in timeline when left out. */
-  effectsTimeline?: FourDXEvent[]
+  /**
+   * 4DX programme for the trailer, timed in seconds of the video: one-off cues (water, strobe,
+   * scent, air) alone, or with scenes that set wind, rain, fog, motion and so on. The drawn
+   * trailer's own programme when left out.
+   */
+  effectsTimeline?: FourDXProgramme
   /** Called when you confirm a seat. The page takes the booking on from here. */
   onSeatConfirm: (seat: ChosenSeat) => void
   /** Leave the theatre (the back arrow). */

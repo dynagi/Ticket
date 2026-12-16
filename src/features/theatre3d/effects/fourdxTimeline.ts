@@ -44,6 +44,34 @@ export function fourDXLevels(t: number): FourDXLevels {
   return NO_EFFECTS
 }
 
+/** A stretch of a film with steady effects, such as a storm or a chase. */
+export interface FourDXScene {
+  /** Seconds into the video. */
+  from: number
+  to: number
+  /** How strong each effect is, 0 to 1; anything left out is off. */
+  levels: Partial<FourDXLevels>
+}
+
+/** A film's full 4DX programme: its one-off cues and its scenes. */
+export interface FourDXTrack {
+  events: FourDXEvent[]
+  /** Without scenes, the drawn trailer's own levels are used. */
+  scenes?: FourDXScene[]
+}
+
+/** The cues alone (the older form) or a whole track: either can come from the backend. */
+export type FourDXProgramme = FourDXEvent[] | FourDXTrack
+
+export const trackOf = (p: FourDXProgramme | undefined): FourDXTrack => (!p ? { events: DEFAULT_4DX_EVENTS } : Array.isArray(p) ? { events: p } : p)
+
+/** Effect levels at `t` on a track: its scenes when it has them, the drawn trailer's otherwise. */
+export function trackLevels(track: FourDXTrack, t: number): FourDXLevels {
+  if (!track.scenes) return fourDXLevels(t)
+  const s = track.scenes.find((x) => t >= x.from && t < x.to)
+  return s ? { ...NO_EFFECTS, ...s.levels } : NO_EFFECTS
+}
+
 /** The HUD's effect names, in order. */
 export const FX_NAMES: [keyof FourDXLevels | 'water' | 'strobe' | 'scent', string][] = [
   ['motion', 'Motion'],

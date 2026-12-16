@@ -14,7 +14,7 @@ import { TheatreStoreContext, type TheatreStore } from '../store/theatreStore'
 import type { TrailerInfo } from '../trailer/ProceduralTrailer'
 import AtmosObject from '../effects/AtmosObject'
 import FourDX from '../effects/FourDX'
-import type { FourDXEvent } from '../effects/fourdxTimeline'
+import type { FourDXProgramme } from '../effects/fourdxTimeline'
 import ThreeDPopouts from '../effects/ThreeDPopouts'
 import Audience from './Audience'
 import Projector from './Projector'
@@ -61,7 +61,7 @@ export interface TheatreCanvasProps {
   store: TheatreStore
   trailerUrl: string | null
   trailerInfo: TrailerInfo
-  effectsTimeline?: FourDXEvent[]
+  effectsTimeline?: FourDXProgramme
 }
 
 export default function TheatreCanvas({ runtime, store, trailerUrl, trailerInfo, effectsTimeline }: TheatreCanvasProps) {
@@ -86,7 +86,7 @@ export default function TheatreCanvas({ runtime, store, trailerUrl, trailerInfo,
           <Projector />
           <Speakers />
           {cfg.glasses && <ThreeDPopouts />}
-          {cfg.fx4 && <FourDX events={effectsTimeline} />}
+          {cfg.fx4 && <FourDX programme={effectsTimeline} />}
           {cfg.overhead && <AtmosObject />}
           <Atmosphere runtime={runtime} store={store} />
         </TheatreContext.Provider>
