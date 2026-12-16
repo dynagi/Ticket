@@ -1,8 +1,9 @@
 import type { ChosenSeat } from './camera/director'
-import type { Prices, TheatreLayout } from './config/theatreLayout'
+import type { FormatConfig, FormatKey, Prices } from './config/formats'
 import type { Quality } from './context'
+import type { FourDXEvent } from './effects/fourdxTimeline'
 
-export type { ChosenSeat, Prices, TheatreLayout, Quality }
+export type { ChosenSeat, FormatConfig, FormatKey, FourDXEvent, Prices, Quality }
 
 export interface TheatreMovie {
   id: string
@@ -25,24 +26,33 @@ export interface TheatreShow {
   auditorium: string
   /** The cinema's name, such as AURA Cinemas, Andheri. */
   venue?: string
-  /** 2D, 3D, IMAX… Defaults to 2D. */
+  /** The show's format as the site names it: 2D, 3D, IMAX 3D, 4DX or Dolby Atmos. Defaults to 2D. */
   format?: string
 }
 
-export interface Theatre2DProps {
+export interface TheatreProps {
+  /** The hall to open; the show's own format when left out. */
+  format?: FormatKey
   movie: TheatreMovie
   show: TheatreShow
-  /** The hall's shape; the standard 2D hall when left out. */
-  layout?: TheatreLayout
-  /** Seat ids already sold, such as ["A4", "F12"]. */
+  /** Seat ids already sold for this show, such as ["A4", "F12"]. */
   bookedSeatIds: readonly string[]
+  /** Price per tier key of the show's format, such as { classic: 180, prime: 280, recliner: 520 }. */
   prices: Prices
+  /** Changes to the format's hall (rows, screen, tiers…), laid over the built-in config. */
+  layoutOverride?: Partial<FormatConfig>
+  /** 4DX cues along the trailer; the built-in timeline when left out. */
+  effectsTimeline?: FourDXEvent[]
   /** Called when you confirm a seat. The page takes the booking on from here. */
   onSeatConfirm: (seat: ChosenSeat) => void
   /** Leave the theatre (the back arrow). */
   onExit: () => void
-  /** Swap to the plain 2D seat map. Hidden when left out. */
+  /** Swap to the plain 2D seat map ("Skip 3D"). Hidden when left out. */
   onUse2D?: () => void
+  /** Told when you switch to another format's hall, so the page can keep it in the address. */
+  onFormatChange?: (format: FormatKey) => void
+  /** Sold seats to show when previewing a format other than the show's; none when left out. */
+  previewBookedSeatIds?: (format: FormatKey) => readonly string[]
   /** Forces the drawing quality; picked from the device when left out. */
   quality?: Quality
 }

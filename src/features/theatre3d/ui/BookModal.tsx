@@ -2,11 +2,19 @@ import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { useRuntime } from '../context'
 import { useTheatre } from '../store/theatreStore'
 import type { TheatreMovie, TheatreShow } from '../types'
-import { formatOf, showWhen } from './format'
+import { FORMATS } from '../config/formats'
+import { showWhen } from './format'
 
-/** Confirms the seat before it goes on to booking. No payment happens here. */
-export default function BookModal({ movie, show }: { movie: TheatreMovie; show: TheatreShow }) {
-  const { director } = useRuntime()
+/** “an IMAX hall”, “a 4DX hall”. */
+const article = (label: string) => (/^[AEIOU]/.test(label) ? 'an' : 'a')
+
+/**
+ * Confirms the seat before it goes on to booking. No payment happens here. In a preview of
+ * another format's hall it explains that this show plays in a different hall instead, and
+ * offers that hall or the other showtimes: it never books a seat in the wrong hall.
+ */
+export default function BookModal({ movie, show, onExit }: { movie: TheatreMovie; show: TheatreShow; onExit: () => void }) {
+  const { director, showFormat, switchFormat } = useRuntime()
   const open = useTheatre((s) => s.bookOpen)
   const selected = useTheatre((s) => s.selected)
   const held = useTheatre((s) => s.held)
@@ -27,12 +35,14 @@ export default function BookModal({ movie, show }: { movie: TheatreMovie; show: 
   if (!open) return null
   const s = director.hall.seats[selected]
   if (!s) return null
-  const t = director.layout.tiers[s.tier]
+  const t = director.hall.tiers[s.tier]
+  const cfg = director.cfg
+  const preview = cfg.key !== showFormat
 
   // Keep Tab inside the box while it is open.
   const trap = (e: KeyboardEvent) => {
     if (e.key !== 'Tab') return
-    const items = [ok.current, no.current].filter((x): x is HTMLButtonElement => Boolean(x))
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'))
     const i = items.indexOf(document.activeElement as HTMLButtonElement)
     e.preventDefault()
     items[(i + (e.shiftKey ? -1 : 1) + items.length) % items.length]?.focus()
@@ -41,12 +51,12 @@ export default function BookModal({ movie, show }: { movie: TheatreMovie; show: 
   return (
     <div className="t3-modal" onKeyDown={trap} onClick={(e) => e.target === e.currentTarget && director.closeBook()}>
       <div className="glass" role="dialog" aria-modal="true" aria-labelledby="t3-book-title">
-        <h2 id="t3-book-title">Confirm your seat</h2>
+        <h2 id="t3-book-title">{preview ? `This show isn’t in ${cfg.label}` : 'Confirm your seat'}</h2>
         <div>
           <div className="t3-rowx">
             <span>Movie</span>
             <b>
-              {movie.title} · {formatOf(show)}
+              {movie.title} · {FORMATS[showFormat].label}
             </b>
           </div>
           <div className="t3-rowx">
@@ -65,6 +75,12 @@ export default function BookModal({ movie, show }: { movie: TheatreMovie; show: 
             <span>Price</span>
             <b>₹{director.seatPrice(s)}</b>
           </div>
+          {preview && (
+            <p className="t3-held" role="status">
+              You’re looking round {article(cfg.label)} {cfg.label} hall, but this show plays in {FORMATS[showFormat].label}. Open the {FORMATS[showFormat].label} hall to pick
+              your seat, or choose {article(cfg.label)} {cfg.label} show from the showtimes.
+            </p>
+          )}
           {done && (
             <p className="t3-held" role="status">
               {s.id} is saved for this booking. Payment isn’t connected yet, so nothing has been charged.
@@ -72,10 +88,21 @@ export default function BookModal({ movie, show }: { movie: TheatreMovie; show: 
           )}
         </div>
         <div className="t3-acts" style={{ marginTop: 16 }}>
-          {!done && (
-            <button ref={ok} type="button" className="b1" onClick={() => director.hold()}>
-              Hold this seat
-            </button>
+          {preview ? (
+            <>
+              <button ref={ok} type="button" className="b1" onClick={() => switchFormat(showFormat, true)}>
+                Open the {FORMATS[showFormat].label} hall
+              </button>
+              <button type="button" className="b2" onClick={onExit}>
+                See showtimes
+              </button>
+            </>
+          ) : (
+            !done && (
+              <button ref={ok} type="button" className="b1" onClick={() => director.hold()}>
+                Hold this seat
+              </button>
+            )
           )}
           <button ref={no} type="button" className="b2" onClick={() => director.closeBook()}>
             {done ? 'Back to my seat' : 'Not yet'}

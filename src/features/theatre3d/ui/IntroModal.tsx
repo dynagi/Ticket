@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { useRuntime } from '../context'
 import { useTheatre } from '../store/theatreStore'
+import { FormatPicker } from './FormatPicker'
 import type { TheatreMovie, TheatreShow } from '../types'
-import { formatOf, movieTags, showWhen } from './format'
+import { movieTags, showWhen } from './format'
 
 /** Drawn poster for a film with no poster image. */
 function DrawnPoster() {
@@ -29,12 +30,18 @@ function DrawnPoster() {
 export default function IntroModal({ movie, show, onUse2D }: { movie: TheatreMovie; show: TheatreShow; onUse2D?: () => void }) {
   const { director } = useRuntime()
   const open = useTheatre((s) => s.intro && s.ready)
+  const flashesOn = useTheatre((s) => s.flashesOn)
+  const cfg = director.cfg
   const yes = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (open) yes.current?.focus()
   }, [open])
   if (!open) return null
   const where = [show.venue, show.auditorium, showWhen(show.startsAt)].filter(Boolean).join(' · ')
+  const enter = (skip: boolean) => {
+    if (cfg.fx4) director.store.set({ flashNoticeSeen: true })
+    director.startWalk(skip)
+  }
   return (
     <div className="t3-intro">
       <div className="glass" role="dialog" aria-modal="true" aria-labelledby="t3-intro-title">
@@ -42,23 +49,40 @@ export default function IntroModal({ movie, show, onUse2D }: { movie: TheatreMov
           {movie.posterUrl ? <img src={movie.posterUrl} alt="" /> : <DrawnPoster />}
           <div>
             <b>{movie.title}</b>
-            <span style={{ fontSize: 13, opacity: 0.85 }}>In cinemas · {formatOf(show)}</span>
+            <span style={{ fontSize: 13, opacity: 0.85 }}>In cinemas · {cfg.label}</span>
           </div>
         </div>
         <div className="t3-ib">
           <div className="t3-where">{where}</div>
           <h1 id="t3-intro-title">{movie.title}</h1>
           <div className="t3-meta">
-            {movieTags(movie, show).map((t) => (
+            {movieTags(movie, { ...show, format: cfg.label }).map((t) => (
               <span key={t}>{t}</span>
             ))}
           </div>
+          <div className="t3-fl" id="t3-fmt-label">
+            Choose your screen
+          </div>
+          <FormatPicker />
+          <div className="t3-tag">{cfg.tag}</div>
+          {cfg.fx4 && (
+            <div className="t3-flash" role="note">
+              This hall uses strobe lights and lightning flashes.{' '}
+              {director.reduced ? (
+                'They stay off here, because your device asks for reduced motion.'
+              ) : (
+                <button type="button" className="t3-link" aria-pressed={!flashesOn} onClick={() => director.toggleFlashes()}>
+                  {flashesOn ? 'Turn flashes off' : 'Flashes are off. Turn them back on'}
+                </button>
+              )}
+            </div>
+          )}
           <div className="t3-ask">Do you want to walk inside the theatre and choose your seat yourself?</div>
           <div className="t3-acts">
-            <button ref={yes} type="button" className="b1" onClick={() => director.startWalk(false)}>
+            <button ref={yes} type="button" className="b1" onClick={() => enter(false)}>
               Yes, take me inside
             </button>
-            <button type="button" className="b2" onClick={() => director.startWalk(true)}>
+            <button type="button" className="b2" onClick={() => enter(true)}>
               Skip the walk, show seats
             </button>
           </div>

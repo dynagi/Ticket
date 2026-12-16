@@ -1,19 +1,21 @@
-// The seat step with 3D on: loads the show and its sold seats, then opens the theatre. The
-// theatre's code and the 3D engine download only when this page opens.
+// The seat step with 3D on: loads the show and its sold seats, then opens the theatre in the
+// show's own format (2D, 3D, IMAX, 4DX or Dolby Atmos). `?format=imax` opens another format's
+// hall as a preview. The theatre's code and the 3D engine download only when this page opens.
 
 import { lazy, Suspense, useCallback } from 'react'
 import { useParams, useSearchParams } from 'react-router'
-import { auditoriumOf, hallPrices, saveChosenSeat } from '../../data/cinema/hallSeats'
+import { auditoriumOf, hallPrices, saveChosenSeat, soldSeats } from '../../data/cinema/hallSeats'
 import { useBack } from '../../cinema/nav'
 import { useBookedSeats, useShow } from '../../cinema/queries'
 import Seats from '../../cinema/screens/Seats'
 import type { ChosenSeat } from './camera/director'
+import { formatKeyOf, isFormatKey, type FormatKey } from './config/formats'
 import type { TheatreMovie, TheatreShow } from './types'
 import LoaderShell from './ui/LoaderShell'
 
-const Theatre2DExperience = lazy(() => import('./Theatre2DExperience'))
+const TheatreExperience = lazy(() => import('./TheatreExperience'))
 
-export default function Theatre2DPage() {
+export default function TheatrePage() {
   const { city = '', movieId = '', showId = '' } = useParams()
   const [params, setParams] = useSearchParams()
   const show = useShow(city, movieId, showId)
@@ -21,6 +23,21 @@ export default function Theatre2DPage() {
   const back = useBack()
   const use2D = useCallback(() => setParams({ view: '2d' }, { replace: true }), [setParams])
   const confirm = useCallback((seat: ChosenSeat) => saveChosenSeat({ showId, id: seat.id, tier: seat.tier, price: seat.price }), [showId])
+  const showData = show.data?.show
+  const preview = useCallback((k: FormatKey) => (showData ? soldSeats(showData, k) : []), [showData])
+  const pickFormat = useCallback(
+    (k: FormatKey) =>
+      setParams(
+        (p) => {
+          const next = new URLSearchParams(p)
+          if (showData && k === formatKeyOf(showData.format)) next.delete('format')
+          else next.set('format', k)
+          return next
+        },
+        { replace: true },
+      ),
+    [setParams, showData],
+  )
 
   if (params.get('view') === '2d') return <Seats />
   if (show.isPending || booked.isPending) return <LoaderShell name="the theatre" />
@@ -29,6 +46,9 @@ export default function Theatre2DPage() {
   if (!data || !booked.data || new Date(data.show.start) < new Date() || data.show.availability === 'soldout') return <Seats />
 
   const { movie: m, theatre, show: s } = data
+  const own = formatKeyOf(s.format)
+  const asked = params.get('format')
+  const format = isFormatKey(asked) ? asked : own
   const auditorium = auditoriumOf(s.id)
   const movie: TheatreMovie = {
     id: m.id,
@@ -44,7 +64,18 @@ export default function Theatre2DPage() {
 
   return (
     <Suspense fallback={<LoaderShell name={auditorium} />}>
-      <Theatre2DExperience movie={movie} show={theShow} bookedSeatIds={booked.data} prices={hallPrices(s.price)} onSeatConfirm={confirm} onExit={back} onUse2D={use2D} />
+      <TheatreExperience
+        format={format}
+        movie={movie}
+        show={theShow}
+        bookedSeatIds={booked.data}
+        prices={hallPrices(s.price, own)}
+        previewBookedSeatIds={preview}
+        onFormatChange={pickFormat}
+        onSeatConfirm={confirm}
+        onExit={back}
+        onUse2D={use2D}
+      />
     </Suspense>
   )
 }

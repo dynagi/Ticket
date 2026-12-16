@@ -1,6 +1,6 @@
 import { useMemo, type ChangeEvent } from 'react'
 import { useRuntime } from '../context'
-import { seatsAround, type Seat } from '../lib/buildSeats'
+import { motionBase, seatsAround, type Seat } from '../lib/buildLayout'
 import { balanceText, clearanceLabel, fovLabel, lookUpLabel, offCentreLabel, seatMetrics, verdict } from '../lib/seatMetrics'
 import { useTheatre } from '../store/theatreStore'
 import SeatMatrix from './SeatMatrix'
@@ -27,11 +27,13 @@ function Around({ s, me }: { s: Seat | null; me: number }) {
 /** Everything about the seat you are sitting in. */
 export default function SeatInfoPanel() {
   const { director } = useRuntime()
-  const { hall, layout, prices } = director
+  const { hall, cfg } = director
   const seated = useTheatre((s) => s.mode === 'seated')
   const selected = useTheatre((s) => s.selected)
+  const glassesOn = useTheatre((s) => s.glassesOn)
+  const waterOn = useTheatre((s) => s.waterOn)
   const seat = hall.seats[selected]
-  const m = useMemo(() => (seat ? seatMetrics(layout, hall, seat) : null), [layout, hall, seat])
+  const m = useMemo(() => (seat ? seatMetrics(hall, seat) : null), [hall, seat])
 
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]
@@ -43,10 +45,14 @@ export default function SeatInfoPanel() {
   }
 
   if (!seat || !m) return <aside className="glass t3-panel off" aria-hidden="true" />
-  const t = layout.tiers[seat.tier]
+  const t = hall.tiers[seat.tier]
   const row = hall.rows[seat.row]
-  const max = Math.max(...m.main.map((x) => x.metres), m.nearestLeft, m.nearestRight, m.nearestRear)
-  const bar = (name: string, d: number) => (
+  const max = Math.max(...[...m.main.map((x) => x.metres), m.nearestLeft, m.nearestRight, m.nearestRear, m.nearestOverhead].filter((d): d is number => d !== null))
+  const sp = hall.speakers
+  const speakerCount = sp.main.length - 1 + sp.walls.length + sp.rear.length + sp.overhead.length
+  const base = t.motion ? motionBase(hall, seat) : []
+  const bar = (name: string, d: number | null) =>
+    d === null ? null : (
     <div className="t3-sp" key={name}>
       <span>{name}</span>
       <div className="tr">
@@ -65,10 +71,10 @@ export default function SeatInfoPanel() {
         <div className="t3-seatno">{seat.id}</div>
         <div>
           <b style={{ fontSize: 18 }}>
-            {t.name} · ₹{prices[seat.tier]}
+            {t.name} · ₹{director.seatPrice(seat)}
           </b>
           <div className="sub">
-            Row {row.letter} · Seat {seat.number} · {BLOCK[seat.block]} block{seat.edge ? ' · aisle seat' : ''}
+            {cfg.label} · Row {row.letter} · Seat {seat.number} · {BLOCK[seat.block]} block{seat.edge ? ' · aisle seat' : ''}
           </div>
         </div>
         <div className="t3-sc">
@@ -78,6 +84,28 @@ export default function SeatInfoPanel() {
       </div>
       <p className="t3-verdict">{verdict(m.score)}</p>
       </div>
+      {cfg.glasses && (
+        <div className="t3-bal">
+          3D glasses: <b>{glassesOn ? 'on' : 'off'}</b>.{' '}
+          {glassesOn
+            ? 'Each eye gets its own image, so things float in front of the screen. The picture is a bit dimmer through the lenses.'
+            : 'Without glasses you see both eye images at once, so the picture looks doubled and blurry.'}
+        </div>
+      )}
+      {base.length > 0 && (
+        <div className="t3-bal">
+          Your motion base:{' '}
+          <b>
+            {base[0].id}–{base[base.length - 1].id}
+          </b>{' '}
+          move together. Water at your seat: <b>{waterOn ? 'on' : 'off'}</b>.
+        </div>
+      )}
+      {m.nearestOverhead !== null && (
+        <div className="t3-bal">
+          Nearest overhead speaker: <b>{m.nearestOverhead.toFixed(1)} m</b> from your ears{cfg.atmos ? `, one of ${speakerCount} speakers in this room` : ''}.
+        </div>
+      )}
       <div className="t3-g2">
         <div className="t3-st">
           <small>Distance to screen</small>
@@ -89,7 +117,7 @@ export default function SeatInfoPanel() {
         <div className="t3-st">
           <small>Screen fills</small>
           <b>{m.fov.toFixed(0)}°</b>
-          <em>{fovLabel(m.fov)}</em>
+          <em>{fovLabel(m.fov, cfg)}</em>
         </div>
         <div className="t3-st">
           <small>Looking up</small>
@@ -102,7 +130,7 @@ export default function SeatInfoPanel() {
           <em>{offCentreLabel(m.offCentre)}</em>
         </div>
         <div className="t3-st">
-          <small>Seat height above floor</small>
+          <small>Floor height</small>
           <b>{seat.y.toFixed(2)} m</b>
           <em>{seat.y > 0.5 ? 'Stadium step, raised' : 'Flat front section'}</em>
         </div>
@@ -122,9 +150,19 @@ export default function SeatInfoPanel() {
       {bar('Nearest left wall', m.nearestLeft)}
       {bar('Nearest right wall', m.nearestRight)}
       {bar('Nearest rear', m.nearestRear)}
+      {bar('Nearest overhead', m.nearestOverhead)}
       <div className="t3-bal">
         {balanceText(left.metres, right.metres)} Sound score {m.sound}/100.
       </div>
+      <h3>This auditorium</h3>
+      <dl className="t3-fa">
+        {cfg.facts.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
       <h3>Seats around you</h3>
       <div className="t3-nb">
         {around.map((s, k) => (
@@ -137,10 +175,10 @@ export default function SeatInfoPanel() {
       <h3>Seat map</h3>
       <SeatMatrix selected={selected} />
       <div className="t3-lg">
-        {layout.tierOrder.map((k) => (
-          <span key={k}>
-            <i style={{ background: layout.tiers[k].colour }} />
-            {layout.tiers[k].name}
+        {cfg.tiers.map((x) => (
+          <span key={x.key}>
+            <i style={{ background: x.colour }} />
+            {x.name}
           </span>
         ))}
         <span>

@@ -1,6 +1,6 @@
 import { useRef, type KeyboardEvent } from 'react'
 import { useRuntime } from '../context'
-import { seatNear } from '../lib/buildSeats'
+import { seatNear } from '../lib/buildLayout'
 
 const BOOKED = '#4a4758'
 const YOU = '#ffc83d'
@@ -11,7 +11,7 @@ const YOU = '#ffc83d'
  */
 export default function SeatMatrix({ selected }: { selected: number }) {
   const { director } = useRuntime()
-  const { hall, layout } = director
+  const { hall } = director
   const box = useRef<HTMLDivElement>(null)
 
   const pick = (i: number) => {
@@ -44,7 +44,8 @@ export default function SeatMatrix({ selected }: { selected: number }) {
         for (let i = r.first; i <= r.last; i++) {
           const q = hall.seats[i]
           if (i > r.first && hall.seats[i - 1].block !== q.block) cells.push(<i key={`g${i}`} className="gap" />)
-          const bg = i === selected ? YOU : q.booked ? BOOKED : layout.tiers[q.tier].colour
+          const t = hall.tiers[q.tier]
+          const bg = i === selected ? YOU : q.booked ? BOOKED : t.colour
           cells.push(
             <button
               key={i}
@@ -52,10 +53,10 @@ export default function SeatMatrix({ selected }: { selected: number }) {
               data-i={i}
               tabIndex={i === selected ? 0 : -1}
               title={`${q.id}${q.booked ? ' booked' : ''}`}
-              aria-label={`${q.id}, ${layout.tiers[q.tier].name}${i === selected ? ', your seat' : q.booked ? ', booked' : ', free'}`}
+              aria-label={`${q.id}, ${t.name}${i === selected ? ', your seat' : q.booked ? ', booked' : ', free'}`}
               aria-disabled={q.booked}
               onClick={() => pick(i)}
-              style={{ width: q.tier === 'recliner' ? 17 : 9, background: bg }}
+              style={{ width: t.recliner ? 17 : 9, background: bg }}
             />,
           )
         }
