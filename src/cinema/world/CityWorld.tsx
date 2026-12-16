@@ -4,12 +4,13 @@ import * as THREE from 'three'
 import { seeded } from '../../data/cinema/random'
 import type { CitySummary } from '../../data/cinema/types'
 import { Fireworks, fx, Lanterns, Searchlights } from './city/fx'
+import { flight, flightTime, liftAt, RING, stepsBetween } from './city/flight'
+import Journey, { Route } from './city/Journey'
 import Monument, { makeStone } from './city/Monument'
 import { flat, Floor, makeBeam, makeText, Motes, Ready, Sky, StageCamera, useCleanScene, useDragTurn, useOwn, useWide } from './parts'
 import { makeSolid } from './solid'
 import { acts, stage, useStage } from './stage'
 
-const RING = 9.2
 /** Seconds a monument takes to assemble itself. */
 const BUILD = 1.9
 const SHOW_COLOURS = ['#ff5fa2', '#ffc83d', '#7c5cff', '#3ee6d2', '#ff8a3d']
@@ -89,7 +90,9 @@ function Island({ city, index, total, own }: { city: CitySummary; index: number;
       sparked.current = false
     }
     wasFront.current = front
-    build.current = own.still ? 1 : Math.min(1, build.current + dt / BUILD)
+    // While the camera is still on its way, the monument ahead waits to build until it is in sight.
+    const waiting = front && flight.on && flight.p < 0.72
+    build.current = own.still ? 1 : waiting ? Math.min(build.current, 0) : Math.min(1, build.current + dt / BUILD)
     const u = stone.uniforms
     u.uBuild.value = Math.max(0, build.current)
     u.uTime.value = own.still ? 0 : clock.elapsedTime
@@ -208,6 +211,7 @@ export default function CityWorld({ still, desktop }: { still: boolean; desktop:
   useEffect(() => {
     if (still || !all.length) return
     const first = shownAt.current === null
+    const steps = first ? 0 : stepsBetween(shownAt.current ?? at, at, all.length)
     shownAt.current = at
     const r = seeded(`show:${at}:${Date.now()}`)
     const shots = first ? 5 : 3
@@ -216,21 +220,64 @@ export default function CityWorld({ still, desktop }: { still: boolean; desktop:
         window.setTimeout(
           // Out to either side of the heading, over the islands beside the one in front.
           () => fx.burst(new THREE.Vector3((i % 2 ? 1 : -1) * (3.6 + r() * 3.2), 4.6 + r() * 1.8, RING - 4 - r() * 3), SHOW_COLOURS[Math.floor(r() * SHOW_COLOURS.length)], 2.0 + r() * 0.8),
-          (first ? 2600 : BUILD * 1000) + i * 380,
+          (first ? 2600 : (flightTime(steps) * 0.7 + BUILD) * 1000) + i * 380,
         ),
       ),
     )
   }, [at, all.length, still])
   useEffect(() => () => timers.current.forEach(window.clearTimeout), [])
 
+  // A journey from the city in front to the one chosen: where the ring started, how far it turns.
+  const trip = useRef({ at: -1, start: 0, gap: 0, time: 1, carry: 0 })
+  useEffect(
+    () => () => {
+      flight.on = false
+      flight.p = 0
+      flight.lift = 0
+    },
+    [],
+  )
+
   useFrame((_, dt) => {
     const g = ring.current
-    if (!g || !all.length) return
-    const goal = -((stage.get().cityAt + drag.current) / all.length) * Math.PI * 2
+    const n = all.length
+    if (!g || !n) return
+    const idx = stage.get().cityAt
+    const goal = -((idx + drag.current) / n) * Math.PI * 2
     if (turn.current === null) turn.current = goal
-    // The short way round.
-    const gap = Math.atan2(Math.sin(goal - turn.current), Math.cos(goal - turn.current))
-    turn.current += gap * (still ? 1 : Math.min(1, dt * 4.5))
+    const j = trip.current
+    if (j.at !== idx) {
+      const first = j.at < 0
+      j.at = idx
+      const aim = -(idx / n) * Math.PI * 2
+      const gap = Math.atan2(Math.sin(aim - turn.current), Math.cos(aim - turn.current))
+      // The island nearest the front right now: the route starts there, even mid-flight.
+      const near = ((Math.round((-turn.current / (Math.PI * 2)) * n) % n) + n) % n
+      const steps = stepsBetween(near, idx, n)
+      if (!first && !still && Math.abs(gap) > 0.02) {
+        j.start = turn.current
+        j.gap = gap
+        j.time = flightTime(steps || Math.sign(gap))
+        j.carry = flight.on ? flight.lift : 0
+        Object.assign(flight, { on: true, id: flight.id + 1, p: 0, dir: gap > 0 ? 1 : -1, from: near, to: idx, steps: steps || Math.sign(gap), n })
+      }
+    }
+    if (flight.on) {
+      flight.p = Math.min(1, flight.p + dt / j.time)
+      const p = flight.p
+      // Lift off, sweep round, settle: the turn happens in the middle of the flight.
+      const q = THREE.MathUtils.clamp((p - 0.12) / 0.76, 0, 1)
+      turn.current = j.start + j.gap * q * q * q * (q * (q * 6 - 15) + 10)
+      flight.lift = Math.max(liftAt(p), j.carry * (1 - THREE.MathUtils.smoothstep(p, 0.5, 1)))
+      if (p >= 1) {
+        flight.on = false
+        flight.lift = 0
+      }
+    } else {
+      // The short way round.
+      const gap = Math.atan2(Math.sin(goal - turn.current), Math.cos(goal - turn.current))
+      turn.current += gap * (still ? 1 : Math.min(1, dt * 4.5))
+    }
     g.rotation.y = turn.current
   })
 
@@ -239,14 +286,19 @@ export default function CityWorld({ still, desktop }: { still: boolean; desktop:
       <StageCamera
         still={still}
         from={[0, 7, 12]}
-        speed={leaving ? 4 : 2.2}
-        shot={() =>
-          stage.get().leaving
-            ? { pos: [0, 2.1, 13.2], look: [0, 1.7, 7.5], fov: 48 }
-            : wide
-              ? { pos: [0, 4.2, 20.5], look: [0, 1.5, 4], fov: 42, shift: [0, 0.04] }
-              : { pos: [0, 4.8, 25], look: [0, 1.4, 4], fov: 52, shift: [0, 0.07] }
-        }
+        speed={leaving ? 4 : 2.6}
+        shot={() => {
+          if (stage.get().leaving) return { pos: [0, 2.1, 13.2], look: [0, 1.7, 7.5], fov: 48 }
+          const s = wide ? { pos: [0, 4.2, 20.5], look: [0, 1.5, 4], fov: 42, shift: [0, 0.04] } : { pos: [0, 4.8, 25], look: [0, 1.4, 4], fov: 52, shift: [0, 0.07] }
+          // In flight: up and back, leaning into the turn, the view widening with the speed.
+          const l = flight.lift
+          return {
+            pos: [s.pos[0] - flight.dir * l * 1.5, s.pos[1] + l * 4.4, s.pos[2] + l * 3.5],
+            look: [s.look[0], s.look[1] - l * 0.6, s.look[2] - l * 1.5],
+            fov: s.fov + l * 9,
+            shift: s.shift as [number, number],
+          }
+        }}
       />
       <Sky top={top} low={low} glow={glow} still={still} />
       <Floor far={low} near="#ece4ff" rings still={still} />
@@ -259,7 +311,9 @@ export default function CityWorld({ still, desktop }: { still: boolean; desktop:
         {all.map((c, i) => (
           <Island key={c.id} city={c} index={i} total={all.length} own={own} />
         ))}
+        {!still && <Route />}
       </group>
+      {!still && <Journey few={!desktop} />}
       {all.length > 0 && <Ready />}
     </>
   )

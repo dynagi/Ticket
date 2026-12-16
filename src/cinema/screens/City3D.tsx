@@ -5,6 +5,7 @@ import { useTravel } from '../nav'
 import { useCities } from '../queries'
 import { glass, RoundButton, useArrowKeys } from '../ui/float'
 import { btn, count, plural } from '../ui/kit'
+import { flightTime, stepsBetween } from '../world/city/flight'
 import { listen, stage, useStage } from '../world/stage'
 import { AllCities, CitySearch, useCityChoice, useWished } from './ChooseCity'
 
@@ -31,12 +32,14 @@ export default function City3D() {
     const { cities, cityAt } = stage.get()
     if (cities.length) stage.set({ cityAt: (((cityAt + by) % cities.length) + cities.length) % cities.length })
   }
-  /** Bring the city to the front first, so the camera flies into the right one. */
+  /** Fly to the city first, so the camera goes into the right one; then on to its films. */
   const pick = (c: CitySummary) => {
-    const i = stage.get().cities.findIndex((x) => x.id === c.id)
-    const near = i < 0 || i === stage.get().cityAt
+    const { cities, cityAt } = stage.get()
+    const i = cities.findIndex((x) => x.id === c.id)
+    const near = i < 0 || i === cityAt
     if (i >= 0) stage.set({ cityAt: i })
-    window.setTimeout(() => choose(c), near ? 0 : 520)
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    window.setTimeout(() => choose(c), near ? 0 : calm ? 200 : flightTime(stepsBetween(cityAt, i, cities.length)) * 1000 + 300)
   }
   const latest = useRef({ turn, pick })
   latest.current = { turn, pick }
