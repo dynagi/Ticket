@@ -21,7 +21,9 @@ function Rail() {
   const walking = useAir((s) => s.walkingTo)
   const choices = useAir((s) => s)
   return (
-    <nav aria-label="The journey" className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+    // On a phone the eight steps are one row: numbers, with only the current step named. A wide
+    // screen names them all.
+    <nav aria-label="The journey" className="pointer-events-auto flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto md:flex-wrap md:gap-1.5">
       {STEPS.map((s, i) => {
         const open = reachable(s, choices)
         const now = s === step
@@ -32,7 +34,9 @@ function Rail() {
             disabled={!open || now || walking !== null}
             onClick={() => (['bus', 'cabin'].includes(s) ? air.set({ step: s }) : walkTo(s))}
             aria-current={now ? 'step' : undefined}
-            className={`rounded-full px-3 py-1.5 text-xs font-semibold tracking-wide transition ${
+            aria-label={`${i + 1}. ${STEP_NAMES[s]}`}
+            title={STEP_NAMES[s]}
+            className={`shrink-0 rounded-full px-2.5 py-1.5 text-xs font-semibold tracking-wide transition md:px-3 ${
               now
                 ? 'bg-ivory text-umber'
                 : open
@@ -40,8 +44,8 @@ function Rail() {
                   : 'bg-white/5 text-ivory/35'
             }`}
           >
-            <span className="mr-1.5 opacity-60">{i + 1}</span>
-            {STEP_NAMES[s]}
+            <span className={`opacity-60 ${now ? 'mr-1.5' : 'md:mr-1.5'}`}>{i + 1}</span>
+            <span className={now ? '' : 'hidden md:inline'}>{STEP_NAMES[s]}</span>
           </button>
         )
       })}
@@ -53,9 +57,28 @@ function Rail() {
 function Pass() {
   const c = useAir((s) => s)
   const sum = useMemo(() => bill(c), [c])
+  const [open, setOpen] = useState(false)
   if (!c.flight) return null
   return (
-    <aside className="pointer-events-auto w-72 rounded-2xl bg-umber/85 p-4 text-ivory ring-1 ring-white/15 backdrop-blur">
+    <aside className="pointer-events-auto w-full rounded-2xl bg-umber/85 p-3 text-ivory ring-1 ring-white/15 backdrop-blur md:w-72 md:p-4">
+      {/* On a phone the pass folds to one line — the route and the running total — so it does
+          not stand between you and the terminal. */}
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 text-left md:hidden"
+      >
+        <span className="font-display text-lg">
+          {c.flight.from.code} <span className="text-ivory/40">→</span> {c.flight.to.code}
+          {c.seat && <span className="ml-2 text-sm text-aqua">{c.seat}</span>}
+        </span>
+        <span className="flex items-center gap-2 text-sm tabular-nums">
+          {money(sum.total)}
+          <span aria-hidden="true" className={`text-ivory/60 transition ${open ? 'rotate-180' : ''}`}>▾</span>
+        </span>
+      </button>
+      <div className={open ? 'mt-2 md:mt-0' : 'hidden md:block'}>
       <p className="text-[11px] uppercase tracking-[0.18em] text-ivory/55">Boarding pass</p>
       <p className="mt-1 font-display text-2xl">
         {c.flight.from.code} <span className="text-ivory/40">→</span> {c.flight.to.code}
@@ -86,6 +109,7 @@ function Pass() {
         </div>
       </dl>
       {c.paid && <p className="mt-2 text-xs font-semibold uppercase tracking-wider text-aqua">Paid</p>}
+      </div>
     </aside>
   )
 }
@@ -235,10 +259,27 @@ function Counter() {
   const over = overweight(c)
   const next = STEPS[STEPS.indexOf(step) + 1] ?? null
   const canGo = step === 'baggage' ? true : stop === null
+  // Folded on a phone, to give the picture back; it opens again at the next counter.
+  const [folded, setFolded] = useState<string | null>(null)
+  const shut = folded === step
   return (
-    <section className="pointer-events-auto w-80 rounded-2xl bg-umber/85 p-4 text-ivory ring-1 ring-white/15 backdrop-blur">
-      <h2 className="font-display text-xl">{STEP_NAMES[step]}</h2>
-      <p className="text-[11px] uppercase tracking-wider text-aqua/80">{WHAT_TO_DO[step] ?? ''}</p>
+    <section className="pointer-events-auto w-full rounded-2xl bg-umber/85 p-3 text-ivory ring-1 ring-white/15 backdrop-blur md:w-80 md:p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-lg md:text-xl">{STEP_NAMES[step]}</h2>
+          <p className="text-[11px] uppercase tracking-wider text-aqua/80">{WHAT_TO_DO[step] ?? ''}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setFolded(shut ? null : step)}
+          aria-expanded={!shut}
+          aria-label={shut ? 'Show the counter' : 'Fold the counter away'}
+          className="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-ivory/80 md:hidden"
+        >
+          {shut ? 'Show' : 'Hide'}
+        </button>
+      </div>
+      <div className={shut ? 'hidden md:block' : ''}>
       {step === 'ticket' && (
         <>
           <p className="mt-1 text-sm text-ivory/75">
@@ -333,6 +374,7 @@ function Counter() {
           {next === 'bus' ? 'Board the bus' : next === 'cabin' ? 'Climb aboard' : `On to the ${STEP_NAMES[next].toLowerCase()}`}
         </button>
       )}
+      </div>
     </section>
   )
 }
@@ -524,11 +566,11 @@ function Pad() {
   return (
     <div className="pointer-events-auto grid grid-cols-3 gap-1 md:hidden" aria-hidden="true">
       <span />
-      <button type="button" {...hold(0, 1)} className="rounded-lg bg-white/15 p-3 text-ivory backdrop-blur">▲</button>
+      <button type="button" {...hold(0, 1)} className="rounded-lg bg-white/15 p-2.5 text-ivory backdrop-blur">▲</button>
       <span />
-      <button type="button" onPointerDown={() => air.set({ turn: 1 })} onPointerUp={() => air.set({ turn: 0 })} onPointerLeave={() => air.set({ turn: 0 })} className="rounded-lg bg-white/15 p-3 text-ivory backdrop-blur">◀</button>
-      <button type="button" {...hold(0, -1)} className="rounded-lg bg-white/15 p-3 text-ivory backdrop-blur">▼</button>
-      <button type="button" onPointerDown={() => air.set({ turn: -1 })} onPointerUp={() => air.set({ turn: 0 })} onPointerLeave={() => air.set({ turn: 0 })} className="rounded-lg bg-white/15 p-3 text-ivory backdrop-blur">▶</button>
+      <button type="button" onPointerDown={() => air.set({ turn: 1 })} onPointerUp={() => air.set({ turn: 0 })} onPointerLeave={() => air.set({ turn: 0 })} className="rounded-lg bg-white/15 p-2.5 text-ivory backdrop-blur">◀</button>
+      <button type="button" {...hold(0, -1)} className="rounded-lg bg-white/15 p-2.5 text-ivory backdrop-blur">▼</button>
+      <button type="button" onPointerDown={() => air.set({ turn: -1 })} onPointerUp={() => air.set({ turn: 0 })} onPointerLeave={() => air.set({ turn: 0 })} className="rounded-lg bg-white/15 p-2.5 text-ivory backdrop-blur">▶</button>
     </div>
   )
 }
@@ -646,8 +688,26 @@ function BackToCity({ tone = 'quiet' }: { tone?: 'quiet' | 'loud' }) {
       onClick={leave}
       className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-umber/85 px-3 py-1.5 text-xs font-semibold text-ivory/85 ring-1 ring-white/15 backdrop-blur transition hover:text-ivory hover:ring-white/40"
     >
-      <span aria-hidden="true">←</span> Back to the city
+      <span aria-hidden="true">←</span> <span className="md:hidden">City</span>
+      <span className="hidden md:inline">Back to the city</span>
     </button>
+  )
+}
+
+/**
+ * The ride out to the aircraft is filmed: black bars close in top and bottom, to a widescreen
+ * frame, and open again once you are aboard.
+ */
+function Letterbox() {
+  const step = useAir((s) => s.step)
+  const on = step === 'bus'
+  const bar = 'pointer-events-none fixed inset-x-0 h-[11vh] bg-black transition-transform duration-1000 ease-out motion-reduce:transition-none'
+  // Drawn under the controls (which sit a layer above), over the picture.
+  return (
+    <>
+      <div aria-hidden="true" className={`${bar} top-0 ${on ? 'translate-y-0' : '-translate-y-full'}`} />
+      <div aria-hidden="true" className={`${bar} bottom-0 ${on ? 'translate-y-0' : 'translate-y-full'}`} />
+    </>
   )
 }
 
@@ -657,18 +717,21 @@ export default function FlightsApp() {
     if (!day) air.set({ day: dayKey() })
   }, [day])
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 font-body text-ivory md:p-5">
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between gap-2 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] font-body text-ivory sm:p-3 md:p-5">
+      <Letterbox />
       <Welcome />
-      <header className="flex flex-wrap items-start justify-between gap-3">
+      <header className="relative z-10 flex items-start justify-between gap-2 md:gap-3">
         <Rail />
         <BackToCity />
       </header>
-      <div className="flex items-end justify-between gap-3">
-        <div className="flex flex-col gap-3">
+      {/* A phone stacks the thumb pad over a full-width sheet that leaves the top half of the
+          screen to the terminal; a wide screen keeps the pad and the panel in opposite corners. */}
+      <div className="relative z-10 flex flex-col gap-2 md:flex-row md:items-end md:justify-between md:gap-3">
+        <div className="flex flex-row items-end justify-between gap-2 md:flex-col md:items-start md:gap-3">
           <Pad />
           <Doorstep />
         </div>
-        <div className="flex max-h-[76dvh] flex-col gap-3 overflow-y-auto">
+        <div className="flex max-h-[50dvh] w-full flex-col gap-2 overflow-y-auto overscroll-contain md:max-h-[76dvh] md:w-auto md:gap-3">
           <Counter />
           <Pass />
         </div>

@@ -11,6 +11,7 @@ import { deskNear, obstacles, routeTo, standAt, deskFor, walk } from './terminal
 import { BOOM, chaseShot } from './chase'
 import type { AirMats } from './mats'
 import { Traveller, type TravellerHandle } from './traveller'
+import { fitFov } from './lens'
 
 const PACE = 4.4
 const RUN = 8.2
@@ -151,9 +152,12 @@ export default function Walker({ still, mats }: { still: boolean; mats: AirMats 
     camera.position.lerp(eye, still ? 1 : 1 - Math.exp(-7 * raw))
     aim.set(...shot.aim)
     camera.lookAt(aim)
-    if (camera instanceof THREE.PerspectiveCamera && camera.fov !== 58) {
-      camera.fov = 58
-      camera.updateProjectionMatrix()
+    if (camera instanceof THREE.PerspectiveCamera) {
+      const lens = fitFov(58, camera.aspect)
+      if (Math.abs(camera.fov - lens) > 0.01) {
+        camera.fov = lens
+        camera.updateProjectionMatrix()
+      }
     }
 
     // The store only hears about the walk a few times a second: it is for the map and the prompt,

@@ -19,6 +19,7 @@ import { useBudget } from './budget'
 import { useWaves } from './staged'
 import { useAirMats, type AirMats } from './mats'
 import { B, C, Reveal, span, Words } from './parts'
+import { fitFov } from './lens'
 
 const FREE = new THREE.Color('#9a52aa')
 const TAKEN = new THREE.Color('#4b4450')
@@ -677,7 +678,7 @@ function Look({ plan, still }: { plan: CabinPlan; still: boolean }) {
     camera.position.copy(pose.current)
     camera.lookAt(aim.current)
     if (camera instanceof THREE.PerspectiveCamera) {
-      const fov = camera.fov + (shot.fov - camera.fov) * Math.min(1, dt * 2.4)
+      const fov = camera.fov + (fitFov(shot.fov, camera.aspect) - camera.fov) * Math.min(1, dt * 2.4)
       if (Math.abs(fov - camera.fov) > 0.01) {
         camera.fov = fov
         camera.updateProjectionMatrix()

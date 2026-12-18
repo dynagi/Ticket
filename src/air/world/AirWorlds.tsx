@@ -10,7 +10,8 @@ import { Airfield, Airliner, STANDS, STAND_Z, doorAt, stepsFor } from './airfiel
 import { Bus } from './gate'
 import { useAirMats } from './mats'
 import { B, C, Reveal, Words } from './parts'
-import { busAt, rideCamera, RIDE_SECONDS } from './ride'
+import { busAt, filmCamera, HERO_SECONDS, RIDE_SECONDS } from './ride'
+import { fitFov } from './lens'
 import { HALL } from './terminal'
 
 const TerminalWorld = lazy(() => import('./TerminalWorld'))
@@ -30,18 +31,22 @@ function RideWorld({ still, desktop }: { still: boolean; desktop: boolean }) {
 
   useFrame(({ clock }) => {
     if (from.current === null) from.current = clock.elapsedTime
-    const k = still ? 1 : Math.min(1, (clock.elapsedTime - from.current) / RIDE_SECONDS)
-    setT(k)
-    const shot = rideCamera(k, stand, wide)
+    const seconds = still ? RIDE_SECONDS + HERO_SECONDS : clock.elapsedTime - from.current
+    const k = Math.min(1, seconds / RIDE_SECONDS)
+    if (k !== t) setT(k)
+    const shot = filmCamera(seconds, stand, wide)
     camera.position.set(...shot.pos)
     aim.current.set(...shot.look)
     camera.lookAt(aim.current)
-    if (camera instanceof THREE.PerspectiveCamera && camera.fov !== 66) {
-      camera.fov = 66
-      camera.updateProjectionMatrix()
+    if (camera instanceof THREE.PerspectiveCamera) {
+      const lens = fitFov(shot.fov, camera.aspect)
+      if (Math.abs(camera.fov - lens) > 0.01) {
+        camera.fov = lens
+        camera.updateProjectionMatrix()
+      }
     }
-    // At the aircraft's steps, the journey carries on inside.
-    if (k >= 1 && air.get().step === 'bus') air.set({ step: 'cabin' })
+    // Once the closing shot has had its moment, the journey carries on inside.
+    if (seconds >= RIDE_SECONDS + HERO_SECONDS && air.get().step === 'bus') air.set({ step: 'cabin' })
   })
 
   const pose = busAt(t, stand, wide)
@@ -49,8 +54,12 @@ function RideWorld({ still, desktop }: { still: boolean; desktop: boolean }) {
   const run = stepsFor(door.sill)
   return (
     <Reveal>
-      <hemisphereLight args={['#dfeaff', '#6c6a62', 1.1]} />
-      <directionalLight position={[60, 90, 40]} intensity={1.5} castShadow={desktop} />
+      {/* Late-afternoon light: a warm sun low over the terminal's shoulder, and a cooler one from
+          beyond the aircraft that rims its spine and tail against the sky. A fixed set, so the
+          world compiles once with it. */}
+      <hemisphereLight args={['#d9e6ff', '#6c6258', 0.95]} />
+      <directionalLight position={[70, 55, 60]} color="#ffe2bd" intensity={1.8} castShadow={desktop} />
+      <directionalLight position={[-90, 30, -160]} color="#ffc48a" intensity={1.1} />
       <Airfield mats={mats} />
       {/* The terminal, from the outside, dropping away behind. */}
       <B p={[0, 7, HALL.back - 1]} s={[HALL.half * 2 + 20, 14, 2]} m={mats.wall} />
@@ -64,6 +73,8 @@ function RideWorld({ still, desktop }: { still: boolean; desktop: boolean }) {
           mats={mats}
           wide={i + 1 === stand ? wide : i % 2 === 0}
           far={i + 1 !== stand}
+          name={i + 1 === stand ? flight?.airline.name : undefined}
+          code={i + 1 === stand ? flight?.airline.code : undefined}
         />
       ))}
       <Bus pose={pose} open={t >= 1} mats={mats} />

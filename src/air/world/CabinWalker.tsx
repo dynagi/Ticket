@@ -9,6 +9,7 @@ import type { CabinPlan } from '../data/cabin'
 import { aislesOf, cabinChase, cabinDoor, seatBeside, walkCabin } from './cabinWalk'
 import type { AirMats } from './mats'
 import { Traveller, type TravellerHandle } from './traveller'
+import { fitFov } from './lens'
 
 const PACE = 1.9
 
@@ -119,9 +120,12 @@ export default function CabinWalker({ plan, mats, still }: { plan: CabinPlan; ma
     camera.position.lerp(eye, still ? 1 : 1 - Math.exp(-8 * raw))
     aim.set(...shot.aim)
     camera.lookAt(aim)
-    if (camera instanceof THREE.PerspectiveCamera && camera.fov !== 64) {
-      camera.fov = 64
-      camera.updateProjectionMatrix()
+    if (camera instanceof THREE.PerspectiveCamera) {
+      const lens = fitFov(64, camera.aspect)
+      if (Math.abs(camera.fov - lens) > 0.01) {
+        camera.fov = lens
+        camera.updateProjectionMatrix()
+      }
     }
 
     // The panel hears which seat you are beside, a few times a second.

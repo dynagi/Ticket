@@ -93,7 +93,7 @@ Nothing in the journey is seen through the traveller's own eyes. You watch them 
 Textures are painted in code and stay that way by default. `npm run art` paints over them with
 Nano Banana (Gemini's image model): prompts in `art/manifest.json`, pictures into `public/art`,
 picked up by `artImage` in `src/scene/generatedArt.ts`. A missing PNG is simply never used, so the
-site runs the same with no art folder and no API key. Needs `GEMINI_API_KEY` in `.env.local`, which
+site runs the same with no art folder and no API key. Needs `GEMINI_API_KEY` in `.env`, which
 is git-ignored; the PNGs are committed so nobody else needs a key.
 
 ## How it looks
@@ -140,7 +140,7 @@ A live flight whose type the source names keeps it: a known single-aisle (A320, 
 `SHAPES.narrow`, an A320 at its own true size, and boards into a 3-3 cabin.
 
 The apron has **three stands** (`STAND_COUNT` in `flights.ts`), spaced a jumbo's span plus eight
-metres apart. They are set back so that a nose stops 12 m short of the terminal, which leaves room
+metres apart. They are set back so that a nose stops 16 m short of the terminal, which leaves room
 for the bus lane across in front of them. The bus drives down the aircraft's left side, ahead of
 the wing, to the foot of the steps at the first door (`doorAt`, `busStopAt`). The ride check walks
 every path to prove it never passes through a fuselage or under a wing. Air bridges reach from the
@@ -218,7 +218,7 @@ invents flights exactly as before, and the ticket desk says so.
   it does not.
 - **Amadeus** is used when it has a key — its self-service test environment is free and its Flight
   Offers Search gives times, aircraft types and fares together. Put `AMADEUS_KEY` and
-  `AMADEUS_SECRET` in `.env.local` from developers.amadeus.com.
+  `AMADEUS_SECRET` in `.env` from developers.amadeus.com.
 - **aviationstack** is the alternative with `AVIATIONSTACK_KEY`: times but no fares, so fares are
   charged by the kilometre as the invented flights are.
 

@@ -1,7 +1,7 @@
 // The drive from the gate to the aircraft. Pure, so the bus, the camera riding in it and the test
 // all follow the same line across the apron.
 
-import { BUS_LANE, busStopAt, doorAt, standX } from './apron'
+import { BUS_LANE, busStopAt, doorAt, shapeOf, standX, STAND_Z } from './apron'
 import { HALL } from './terminal'
 
 /** How long the ride takes, in seconds. */
@@ -90,15 +90,80 @@ export function busAt(t: number, stand: number, wide = true): Pose {
  * heading for kept in the frame. Third person, like the walk through the terminal.
  */
 export function rideCamera(t: number, stand: number, wide = true): { pos: [number, number, number]; look: [number, number, number] } {
-  const now = busAt(t, stand, wide)
-  const ahead = busAt(Math.min(1, t + 0.05), stand, wide)
+  const k = Math.max(0, Math.min(1, t))
+  const now = busAt(k, stand, wide)
+  // The way the bus is heading, judged over a stretch of the ride either side of now rather than
+  // from the leg it is on: at a corner the leg turns at once, and a camera swung round with it
+  // jumps fifteen metres in a frame. Judged over a stretch, it comes round the corner smoothly.
+  const a = busAt(Math.max(0, k - 0.05), stand, wide)
+  const b = busAt(Math.min(1, k + 0.05), stand, wide)
+  const heading = Math.hypot(b.x - a.x, b.z - a.z) > 0.01 ? Math.atan2(b.x - a.x, b.z - a.z) : now.angle
   // Swing in from side-on at the start to straight behind by the time it parks, so the arrival
-  // looks along the bus at the aircraft.
-  const swing = (1 - Math.min(1, Math.max(0, t))) * 0.7
-  const behind = now.angle + Math.PI + swing
-  return {
-    pos: [now.x + Math.sin(behind) * 11, 5.4, now.z + Math.cos(behind) * 11],
-    // Aimed past the bus at the stand it is making for.
-    look: [ahead.x + Math.sin(now.angle) * 4, 2.1, ahead.z + Math.cos(now.angle) * 4],
+  // looks along the bus at the aircraft. The swing is to the side the bus turns towards along the
+  // terminal, so the camera never has to cross from one side of the bus to the other.
+  const path = ridePath(stand, wide)
+  const toward = path[2].x >= path[0].x ? -1 : 1
+  const swing = toward * (1 - k) * 0.7
+  const behind = heading + Math.PI + swing
+  // Never back through the terminal's glass, which the bus sets off right outside: where the
+  // camera would cross it, it is turned round the bus — the shorter way — until it sits on the
+  // glass's outer side instead, keeping its distance from the bus.
+  let round = behind
+  const glass = HALL.back - 4
+  const room = (glass - now.z) / 11
+  if (Math.cos(round) > room && room > -1 && room < 1) {
+    const edge = Math.acos(room)
+    const turns = Math.round(round / (2 * Math.PI)) * 2 * Math.PI
+    const local = round - turns
+    round = turns + (local >= 0 ? edge : -edge)
   }
+  const px = now.x + Math.sin(round) * 11
+  const pz = Math.min(glass, now.z + Math.cos(round) * 11)
+  return {
+    pos: [px, 5.4, pz],
+    // Aimed past the bus, the way it is going.
+    look: [b.x + Math.sin(heading) * 4, 2.1, b.z + Math.cos(heading) * 4],
+  }
+}
+
+/** How long the closing shot holds on the aircraft after the bus has parked, in seconds. */
+export const HERO_SECONDS = 4
+/** How far through the ride the camera starts to leave the bus for the closing shot. */
+const HERO_FROM = 0.7
+
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x))
+const smooth = (x: number) => x * x * (3 - 2 * x)
+
+/**
+ * The closing shot, `u` from 0 to 1: low on the apron, ahead of the wing and off the left side,
+ * looking up at the aircraft as the camera drifts round towards its nose. It is the classic
+ * picture of a jumbo on its stand. A lens a little longer than the ride's makes the aircraft loom.
+ */
+export function heroCamera(u: number, stand: number, wide = true) {
+  const s = shapeOf(wide)
+  const x = standX(stand)
+  const k = clamp01(u)
+  const centre = STAND_Z + s.length * 0.25
+  const reach = s.length * 0.62
+  // From a front three-quarter view round towards the nose.
+  const a = 1.05 - 0.27 * k
+  return {
+    pos: [x + Math.sin(a) * reach, 2.4 + k * 0.8, centre + Math.cos(a) * reach] as [number, number, number],
+    look: [x, s.floor + 0.6, STAND_Z + s.length * (0.12 - 0.08 * k)] as [number, number, number],
+  }
+}
+
+/**
+ * The camera for the whole ride, `seconds` since the bus pulled away: behind the bus at first,
+ * then easing away from it into the closing shot as the bus makes its last turn, and holding there
+ * for `HERO_SECONDS` after it parks. It returns the lens to use as well.
+ */
+export function filmCamera(seconds: number, stand: number, wide = true) {
+  const k = clamp01(seconds / RIDE_SECONDS)
+  const ride = rideCamera(k, stand, wide)
+  const start = HERO_FROM * RIDE_SECONDS
+  const hero = heroCamera((seconds - start) / (RIDE_SECONDS - start + HERO_SECONDS), stand, wide)
+  const b = smooth(clamp01((k - HERO_FROM) / 0.2))
+  const mix = (p: [number, number, number], q: [number, number, number]) => p.map((v, i) => v + (q[i] - v) * b) as [number, number, number]
+  return { pos: mix(ride.pos, hero.pos), look: mix(ride.look, hero.look), fov: 66 + (50 - 66) * b }
 }

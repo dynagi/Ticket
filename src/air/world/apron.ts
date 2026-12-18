@@ -29,6 +29,8 @@ export interface Shape {
   hump: boolean
   winglets: boolean
   door: number
+  /** The nose: the share of the length it takes, and how full it stays (lower is blunter). */
+  nose: { length: number; round: number }
 }
 
 export const SHAPES: Record<'jumbo' | 'narrow', Shape> = {
@@ -45,6 +47,7 @@ export const SHAPES: Record<'jumbo' | 'narrow', Shape> = {
     hump: true,
     winglets: false,
     door: 11,
+    nose: { length: 0.11, round: 0.5 },
   },
   narrow: {
     length: 37.6,
@@ -59,6 +62,7 @@ export const SHAPES: Record<'jumbo' | 'narrow', Shape> = {
     hump: false,
     winglets: true,
     door: 5,
+    nose: { length: 0.13, round: 0.6 },
   },
 }
 
@@ -70,7 +74,7 @@ export const STANDS = Array.from({ length: STAND_COUNT }, (_, i) => (i - (STAND_
 
 /** Where an aircraft's centre sits: far enough out that a jumbo's nose clears the bus lane. */
 export const BUS_LANE = APRON_FROM - 6
-export const STAND_Z = BUS_LANE - 6 - SHAPES.jumbo.length / 2
+export const STAND_Z = BUS_LANE - 10 - SHAPES.jumbo.length / 2
 
 export const standX = (stand: number) => STANDS[Math.max(0, Math.min(STANDS.length - 1, stand - 1))]
 

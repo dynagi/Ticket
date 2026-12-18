@@ -9,7 +9,7 @@ import { fuselageGeometry, wingGeometry } from './aero'
 import { APRON_FROM, APRON_TO, STANDS, STAND_Z, shapeOf } from './apron'
 import Merged from '../../scene/Merged'
 import type { AirMats } from './mats'
-import { B, C, span, type Vec3 } from './parts'
+import { B, C, span, Words, type Vec3 } from './parts'
 
 export { APRON_FROM, APRON_TO, STANDS, STAND_Z, SHAPES, shapeOf, doorAt, stepsFor } from './apron'
 
@@ -36,14 +36,29 @@ function panesGeometry(list: { p: Vec3; ry: number; rx?: number; w: number; h: n
  * which are scenery behind glass a hundred metres off: all the rivets of a close one cost a
  * hundred draw calls each and not a pixel of difference at that range.
  */
-export function Airliner({ p, paint, trim, mats, r = 0, wide = false, far = false }: { p: Vec3; paint: string; trim: string; mats: AirMats; r?: number; wide?: boolean; far?: boolean }) {
-  const body = useMemo(() => new THREE.MeshStandardMaterial({ color: '#f3f5f8', roughness: 0.22, metalness: 0.45 }), [])
+export function Airliner({ p, paint, trim, mats, r = 0, wide = false, far = false, name, code }: { p: Vec3; paint: string; trim: string; mats: AirMats; r?: number; wide?: boolean; far?: boolean; name?: string; code?: string }) {
+  // The close one is painted the way an airliner is: a deep gloss coat over the colour, so the
+  // sky slides along the fuselage as you move. The ones down the pier make do with plain paint.
+  const body = useMemo(
+    () =>
+      far
+        ? new THREE.MeshStandardMaterial({ color: '#f3f5f8', roughness: 0.22, metalness: 0.45 })
+        : new THREE.MeshPhysicalMaterial({ color: '#f5f7fa', roughness: 0.3, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.06 }),
+    [far],
+  )
   const belly = useMemo(() => new THREE.MeshStandardMaterial({ color: '#c8ccd4', roughness: 0.35, metalness: 0.35 }), [])
-  const tail = useMemo(() => new THREE.MeshStandardMaterial({ color: paint, roughness: 0.3, metalness: 0.25 }), [paint])
+  const tail = useMemo(
+    () =>
+      far
+        ? new THREE.MeshStandardMaterial({ color: paint, roughness: 0.3, metalness: 0.25 })
+        : new THREE.MeshPhysicalMaterial({ color: paint, roughness: 0.32, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.08 }),
+    [paint, far],
+  )
   const stripe = useMemo(() => new THREE.MeshStandardMaterial({ color: trim, roughness: 0.35, emissive: trim, emissiveIntensity: 0.3 }), [trim])
   const pane = useMemo(() => new THREE.MeshStandardMaterial({ color: '#0d1420', roughness: 0.1, metalness: 0.5, emissive: '#ffe6b0', emissiveIntensity: 0.55, side: THREE.DoubleSide }), [])
   const seam = useMemo(() => new THREE.MeshStandardMaterial({ color: '#aab0ba', roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide }), [])
-  useEffect(() => () => [body, belly, pane, seam].forEach((m) => m.dispose()), [body, belly, pane, seam])
+  useEffect(() => () => [belly, pane, seam].forEach((m) => m.dispose()), [belly, pane, seam])
+  useEffect(() => () => body.dispose(), [body])
   useEffect(() => () => tail.dispose(), [tail])
   useEffect(() => () => stripe.dispose(), [stripe])
 
@@ -58,7 +73,7 @@ export function Airliner({ p, paint, trim, mats, r = 0, wide = false, far = fals
   // into the nose the way a 747's does.
   const HUMP = { z: L * 0.27, y: R * 0.45, rx: R * 0.62, ry: R * 0.95, rz: L * 0.2 }
 
-  const shell = useMemo(() => fuselageGeometry(L, R, 34), [L, R])
+  const shell = useMemo(() => fuselageGeometry(L, R, 40, s.nose.length, s.nose.round), [L, R, s])
   const wing = useMemo(() => wingGeometry(HALF, s.wing.root, s.wing.tip, s.wing.sweep, wide ? 0.55 : 0.34), [HALF, s, wide])
   const stabiliser = useMemo(() => wingGeometry(s.tailplane.half, s.tailplane.root, s.tailplane.tip, s.tailplane.sweep, wide ? 0.32 : 0.22), [s])
   const finPlan = useMemo(() => wingGeometry(s.fin.height, s.fin.root, s.fin.tip, s.fin.sweep, wide ? 0.4 : 0.26), [s, wide])
@@ -161,12 +176,9 @@ export function Airliner({ p, paint, trim, mats, r = 0, wide = false, far = fals
         <cylinderGeometry args={[R * 1.15, R * 1.15, s.wing.root * 1.5, 24]} />
       </mesh>
 
-      {/* The radome at the nose, the APU exhaust at the tail, and the fillet under the fin. */}
+      {/* The APU exhaust at the tail. The nose is the lathe's own: round, as a radome is. */}
       {!far && (
         <>
-          <mesh position={[0, FLOOR, L * 0.5]} rotation-x={Math.PI / 2} material={belly}>
-            <sphereGeometry args={[R * 0.17, 12, 10]} />
-          </mesh>
           <mesh position={[0, FLOOR + R * 0.2, -L * 0.5]} rotation-x={-Math.PI / 2} material={mats.dark}>
             <coneGeometry args={[R * 0.12, R * 0.4, 12, 1, true]} />
           </mesh>
@@ -233,6 +245,46 @@ export function Airliner({ p, paint, trim, mats, r = 0, wide = false, far = fals
       <group position={[0, FLOOR + R * 0.7, -L * 0.385]} rotation-z={Math.PI / 2}>
         <mesh geometry={finPlan} material={tail} castShadow={!far} />
       </group>
+
+      {/* The airline's name along both sides above the windows, and its code up the fin: on the
+          close one only, where it can be read. Port reads nose to tail, starboard tail to nose —
+          as painted on a real aircraft, each side reading from the front. */}
+      {!far && name && [-1, 1].map((side) => {
+        const y = R * 0.6
+        return (
+          <Words
+            key={`n${side}`}
+            text={name.toUpperCase()}
+            p={[side * (Math.sqrt(R * R - y * y) + 0.03), FLOOR + y, L * 0.08]}
+            r={(side * Math.PI) / 2}
+            height={wide ? 1.15 : 0.7}
+            color={paint}
+          />
+        )
+      })}
+      {!far && code && [-1, 1].map((side) => {
+        const f = 0.5
+        const z = -L * 0.385 + s.fin.root / 2 - s.fin.sweep * f - (s.fin.root + (s.fin.tip - s.fin.root) * f) / 2
+        return (
+          <Words key={`c${side}`} text={code} p={[side * (wide ? 0.3 : 0.2), FLOOR + R * 0.7 + s.fin.height * f, z]} r={(side * Math.PI) / 2} height={s.fin.height * 0.3} color={trim} glow={0.6} />
+        )
+      })}
+
+      {/* Flap-track fairings: the canoes under the trailing edge that every airliner wing has. */}
+      {!far && [-1, 1].map((side) => (
+        <group key={`f${side}`} position={[0, WY, WZ]} rotation-z={side * 0.06} scale={[side, 1, 1]}>
+          {(wide ? [0.16, 0.3, 0.46, 0.62, 0.78] : [0.22, 0.42, 0.62]).map((f) => {
+            const x = HALF * f
+            const chord = s.wing.root + (s.wing.tip - s.wing.root) * f
+            const trailing = leading(x) - chord
+            return (
+              <mesh key={f} position={[x, -0.25, trailing + chord * 0.15]} rotation-x={Math.PI / 2} scale={[1, 1, 0.8]} material={belly}>
+                <capsuleGeometry args={[wide ? 0.34 : 0.22, chord * 0.5, 4, 10]} />
+              </mesh>
+            )
+          })}
+        </group>
+      ))}
 
       {/* Gear: a nose leg, and the main bogies — four on the jumbo, two body and two wing. */}
       {!far && (

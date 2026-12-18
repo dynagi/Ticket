@@ -271,7 +271,7 @@ function Stands({ mats }: { mats: AirMats }) {
         return (
           <group key={x}>
             {/* Only the visitor's own aircraft is built in full; the rest are shapes on the apron. */}
-            <Airliner p={[x, 0, STAND_Z]} paint={livery.paint} trim={livery.trim} mats={mats} wide={wide} far={!mine} />
+            <Airliner p={[x, 0, STAND_Z]} paint={livery.paint} trim={livery.trim} mats={mats} wide={wide} far={!mine} name={mine ? flight.airline.name : undefined} code={mine ? flight.airline.code : undefined} />
             {/* A bridge at the visitor's stand and its neighbours; past that the pier is only shapes. */}
             {(mine || (!lite && i < 2)) && <AirBridge p={[door.x + 2.9, 0, APRON_FROM - 2]} reach={APRON_FROM - 2 - door.z} sill={door.sill} mats={mats} />}
             <Words text={`${i + 1}`} p={[x, shape.floor + shape.radius * 1.6 + 2, STAND_Z + shape.length / 2 + 3]} height={2.2} color={mine ? '#3EE6D2' : '#ffd27a'} glow={1.4} />

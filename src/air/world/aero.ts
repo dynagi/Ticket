@@ -25,16 +25,19 @@ export function wingGeometry(halfSpan: number, root: number, tip: number, sweep:
 
 /**
  * Half a fuselage profile, as a lathe: a rounded nose, a straight tube and a tail cone that lifts
- * as it tapers. `length` runs along the aircraft, `radius` is the tube.
+ * as it tapers. `length` runs along the aircraft, `radius` is the tube; `nose` and `round` shape
+ * the nose.
  */
-export function fuselageGeometry(length: number, radius: number, steps = 22) {
+export function fuselageGeometry(length: number, radius: number, steps = 22, nose = 0.165, round = 0.72) {
   const points: THREE.Vector2[] = []
   for (let i = 0; i <= steps; i++) {
     const t = i / steps
     // 0 at the tail, 1 at the nose.
     let r: number
     if (t < 0.22) r = radius * Math.pow(t / 0.22, 0.62) * 0.92 + 0.06
-    else if (t > 0.84) r = radius * Math.pow(Math.max(0, 1 - Math.pow((t - 0.84) / 0.165, 2)), 0.72)
+    // The nose: `nose` is how much of the length it takes, `round` how full it stays — lower is
+    // blunter, as a 747's is.
+    else if (t > 1 - nose) r = radius * Math.pow(Math.max(0, 1 - Math.pow((t - (1 - nose)) / nose, 2)), round)
     else r = radius
     points.push(new THREE.Vector2(Math.max(0.02, r), (t - 0.5) * length))
   }
