@@ -12,7 +12,7 @@
     "sync:trailers": "node scripts/trailers.mjs",
     "sync:theatres": "node scripts/sync-theatres.mjs",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run --exclude \"backend/**\""
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.1",

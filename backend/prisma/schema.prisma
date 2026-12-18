@@ -1,9 +1,5 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
+// AURA platform schema: customers, organisers, admin approval, catalogue, booking, money.
+// Extends the existing schema (User with USER/ADMIN) without breaking it.
 
 generator client {
   provider = "prisma-client-js"
@@ -15,18 +11,1008 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+// ───────────────────────────── Identity ─────────────────────────────
+
 enum UserRole {
   USER
   ADMIN
 }
 
-model User {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String
-  role         UserRole @default(USER)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+enum AdminRole {
+  SUPER_ADMIN
+  REVIEWER
+  FINANCE
+  SUPPORT
 }
 
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+model User {
+  id              String     @id @default(cuid())
+  name            String
+  email           String     @unique
+  phone           String?    @unique
+  passwordHash    String
+  role            UserRole   @default(USER)
+  adminRole       AdminRole?
+  status          UserStatus @default(ACTIVE)
+  emailVerifiedAt DateTime?
+  mfaEnabled      Boolean    @default(false)
+  mfaSecretEnc    String?
+  tokenVersion    Int        @default(0)
+  failedLogins    Int        @default(0)
+  lockedUntil     DateTime?
+  lastLoginAt     DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  deletedAt       DateTime?
+
+  refreshTokens  RefreshToken[]
+  oneTimeTokens  OneTimeToken[]
+  memberships    OrganisationMember[]
+  orders         Order[]
+  holds          Hold[]
+  notifications  Notification[]
+  decisions      ApprovalDecision[]
+  assignedReview ApprovalRequest[]    @relation("AssignedReviewer")
+  submitted      ApprovalRequest[]    @relation("SubmittedBy")
+  auditEntries   AuditLog[]
+}
+
+model RefreshToken {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  family     String
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedBy String?
+  userAgent  String?
+  ip         String?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([family])
+}
+
+enum TokenPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+  ORG_INVITE
+}
+
+model OneTimeToken {
+  id        String       @id @default(cuid())
+  userId    String?
+  email     String
+  purpose   TokenPurpose
+  tokenHash String       @unique
+  data      Json?
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime     @default(now())
+  user      User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([email, purpose])
+}
+
+// ───────────────────────────── Organisers ─────────────────────────────
+
+enum OrgType {
+  INDIVIDUAL
+  PROPRIETORSHIP
+  PARTNERSHIP
+  COMPANY
+  TRUST_OR_SOCIETY
+}
+
+enum OrgStatus {
+  DRAFT
+  PENDING_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+  SUSPENDED
+  CLOSED
+}
+
+enum TrustTier {
+  NEW
+  VERIFIED
+  TRUSTED
+}
+
+enum OrgRole {
+  OWNER
+  MANAGER
+  EDITOR
+  BOX_OFFICE
+  FINANCE
+}
+
+enum MemberStatus {
+  INVITED
+  ACTIVE
+  REMOVED
+}
+
+model Organisation {
+  id              String          @id @default(cuid())
+  slug            String          @unique
+  legalName       String
+  displayName     String
+  type            OrgType
+  status          OrgStatus       @default(DRAFT)
+  trustTier       TrustTier       @default(NEW)
+  categories      EventCategory[]
+  pan             String?
+  gstin           String?
+  contactEmail    String
+  contactPhone    String
+  addressLine     String
+  cityId          String
+  postcode        String
+  website         String?
+  logoMediaId     String?
+  commissionBps   Int             @default(1000)
+  payoutHoldDays  Int             @default(7)
+  approvedAt      DateTime?
+  approvedById    String?
+  suspendedReason String?
+  version         Int             @default(0)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  city           City                 @relation(fields: [cityId], references: [id])
+  members        OrganisationMember[]
+  documents      KycDocument[]
+  payoutAccounts PayoutAccount[]
+  venues         Venue[]
+  events         Event[]
+  coupons        Coupon[]
+  ledger         LedgerEntry[]
+  payouts        Payout[]
+  media          Media[]
+  orders         Order[]
+  approvals      ApprovalRequest[]
+
+  @@index([status])
+}
+
+model OrganisationMember {
+  id          String       @id @default(cuid())
+  orgId       String
+  userId      String
+  role        OrgRole
+  status      MemberStatus @default(INVITED)
+  invitedById String?
+  joinedAt    DateTime?
+  createdAt   DateTime     @default(now())
+  org         Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, userId])
+  @@index([userId])
+}
+
+enum KycDocType {
+  PAN_CARD
+  GST_CERTIFICATE
+  INCORPORATION_CERTIFICATE
+  OWNER_ID_PROOF
+  ADDRESS_PROOF
+  CANCELLED_CHEQUE
+  VENUE_LICENCE
+  PERFORMANCE_LICENCE
+  OTHER
+}
+
+enum DocStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+model KycDocument {
+  id           String       @id @default(cuid())
+  orgId        String
+  type         KycDocType
+  mediaId      String
+  status       DocStatus    @default(PENDING)
+  reviewedById String?
+  reviewedAt   DateTime?
+  note         String?
+  expiresOn    DateTime?
+  createdAt    DateTime     @default(now())
+  org          Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, type])
+}
+
+model PayoutAccount {
+  id               String       @id @default(cuid())
+  orgId            String
+  holderName       String
+  bankName         String
+  accountNumberEnc String
+  accountLast4     String
+  ifsc             String
+  upiId            String?
+  isPrimary        Boolean      @default(false)
+  verifiedAt       DateTime?
+  createdAt        DateTime     @default(now())
+  org              Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+}
+
+// ───────────────────────────── Places ─────────────────────────────
+
+model City {
+  id       String  @id
+  name     String
+  state    String
+  lat      Float
+  lng      Float
+  timeZone String  @default("Asia/Kolkata")
+  popular  Boolean @default(false)
+  landmark String  @default("skyline")
+
+  organisations Organisation[]
+  venues        Venue[]
+}
+
+enum VenueKind {
+  CINEMA
+  AUDITORIUM
+  STADIUM
+  ARENA
+  CLUB
+  OPEN_AIR
+  CONFERENCE_HALL
+  OTHER
+}
+
+enum ReviewableStatus {
+  DRAFT
+  PENDING_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+  SUSPENDED
+  ARCHIVED
+}
+
+model Venue {
+  id          String           @id @default(cuid())
+  orgId       String
+  name        String
+  slug        String
+  kind        VenueKind
+  status      ReviewableStatus @default(DRAFT)
+  addressLine String
+  cityId      String
+  postcode    String
+  lat         Float
+  lng         Float
+  amenities   String[]
+  capacity    Int
+  version     Int              @default(0)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  org          Organisation  @relation(fields: [orgId], references: [id])
+  city         City          @relation(fields: [cityId], references: [id])
+  halls        Hall[]
+  performances Performance[]
+
+  @@unique([orgId, slug])
+  @@index([cityId, status])
+}
+
+enum Format {
+  F2D
+  F3D
+  IMAX_3D
+  FOUR_DX
+  FOUR_DX_SCREEN
+  DOLBY_ATMOS
+  LIVE
+}
+
+model Hall {
+  id        String   @id @default(cuid())
+  venueId   String
+  name      String
+  formats   Format[]
+  createdAt DateTime @default(now())
+
+  venue        Venue         @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  seatMaps     SeatMap[]
+  performances Performance[]
+
+  @@unique([venueId, name])
+}
+
+model SeatMap {
+  id         String           @id @default(cuid())
+  hallId     String
+  version    Int
+  status     ReviewableStatus @default(DRAFT)
+  layout     Json
+  totalSeats Int
+  zones      String[]
+  createdAt  DateTime         @default(now())
+
+  hall         Hall          @relation(fields: [hallId], references: [id], onDelete: Cascade)
+  performances Performance[]
+
+  @@unique([hallId, version])
+}
+
+// ───────────────────────────── Catalogue ─────────────────────────────
+
+enum EventCategory {
+  MOVIE
+  CONCERT
+  COMEDY
+  THEATRE
+  SPORTS
+  WORKSHOP
+  CONFERENCE
+  FESTIVAL
+  KIDS
+  OTHER
+}
+
+enum EventStatus {
+  DRAFT
+  IN_REVIEW
+  CHANGES_REQUESTED
+  REJECTED
+  APPROVED
+  PUBLISHED
+  SALES_PAUSED
+  CANCELLATION_REQUESTED
+  CANCELLED
+  COMPLETED
+  SUSPENDED
+  ARCHIVED
+}
+
+enum AgeRating {
+  U
+  UA
+  UA_7
+  UA_13
+  UA_16
+  A
+  ALL_AGES
+  AGE_18_PLUS
+  AGE_21_PLUS
+}
+
+model Event {
+  id             String        @id @default(cuid())
+  orgId          String
+  slug           String        @unique
+  category       EventCategory
+  status         EventStatus   @default(DRAFT)
+  externalRef    String?
+  liveRevisionId String?       @unique
+  publishAt      DateTime?
+  publishedAt    DateTime?
+  cancelledAt    DateTime?
+  cancelReason   String?
+  createdById    String
+  version        Int           @default(0)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  org          Organisation    @relation(fields: [orgId], references: [id])
+  liveRevision EventRevision?  @relation("LiveRevision", fields: [liveRevisionId], references: [id])
+  revisions    EventRevision[] @relation("Revisions")
+  performances Performance[]
+
+  @@index([orgId, status])
+  @@index([category, status])
+  @@index([externalRef])
+}
+
+enum RevisionStatus {
+  DRAFT
+  SUBMITTED
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+  WITHDRAWN
+  SUPERSEDED
+}
+
+model EventRevision {
+  id              String         @id @default(cuid())
+  eventId         String
+  number          Int
+  status          RevisionStatus @default(DRAFT)
+  title           String
+  tagline         String?
+  description     String
+  languages       String[]
+  genres          String[]
+  tags            String[]
+  ageRating       AgeRating
+  durationMin     Int
+  posterMediaId   String?
+  bannerMediaId   String?
+  galleryMediaIds String[]
+  trailerUrl      String?
+  cast            Json?
+  crew            Json?
+  terms           String?
+  details         Json?
+  materialChange  Boolean        @default(true)
+  diff            Json?
+  createdById     String
+  submittedAt     DateTime?
+  decidedAt       DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  event   Event  @relation("Revisions", fields: [eventId], references: [id], onDelete: Cascade)
+  liveFor Event? @relation("LiveRevision")
+
+  @@unique([eventId, number])
+  @@index([status])
+}
+
+enum PerformanceStatus {
+  DRAFT
+  PENDING_REVIEW
+  SCHEDULED
+  ON_SALE
+  PAUSED
+  SOLD_OUT
+  SALES_CLOSED
+  CANCELLED
+  COMPLETED
+}
+
+enum InventoryMode {
+  SEATED
+  GENERAL_ADMISSION
+}
+
+model Performance {
+  id            String            @id @default(cuid())
+  eventId       String
+  venueId       String
+  hallId        String?
+  seatMapId     String?
+  format        Format            @default(LIVE)
+  language      String?
+  startsAt      DateTime
+  endsAt        DateTime
+  doorsOpenAt   DateTime?
+  salesStartAt  DateTime
+  salesEndAt    DateTime
+  status        PerformanceStatus @default(DRAFT)
+  inventoryMode InventoryMode
+  capacity      Int
+  version       Int               @default(0)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  event   Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  venue   Venue             @relation(fields: [venueId], references: [id])
+  hall    Hall?             @relation(fields: [hallId], references: [id])
+  seatMap SeatMap?          @relation(fields: [seatMapId], references: [id])
+  tiers   TicketTier[]
+  seats   PerformanceSeat[]
+  holds   Hold[]
+  orders  Order[]
+
+  @@index([eventId, startsAt])
+  @@index([venueId, startsAt])
+  @@index([status, salesStartAt])
+}
+
+model TicketTier {
+  id            String    @id @default(cuid())
+  performanceId String
+  name          String
+  zone          String?
+  priceMinor    Int
+  currency      String    @default("INR")
+  quantity      Int
+  sold          Int       @default(0)
+  held          Int       @default(0)
+  maxPerOrder   Int       @default(10)
+  salesStartAt  DateTime?
+  salesEndAt    DateTime?
+  active        Boolean   @default(true)
+  sortOrder     Int       @default(0)
+
+  performance Performance       @relation(fields: [performanceId], references: [id], onDelete: Cascade)
+  seats       PerformanceSeat[]
+  items       OrderItem[]
+
+  @@unique([performanceId, name])
+}
+
+enum SeatState {
+  AVAILABLE
+  HELD
+  SOLD
+  BLOCKED
+}
+
+model PerformanceSeat {
+  id            String    @id @default(cuid())
+  performanceId String
+  seatKey       String
+  label         String
+  tierId        String
+  state         SeatState @default(AVAILABLE)
+  holdId        String?
+  heldUntil     DateTime?
+  orderItemId   String?   @unique
+  version       Int       @default(0)
+
+  performance Performance @relation(fields: [performanceId], references: [id], onDelete: Cascade)
+  tier        TicketTier  @relation(fields: [tierId], references: [id])
+  hold        Hold?       @relation(fields: [holdId], references: [id])
+
+  @@unique([performanceId, seatKey])
+  @@index([performanceId, state])
+  @@index([holdId])
+}
+
+// ───────────────────────────── Booking ─────────────────────────────
+
+enum HoldStatus {
+  ACTIVE
+  CONVERTED
+  EXPIRED
+  RELEASED
+}
+
+model Hold {
+  id            String     @id @default(cuid())
+  userId        String
+  performanceId String
+  status        HoldStatus @default(ACTIVE)
+  gaItems       Json?
+  expiresAt     DateTime
+  createdAt     DateTime   @default(now())
+
+  user        User              @relation(fields: [userId], references: [id])
+  performance Performance       @relation(fields: [performanceId], references: [id])
+  seats       PerformanceSeat[]
+  order       Order?
+
+  @@index([status, expiresAt])
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  FAILED
+  EXPIRED
+  CANCELLED
+  REFUND_PENDING
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+model Order {
+  id             String      @id @default(cuid())
+  number         String      @unique
+  userId         String
+  orgId          String
+  performanceId  String
+  holdId         String?     @unique
+  status         OrderStatus @default(PENDING_PAYMENT)
+  subtotalMinor  Int
+  feeMinor       Int         @default(0)
+  taxMinor       Int         @default(0)
+  discountMinor  Int         @default(0)
+  totalMinor     Int
+  currency       String      @default("INR")
+  couponId       String?
+  idempotencyKey String      @unique
+  paidAt         DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  user        User          @relation(fields: [userId], references: [id])
+  org         Organisation  @relation(fields: [orgId], references: [id])
+  performance Performance   @relation(fields: [performanceId], references: [id])
+  hold        Hold?         @relation(fields: [holdId], references: [id])
+  coupon      Coupon?       @relation(fields: [couponId], references: [id])
+  items       OrderItem[]
+  payments    Payment[]
+  ledger      LedgerEntry[]
+
+  @@index([userId, createdAt])
+  @@index([orgId, createdAt])
+  @@index([status])
+}
+
+model OrderItem {
+  id         String  @id @default(cuid())
+  orderId    String
+  tierId     String
+  seatKey    String?
+  priceMinor Int
+
+  order  Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  tier   TicketTier @relation(fields: [tierId], references: [id])
+  ticket Ticket?
+}
+
+enum TicketStatus {
+  VALID
+  USED
+  CANCELLED
+}
+
+model Ticket {
+  id            String       @id @default(cuid())
+  orderItemId   String       @unique
+  code          String       @unique
+  status        TicketStatus @default(VALID)
+  checkedInAt   DateTime?
+  checkedInById String?
+
+  item OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  orderId           String
+  provider          String
+  providerOrderId   String        @unique
+  providerPaymentId String?       @unique
+  status            PaymentStatus @default(CREATED)
+  amountMinor       Int
+  method            String?
+  raw               Json?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  order   Order    @relation(fields: [orderId], references: [id])
+  refunds Refund[]
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+model Refund {
+  id               String       @id @default(cuid())
+  paymentId        String
+  amountMinor      Int
+  reason           String
+  status           RefundStatus @default(PENDING)
+  providerRefundId String?      @unique
+  initiatedById    String?
+  createdAt        DateTime     @default(now())
+
+  payment Payment @relation(fields: [paymentId], references: [id])
+}
+
+model WebhookEvent {
+  id          String    @id @default(cuid())
+  provider    String
+  externalId  String
+  type        String
+  payload     Json
+  processedAt DateTime?
+  error       String?
+  receivedAt  DateTime  @default(now())
+
+  @@unique([provider, externalId])
+}
+
+enum CouponKind {
+  PERCENT
+  FLAT
+}
+
+model Coupon {
+  id          String           @id @default(cuid())
+  orgId       String?
+  code        String           @unique
+  kind        CouponKind
+  value       Int
+  maxDiscount Int?
+  maxUses     Int?
+  perUser     Int              @default(1)
+  used        Int              @default(0)
+  validFrom   DateTime
+  validTo     DateTime
+  status      ReviewableStatus @default(DRAFT)
+  eventIds    String[]
+  createdAt   DateTime         @default(now())
+
+  org    Organisation? @relation(fields: [orgId], references: [id])
+  orders Order[]
+}
+
+// ───────────────────────────── Money ─────────────────────────────
+
+enum LedgerKind {
+  SALE
+  COMMISSION
+  FEE
+  REFUND
+  CHARGEBACK
+  PAYOUT
+  ADJUSTMENT
+}
+
+model LedgerEntry {
+  id          String     @id @default(cuid())
+  orgId       String
+  orderId     String?
+  payoutId    String?
+  kind        LedgerKind
+  amountMinor Int
+  memo        String?
+  createdAt   DateTime   @default(now())
+
+  org    Organisation @relation(fields: [orgId], references: [id])
+  order  Order?       @relation(fields: [orderId], references: [id])
+  payout Payout?      @relation(fields: [payoutId], references: [id])
+
+  @@index([orgId, createdAt])
+  @@index([payoutId])
+}
+
+enum PayoutStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  PROCESSING
+  PAID
+  FAILED
+  ON_HOLD
+}
+
+model Payout {
+  id              String       @id @default(cuid())
+  orgId           String
+  periodStart     DateTime
+  periodEnd       DateTime
+  grossMinor      Int
+  commissionMinor Int
+  refundsMinor    Int
+  adjustMinor     Int          @default(0)
+  netMinor        Int
+  status          PayoutStatus @default(DRAFT)
+  approvedById    String?
+  paidAt          DateTime?
+  reference       String?
+  createdAt       DateTime     @default(now())
+
+  org     Organisation  @relation(fields: [orgId], references: [id])
+  entries LedgerEntry[]
+
+  @@unique([orgId, periodStart, periodEnd])
+}
+
+// ───────────────────────────── Approval ─────────────────────────────
+
+enum SubjectType {
+  ORGANISATION
+  VENUE
+  SEAT_MAP
+  EVENT_REVISION
+  PERFORMANCE_BATCH
+  EVENT_CANCELLATION
+  COUPON
+  PAYOUT_ACCOUNT
+  PAYOUT
+}
+
+enum ApprovalStatus {
+  OPEN
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+  WITHDRAWN
+  EXPIRED
+}
+
+enum Priority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+model ApprovalRequest {
+  id                  String         @id @default(cuid())
+  subjectType         SubjectType
+  subjectId           String
+  orgId               String
+  round               Int            @default(1)
+  status              ApprovalStatus @default(OPEN)
+  priority            Priority       @default(NORMAL)
+  riskScore           Int            @default(0)
+  autoChecks          Json?
+  snapshot            Json
+  assignedToId        String?
+  submittedById       String
+  submittedAt         DateTime       @default(now())
+  slaDueAt            DateTime
+  slaWarnedAt         DateTime?
+  slaBreachedAt       DateTime?
+  subjectStartsAt     DateTime?
+  claimedAt           DateTime?
+  decidedAt           DateTime?
+  needsSecondApprover Boolean        @default(false)
+  version             Int            @default(0)
+
+  org         Organisation       @relation(fields: [orgId], references: [id])
+  assignedTo  User?              @relation("AssignedReviewer", fields: [assignedToId], references: [id])
+  submittedBy User               @relation("SubmittedBy", fields: [submittedById], references: [id])
+  decisions   ApprovalDecision[]
+  comments    ReviewComment[]
+
+  @@index([status, priority, slaDueAt])
+  @@index([subjectType, subjectId])
+  @@index([orgId, status])
+  @@index([assignedToId, status])
+}
+
+enum Decision {
+  APPROVE
+  REJECT
+  REQUEST_CHANGES
+  ESCALATE
+}
+
+model ApprovalDecision {
+  id          String   @id @default(cuid())
+  requestId   String
+  reviewerId  String
+  decision    Decision
+  reasonCodes String[]
+  note        String?
+  checklist   Json?
+  createdAt   DateTime @default(now())
+
+  request  ApprovalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  reviewer User            @relation(fields: [reviewerId], references: [id])
+
+  @@index([requestId])
+}
+
+enum CommentVisibility {
+  ORGANISER
+  INTERNAL
+}
+
+model ReviewComment {
+  id         String            @id @default(cuid())
+  requestId  String
+  authorId   String
+  field      String?
+  body       String
+  visibility CommentVisibility @default(ORGANISER)
+  createdAt  DateTime          @default(now())
+
+  request ApprovalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+}
+
+// ───────────────────────────── Platform ─────────────────────────────
+
+enum MediaStatus {
+  UPLOADING
+  SCANNING
+  READY
+  REJECTED
+}
+
+model Media {
+  id        String      @id @default(cuid())
+  orgId     String?
+  ownerId   String
+  key       String      @unique
+  mime      String
+  bytes     Int
+  width     Int?
+  height    Int?
+  isPrivate Boolean     @default(false)
+  status    MediaStatus @default(UPLOADING)
+  createdAt DateTime    @default(now())
+
+  org Organisation? @relation(fields: [orgId], references: [id])
+
+  @@index([orgId])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  kind      String
+  title     String
+  body      String
+  link      String?
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+enum OutboxStatus {
+  PENDING
+  SENT
+  FAILED
+  DEAD
+}
+
+model OutboxMessage {
+  id            String       @id @default(cuid())
+  topic         String
+  payload       Json
+  status        OutboxStatus @default(PENDING)
+  attempts      Int          @default(0)
+  nextAttemptAt DateTime     @default(now())
+  lastError     String?
+  createdAt     DateTime     @default(now())
+
+  @@index([status, nextAttemptAt])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String?
+  actorRole   String
+  orgId       String?
+  action      String
+  subjectType String
+  subjectId   String
+  before      Json?
+  after       Json?
+  reason      String?
+  ip          String?
+  userAgent   String?
+  requestId   String?
+  createdAt   DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id])
+
+  @@index([subjectType, subjectId])
+  @@index([orgId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+}

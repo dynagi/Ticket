@@ -3,14 +3,11 @@ import {
   getDashboardStats,
   getAllUsers,
 } from "../controllers/admin.controller";
-import {
-  authenticate,
-  authorizeAdmin,
-} from "../middleware/auth.middleware";
+import { authenticate, requireAdmin } from "../middleware/authenticate";
 
 const router = Router();
 
-router.use(authenticate, authorizeAdmin);
+router.use(authenticate, requireAdmin());
 
 router.get("/stats", getDashboardStats);
 router.get("/users", getAllUsers);

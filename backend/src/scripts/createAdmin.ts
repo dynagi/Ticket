@@ -1,8 +1,6 @@
-import dotenv from "dotenv";
+import "../config/env";
 import prisma from "../config/prisma";
 import { hashPassword } from "../utils/password";
-
-dotenv.config();
 
 const createAdmin = async () => {
   try {
@@ -27,12 +25,13 @@ const createAdmin = async () => {
     if (existingUser) {
       const admin = await prisma.user.update({
         where: { email },
-        data: { role: "ADMIN" },
+        data: { role: "ADMIN", adminRole: "SUPER_ADMIN", emailVerifiedAt: existingUser.emailVerifiedAt ?? new Date() },
         select: {
           id: true,
           name: true,
           email: true,
           role: true,
+          adminRole: true,
         },
       });
 
@@ -47,6 +46,8 @@ const createAdmin = async () => {
           email,
           passwordHash,
           role: "ADMIN",
+          adminRole: "SUPER_ADMIN",
+          emailVerifiedAt: new Date(),
         },
         select: {
           id: true,

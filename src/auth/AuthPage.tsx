@@ -28,10 +28,10 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
       return;
     }
 
-    if (password.length < (isSignup ? 8 : 1)) {
+    if (password.length < (isSignup ? 10 : 1)) {
       setError(
         isSignup
-          ? "Password must contain at least 8 characters."
+          ? "Password must contain at least 10 characters."
           : "Please enter your password."
       );
       return;
@@ -159,13 +159,13 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
                 type={showPassword ? "text" : "password"}
                 autoComplete={isSignup ? "new-password" : "current-password"}
                 placeholder={
-                  isSignup ? "At least 8 characters" : "Enter your password"
+                  isSignup ? "At least 10 characters" : "Enter your password"
                 }
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className={fieldClass}
                 required
-                minLength={isSignup ? 8 : undefined}
+                minLength={isSignup ? 10 : undefined}
               />
 
               <button

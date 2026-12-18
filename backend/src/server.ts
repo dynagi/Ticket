@@ -1,43 +1,26 @@
-import express from "express";
-import cors from "cors";
-import helmet from "helmet";
-import morgan from "morgan";
-import dotenv from "dotenv";
-import authRoutes from "./routes/auth.routes";
-import adminRoutes from "./routes/admin.routes";
+import { env } from "./config/env";
+import prisma from "./config/prisma";
+import { createApp } from "./app";
+import { startJobs } from "./jobs/runner";
 
-dotenv.config();
+const app = createApp();
+const server = app.listen(env.PORT, () => {
+  console.log(`AURA backend running at http://localhost:${env.PORT}`);
+});
 
-const app = express();
-const PORT = Number(process.env.PORT) || 5000;
+// In development the API also runs the background jobs, so one process is enough.
+// In production run `npm run worker` separately and leave RUN_JOBS unset.
+const runJobs = process.env.RUN_JOBS === "on" || (env.NODE_ENV === "development" && process.env.RUN_JOBS !== "off");
+const stopJobs = runJobs ? startJobs() : () => {};
 
-app.use(helmet());
-
-app.use(
-  cors({
-    origin: process.env.CLIENT_URL || "http://localhost:5173",
-  })
-);
-
-app.use(express.json());
-app.use(morgan("dev"));
-
-app.get("/api/health", (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "AURA backend is running",
-    timestamp: new Date().toISOString(),
+const shutdown = (signal: string) => {
+  console.log(`${signal} received, shutting down`);
+  stopJobs();
+  server.close(async () => {
+    await prisma.$disconnect();
+    process.exit(0);
   });
-});
-
-app.use("/api/auth", authRoutes);
-
-app.get("/", (req, res) => {
-  res.send("Welcome to AURA Backend!");
-});
-
-app.listen(PORT, () => {
-  console.log(`AURA backend running at http://localhost:${PORT}`);
-});
-
-app.use("/api/admin", adminRoutes);
+  setTimeout(() => process.exit(1), 10_000).unref();
+};
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
