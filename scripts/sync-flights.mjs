@@ -18,7 +18,7 @@
 //
 // Amadeus is used when it has a key: its self-service test environment is free, and its Flight
 // Offers Search gives times, aircraft types and prices together. Put these two lines in
-// .env.local, from https://developers.amadeus.com (Self-Service -> My apps):
+// .env, from https://developers.amadeus.com (Self-Service -> My apps):
 //   AMADEUS_KEY=...
 //   AMADEUS_SECRET=...
 // With AVIATIONSTACK_KEY instead, timetables are read from aviationstack, which has no fares, so
@@ -33,7 +33,7 @@ import path from 'node:path'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const OUT = path.join(ROOT, 'src/data/air/generated/schedules.json')
-const env = path.join(ROOT, '.env.local')
+const env = path.join(ROOT, '.env')
 if (existsSync(env)) process.loadEnvFile(env)
 
 const args = process.argv.slice(2)
@@ -416,7 +416,7 @@ async function main(force) {
           // A key the service will not accept is not a route problem: nothing here will work, so
           // say so once and let the keyless source do the job instead.
           if (/invalid_access_key|invalid api key|401|403/i.test(err.message)) {
-            console.log(`\n${source} would not accept the key in .env.local. Check it at your`)
+            console.log(`\n${source} would not accept the key in .env. Check it at your`)
             console.log('account page, or remove the line to use the keyless source.')
             console.log('Reading the keyless source instead.\n')
             return main.call(null, 'adsb')

@@ -4,7 +4,7 @@
 //   npm run art -- goa leh   only ids containing these words
 //   npm run art -- --force   paint again even where a PNG already exists
 //
-// Needs GEMINI_API_KEY in .env.local (get one at https://aistudio.google.com/apikey). Each image
+// Needs GEMINI_API_KEY in .env (get one at https://aistudio.google.com/apikey). Each image
 // costs; the PNGs are committed, so only whoever changes a prompt ever needs a key.
 //
 // The prompts live in art/manifest.json. Tiling assets (floor, carpet) are mirror-blended at the
@@ -16,7 +16,7 @@ import path from 'node:path'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const OUT = path.join(ROOT, 'public/art')
-const env = path.join(ROOT, '.env.local')
+const env = path.join(ROOT, '.env')
 if (existsSync(env)) process.loadEnvFile(env)
 
 const key = process.env.GEMINI_API_KEY?.trim()
@@ -77,8 +77,8 @@ async function main() {
   }
   if (!todo.length) return console.log('Everything asked for is already painted. Add --force to paint again.')
   if (!key) {
-    console.error('No GEMINI_API_KEY in .env.local, so nothing can be painted.')
-    console.error('Put one line in .env.local:  GEMINI_API_KEY=your-key   (from https://aistudio.google.com/apikey)')
+    console.error('No GEMINI_API_KEY in .env, so nothing can be painted.')
+    console.error('Put one line in .env:  GEMINI_API_KEY=your-key   (from https://aistudio.google.com/apikey)')
     console.error(`\nThe site still runs: all ${todo.length} of these fall back to the textures painted in code.`)
     process.exitCode = 1
     return

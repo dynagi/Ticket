@@ -12,7 +12,7 @@ const OUT = path.join(ROOT, 'src/data/cinema/generated/trailers.json')
 const MOST = 4
 const LANGUAGES = 'en,hi,ta,te,ml,kn,mr,bn,pa,gu,null'
 
-const env = path.join(ROOT, '.env.local')
+const env = path.join(ROOT, '.env')
 if (existsSync(env)) process.loadEnvFile(env)
 
 const plain = (s) => s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, '')
@@ -130,7 +130,7 @@ export async function syncTrailers(films) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   if (!process.env.TMDB_TOKEN?.trim()) {
-    console.error('TMDB_TOKEN is empty. Paste the API Read Access Token into .env.local and run this again.')
+    console.error('TMDB_TOKEN is empty. Paste the API Read Access Token into .env and run this again.')
     process.exit(1)
   }
   await syncTrailers(JSON.parse(readFileSync(path.join(ROOT, 'src/data/cinema/generated/tmdb.json'), 'utf8')))

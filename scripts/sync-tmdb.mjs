@@ -1,6 +1,6 @@
 // Downloads the films now showing in India from TMDB, with their posters and cast photos.
 //   npm run sync:tmdb
-// Reads TMDB_TOKEN (the "API Read Access Token") from .env.local. The token is only used here,
+// Reads TMDB_TOKEN (the "API Read Access Token") from .env. The token is only used here,
 // so it never reaches the browser or the repository. The results are git-ignored.
 
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
@@ -16,11 +16,11 @@ const UPCOMING = 12
 const today = new Date().toISOString().slice(0, 10)
 const GENRES_SHOWN = 3
 
-const env = path.join(ROOT, '.env.local')
+const env = path.join(ROOT, '.env')
 if (existsSync(env)) process.loadEnvFile(env)
 const token = process.env.TMDB_TOKEN?.trim()
 if (!token) {
-  console.error('TMDB_TOKEN is empty. Paste the API Read Access Token into .env.local and run this again.')
+  console.error('TMDB_TOKEN is empty. Paste the API Read Access Token into .env and run this again.')
   process.exit(1)
 }
 
@@ -31,7 +31,7 @@ async function get(url, init, tries = 4) {
     try {
       const res = await fetch(url, { ...init, signal: AbortSignal.timeout(20_000) })
       if (res.ok) return res
-      if (res.status === 401) throw Object.assign(new Error('TMDB did not accept the token. Check it in .env.local.'), { final: true })
+      if (res.status === 401) throw Object.assign(new Error('TMDB did not accept the token. Check it in .env.'), { final: true })
       if (res.status === 404) throw Object.assign(new Error(`Not found: ${new URL(url).pathname}`), { final: true })
       throw new Error(`TMDB answered ${res.status}`)
     } catch (e) {

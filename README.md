@@ -96,7 +96,7 @@ npm run sync:theatres mumbai pune   # just these
 npm run sync:theatres -- --osm   # ignore the Google key and ask OpenStreetMap
 ```
 
-- **With `GOOGLE_MAPS_API_KEY` in `.env.local`** the script asks the **Google Places API (New)**:
+- **With `GOOGLE_MAPS_API_KEY` in `.env`** the script asks the **Google Places API (New)**:
   real names, addresses, coordinates, ratings and review counts. The key needs billing and the
   Places API (New) enabled. Get one at https://console.cloud.google.com/google/maps-apis.
 - **Without a key** it asks **OpenStreetMap's Overpass API** — free and no key, but no ratings, and
@@ -117,7 +117,7 @@ Films, posters and cast photos. The site runs without any API key — it falls b
 show what is actually in cinemas in India, with real posters, cast photos and trailers:
 
 1. Get a TMDB **API Read Access Token** from https://www.themoviedb.org/settings/api.
-2. Create `.env.local` in the project root:
+2. Create `.env` in the project root:
 
    ```
    TMDB_TOKEN=your_token_here

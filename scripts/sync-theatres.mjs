@@ -2,7 +2,7 @@
 // theatre district are built from real places instead of invented ones.
 //   npm run sync:theatres
 //
-// Google Places is used when GOOGLE_MAPS_API_KEY is in .env.local; it has the best coverage in
+// Google Places is used when GOOGLE_MAPS_API_KEY is in .env; it has the best coverage in
 // India and brings ratings with it. Without a key, OpenStreetMap's Overpass API is asked instead:
 // free and no key, but no ratings and patchier in smaller cities.
 //
@@ -15,7 +15,7 @@ import path from 'node:path'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const OUT = path.join(ROOT, 'src/data/cinema/generated/theatres.json')
-const env = path.join(ROOT, '.env.local')
+const env = path.join(ROOT, '.env')
 if (existsSync(env)) process.loadEnvFile(env)
 
 const key = process.env.GOOGLE_MAPS_API_KEY?.trim()
@@ -200,7 +200,7 @@ function tidy(places, city) {
 
 const source = key && !forceOsm ? 'google' : 'osm'
 if (source === 'osm') {
-  console.log(forceOsm ? 'Asked for OpenStreetMap (--osm).' : 'No GOOGLE_MAPS_API_KEY in .env.local, so asking OpenStreetMap instead.')
+  console.log(forceOsm ? 'Asked for OpenStreetMap (--osm).' : 'No GOOGLE_MAPS_API_KEY in .env, so asking OpenStreetMap instead.')
 }
 
 // Overpass is a shared server and often answers "busy", so a run can be partial. Keep what an
