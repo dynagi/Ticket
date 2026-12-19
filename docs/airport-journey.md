@@ -25,27 +25,42 @@ running total follows the visitor on a hand-held boarding pass.
 src/air/
   data/airports.ts     real Indian airports: code, city, name, lat/lng
   data/flights.ts      deterministic flights for a route and date: times, aircraft, fares
+  data/live.ts         real schedules from `npm run sync:flights`, when they have been fetched
   data/cabin.ts        seat map per aircraft: classes, pitch, which seats are taken
-  journey.ts           PURE: the step machine, what each step needs, the bill   <- tested
-  store.ts            the journey store (useSyncExternalStore, like the cinema's)
-  FlightsApp.tsx      the /flights pages: a thin panel over each counter
-  ui/                 boarding pass, counter panels, walk pad
+  journey.ts           PURE: the step machine, what each step needs, the bill     <- journey.test.ts
+  journey.test.ts      the steps open in order, overweight bags, coupon thresholds
+  store.ts             the journey store (useSyncExternalStore, like the cinema's)
+  FlightsApp.tsx       the /flights page: the step rail, the counter panel, the boarding pass,
+                       the thumb pad and the welcome card, all in this one file
   world/
-    TerminalWorld.tsx   the concourse: floor, roof, glass wall, all eight places
-    counters.tsx        the desks, their props and their animations
-    RouteTable.tsx      the lit map the trip is chosen on
-    GateWorld.tsx       gate lounge, apron window, the bus arriving
-    BusRide.tsx         the drive across the apron
-    CabinWorld.tsx      the aircraft, its glass roof, its classes and its seats
-    cabinView.ts        PURE: the three ways of looking at the cabin                 <- tested
-    airfield.tsx        runway, taxiway, stands, aircraft outside the glass
-    walk.ts             where the visitor stands, and the guided walk between counters
+    AirWorlds.tsx      which world is showing: the terminal, the ride out, or the cabin
+    TerminalWorld.tsx  the concourse: floor, roof, glass walls, the crowd, the stands outside
+    terminal.ts        PURE: the hall's size, where each desk stands, collisions, guided routes
+    counters.tsx       the desks, their props and their animations, the route map among them
+    gate.tsx           the gate lounge, its countdown board, and the bus pulling up
+    ride.ts            PURE: the bus's drive across the apron and the camera riding with it
+    apron.ts           PURE: stand positions and aircraft sizes, so the door is where the bus stops
+    airfield.tsx       runway, taxiway, stands, aircraft outside the glass
+    aero.ts            the shapes an airliner is cut from, shared by every aircraft
+    CabinWorld.tsx     the aircraft, its glass roof, its classes and its seats
+    cabinView.ts       PURE: the ways of looking at the cabin (above, class, seat, walk)
+    cabinWalk.ts       PURE: where you can stand in the aisle and which seat you are beside
+    CabinWalker.tsx    walking the aisle
+    Walker.tsx         walking the concourse, and the guided walk between counters
+    chase.ts           PURE: the third-person camera behind the traveller
+    traveller.tsx      the figure you follow (the station uses it too)
+    parts.tsx          B, C, Words, Reveal: the boxes, cylinders and signs it is built from
+    mats.ts            the terminal's materials and painted textures
+    sky.tsx            the dusk sky and the environment map made from it
+    budget.ts          how much each kind of device is given to draw
+    staged.ts          building the world a wave a frame
+    lens.ts            widening the lens on a phone held upright
 ```
 
 ## How it moves
 
-- **Walking** is first person: WASD / drag-look / thumb pad, the same controls as the cinema
-  district, with wall sliding so you cannot leave the concourse.
+- **Walking** is third person, over the traveller's shoulder (see below): WASD / drag-look / thumb
+  pad, the same controls as the cinema district, with wall sliding so you cannot leave the concourse.
 - **Guided walk**: finishing a counter plays a short move to the next one, so nobody hunts for it.
   Reduced motion jumps instead.
 - **The animation** is the terminal being alive: boards flipping, bags riding the belt, the scale

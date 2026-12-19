@@ -23,8 +23,12 @@ export default function CategoryModal() {
 
   if (!category) return null
 
-  // The airport is built; the other shops are still a preview.
-  const open3D = category.id === 'flights'
+  // The airport and the station are built; the other shops are still a preview.
+  const open3D = category.id === 'flights' || category.id === 'trains'
+  const walkIn =
+    category.id === 'trains'
+      ? { to: '/trains', label: 'Walk into CSMT station', how: 'Walk into Mumbai CSMT: pick a train at the windows of the Star Chamber under the dome, grab a chai, pay by UPI, find your platform on the board, walk the platform to your coach and choose your berth inside it.' }
+      : { to: '/flights', label: 'Walk into the terminal', how: 'Walk the terminal counter by counter: choose the route on the lit map, weigh your bag, take food off the counter, turn over a coupon, tap your card, then ride the bus out to the aircraft and pick your seat on board.' }
 
   return (
     <aside
@@ -75,9 +79,7 @@ export default function CategoryModal() {
 
         {open3D ? (
           <p className="mt-6 rounded-xl bg-ivory/5 px-4 py-3 text-sm leading-relaxed text-ivory/70">
-            Walk the terminal counter by counter: choose the route on the lit map, weigh your bag, take
-            food off the counter, turn over a coupon, tap your card, then ride the bus out to the
-            aircraft and pick your seat on board.
+            {walkIn.how}
           </p>
         ) : (
           <p className="mt-6 rounded-xl bg-ivory/5 px-4 py-3 text-sm leading-relaxed text-ivory/70">
@@ -90,11 +92,11 @@ export default function CategoryModal() {
             type="button"
             onClick={() => {
               closeCategory()
-              navigateTo('/flights')
+              navigateTo(walkIn.to)
             }}
             className="mt-6 w-full rounded-full bg-ivory px-5 py-3 font-semibold text-umber transition hover:bg-gold-bright"
           >
-            Walk into the terminal
+            {walkIn.label}
           </button>
         )}
 

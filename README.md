@@ -1,7 +1,12 @@
 # Aura
 
-A 3D cinema-ticketing website: you walk a small city, step into the cinema, and book a seat. Built
-with React 19, React Router, Vite 8, Tailwind 4, and three.js (`@react-three/fiber` + `drei`).
+A 3D ticketing website: you walk a small city, step into a shop, and book. The cinema books a seat
+in a theatre; the airport (`/flights`) walks you through a terminal to your seat on the aircraft; the
+station (`/trains`) walks you through Mumbai CSMT to your berth on the train. Built with React 19,
+React Router, Vite 8, Tailwind 4, and three.js (`@react-three/fiber` + `drei`).
+
+How the airport and the station work, and which file does what: [docs/airport-journey.md](docs/airport-journey.md)
+and [docs/station-journey.md](docs/station-journey.md).
 
 ## Requirements
 

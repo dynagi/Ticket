@@ -123,8 +123,8 @@ export const CATEGORIES: Category[] = [
   },
 ]
 
-/** Only the cinema can be used so far; every other shop is a preview. */
-export const isBookable = (id: CategoryId) => id === 'movies'
+/** The cinema, the airport and the station can be used; the other shops are still a preview. */
+export const isBookable = (id: CategoryId) => id === 'movies' || id === 'flights' || id === 'trains'
 
 export function getCategory(id: CategoryId): Category {
   return CATEGORIES.find((c) => c.id === id)!

@@ -16,6 +16,11 @@
   --color-gold-bright: #ffc978;
   --color-umber: #070d1c;
 
+  /* The airport and the station panels: what is chosen (aqua) and what is still wanting (marigold).
+     The same neon the 3D signs use. */
+  --color-aqua: #3ee6d2;
+  --color-marigold: #ffb547;
+
   /* Cinema screens (under /cinema). These don't change with the time of day. */
   --font-sora: 'Sora', system-ui, sans-serif;
   --font-inter: 'Inter', system-ui, sans-serif;
@@ -287,6 +292,8 @@
   --color-gold: #8a4b00;
   --color-gold-bright: #7a4200;
   --color-umber: #f6faff;
+  --color-aqua: #0b7d71;
+  --color-marigold: #9a5b00;
   --map-ground: #c9d8e8;
   --map-road: #ffffff;
   --map-lane: #a9bdd3;

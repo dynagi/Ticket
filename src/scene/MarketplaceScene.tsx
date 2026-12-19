@@ -44,6 +44,7 @@ import StreetLamps from './world/StreetLamps'
 
 const CinemaWorlds = lazy(() => import('../cinema/world/CinemaWorlds'))
 const AirWorlds = lazy(() => import('../air/world/AirWorlds'))
+const RailWorlds = lazy(() => import('../rail/world/RailWorlds'))
 const LobbyWorld = lazy(() => import('../cinema/lobby/LobbyWorld'))
 
 // Frame-rate panel: development builds only, with ?stats in the URL.
@@ -168,7 +169,7 @@ function City({ tier, reducedMotion, active, level }: { tier: DeviceTier; reduce
 }
 
 /** The one canvas. `view` picks what it draws; 'off' stops it while a plain page covers it. */
-export default function MarketplaceScene({ tier, reducedMotion, view, stage, air, cityId }: { tier: DeviceTier; reducedMotion: boolean; view: SceneView; stage: StageKind | null; air?: boolean; cityId: string }) {
+export default function MarketplaceScene({ tier, reducedMotion, view, stage, air, rail, cityId }: { tier: DeviceTier; reducedMotion: boolean; view: SceneView; stage: StageKind | null; air?: boolean; rail?: boolean; cityId: string }) {
   // Never sharper than the screen itself, and capped so big displays stay smooth.
   const maxDpr = Math.min(window.devicePixelRatio || 1, tier === 'desktop' ? 1.5 : 1.25)
   const [level, setLevel] = useState(START_LEVEL)
@@ -179,7 +180,7 @@ export default function MarketplaceScene({ tier, reducedMotion, view, stage, air
   const startCamera = useMemo(() => ({ fov: 50, near: 0.2, far: 1500, position: [120, 190, 360] as [number, number, number] }), [])
   // A machine that is not a roomy desktop keeps one world at a time: the city is let go while the
   // airport is open, rather than sitting on the graphics card behind it.
-  const sparing = !!air && (tier !== 'desktop' || level > 1)
+  const sparing = (!!air || !!rail) && (tier !== 'desktop' || level > 1)
   const [cityBuilt, setCityBuilt] = useState(inCity)
   if (inCity && !cityBuilt) setCityBuilt(true)
 
@@ -226,6 +227,11 @@ export default function MarketplaceScene({ tier, reducedMotion, view, stage, air
         {air && (
           <Suspense fallback={null}>
             <AirWorlds still={reducedMotion} tier={tier} level={level} />
+          </Suspense>
+        )}
+        {rail && (
+          <Suspense fallback={null}>
+            <RailWorlds still={reducedMotion} tier={tier} level={level} />
           </Suspense>
         )}
         {tier === 'desktop' && (view === 'lobby' || stage) && <LobbyEffects samples={Math.max(2, samples)} glow={view === 'lobby'} lamps={stage === 'city'} />}

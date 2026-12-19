@@ -26,6 +26,7 @@ import AdminDashboard from "./admin/AdminDashboard";
 const MarketplaceScene = lazy(() => import('./scene/MarketplaceScene'))
 const CinemaApp = lazy(() => import('./cinema/CinemaApp'))
 const FlightsApp = lazy(() => import('./air/FlightsApp'))
+const TrainsApp = lazy(() => import('./rail/TrainsApp'))
 
 // Known before the first render, so the simple view never loads the 3D engine.
 auraStore.set({ simple: readSaved('simple', false) })
@@ -132,6 +133,9 @@ export default function App() {
   // The airport journey: its own worlds in the same canvas, with its own panels over them.
   const inAir = pathname.startsWith('/flights')
 
+  // The station journey, built the same way: its own worlds in the canvas, its own panels over them.
+  const inRail = pathname.startsWith('/trains')
+
   const simple = useAura((s) => s.simple)
   const covered = useStage((s) => s.covered)
   const kind = stageOf(pathname)
@@ -139,7 +143,7 @@ export default function App() {
   // One canvas draws the city, the lobby and the world behind each booking step.
   // It rests in the simple view, while page content covers it, and on the seat step, where the
   // theatre draws its own hall: only one 3D scene renders at a time.
-  const view: SceneView = inAir
+  const view: SceneView = inAir || inRail
     ? (simple ? 'off' : 'stage')
     : !inCinema
       ? 'city'
@@ -164,8 +168,8 @@ export default function App() {
 
   // Back in the city, nothing is left to cover.
   useLayoutEffect(() => {
-    auraStore.set(inCinema || inAir ? { inCity: false } : { inCity: true, curtain: false })
-  }, [inCinema, inAir])
+    auraStore.set(inCinema || inAir || inRail ? { inCity: false } : { inCity: true, curtain: false })
+  }, [inCinema, inAir, inRail])
 
   const theme = useTheme()
 
@@ -175,8 +179,8 @@ export default function App() {
   // Update the page theme and location.
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
-    document.documentElement.dataset.place = inCinema ? 'cinema' : inAir ? 'airport' : 'city'
-  }, [theme, inCinema, inAir])
+    document.documentElement.dataset.place = inCinema ? 'cinema' : inAir ? 'airport' : inRail ? 'station' : 'city'
+  }, [theme, inCinema, inAir, inRail])
 
   // Authentication and admin routes.
   if (pathname === "/login") {
@@ -194,7 +198,7 @@ export default function App() {
   return (
     <>
       {webgl && needs3D && (
-        <div className={`fixed inset-0 ${inAir ? 'bg-[#0d1420]' : !inCinema ? 'bg-umber' : view === 'lobby' ? 'bg-[#0b0520]' : 'bg-lav'} ${view === 'off' ? 'invisible' : ''}`}>
+        <div className={`fixed inset-0 ${inAir || inRail ? 'bg-[#0d1420]' : !inCinema ? 'bg-umber' : view === 'lobby' ? 'bg-[#0b0520]' : 'bg-lav'} ${view === 'off' ? 'invisible' : ''}`}>
           <Suspense fallback={null}>
             <MarketplaceScene
               tier={tier}
@@ -202,6 +206,7 @@ export default function App() {
               view={view}
               stage={inCinema && !simple && kind !== 'seats' ? kind : null}
               air={inAir && !simple}
+              rail={inRail && !simple}
               cityId={pathname.split('/')[2] ?? ''}
             />
           </Suspense>
@@ -211,6 +216,10 @@ export default function App() {
       {inAir ? (
         <Suspense fallback={null}>
           <FlightsApp />
+        </Suspense>
+      ) : inRail ? (
+        <Suspense fallback={null}>
+          <TrainsApp />
         </Suspense>
       ) : inCinema ? (
         <Suspense fallback={<div className="min-h-dvh bg-white" />}>
